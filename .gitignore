@@ -1,1 +1,10 @@
 .superpowers/
+__pycache__/
+donnees/
+sauvegardes/
+data.json
+*.tmp
+*.lock
+node_modules/
+target/
+dist/
