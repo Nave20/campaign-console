@@ -5,7 +5,9 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
+from unittest import mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -273,7 +275,8 @@ class TestHTTP(unittest.TestCase):
             with urllib.request.urlopen(req) as r:
                 return r.status, json.loads(r.read() or b"{}"), r.headers
         except urllib.error.HTTPError as e:
-            return e.code, json.loads(e.read() or b"{}"), e.headers
+            with e:  # referme la réponse d'erreur
+                return e.code, json.loads(e.read() or b"{}"), e.headers
 
     def test_sante_et_cors(self):
         code, corps, entetes = self.appel("GET", "/sante")
@@ -298,6 +301,79 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(self.appel("PUT", "/unites/garde", {"force": 99})[0], 400)
         self.assertEqual(self.appel("GET", "/unites", origine="https://site-pirate.example")[0], 403)
         self.assertEqual(self.appel("GET", "/ailleurs")[0], 404)
+
+    DECISION = {"date": "2019-05-03", "titre": "Le Conseil se réunit", "detail": "", "analyse": "", "fronts": []}
+
+    def test_get_campagne(self):
+        code, corps, _ = self.appel("GET", "/campagne")
+        self.assertEqual(code, 200)
+        for cle in ("version", "date_jeu", "dernier", "fronts", "decisions", "directions", "crises", "journal"):
+            self.assertIn(cle, corps)
+
+    def test_post_decision_puis_get(self):
+        code, corps, _ = self.appel("POST", "/campagne/decisions", self.DECISION)
+        self.assertEqual(code, 201)
+        self.assertEqual(corps["campagne"]["decisions"][corps["id"]]["titre"], "Le Conseil se réunit")
+        code, relu, _ = self.appel("GET", "/campagne")
+        self.assertEqual(relu["decisions"][corps["id"]]["titre"], "Le Conseil se réunit")
+        self.assertEqual(self.appel("POST", "/campagne/decisions", {**self.DECISION, "date": "demain"})[0], 400)
+        self.assertEqual(self.appel("POST", "/campagne/crises", self.DECISION)[0], 404)
+
+    def test_accents_aller_retour(self):
+        titre = "« L’Hypercœur revient à Laura » — é è à ç œ"
+        code, corps, _ = self.appel("POST", "/campagne/decisions", {**self.DECISION, "titre": titre})
+        self.assertEqual(code, 201)
+        did = corps["id"]
+        self.assertEqual(self.appel("GET", "/campagne")[1]["decisions"][did]["titre"], titre)
+        fichier = json.loads(self.m.chemin.read_text(encoding="utf-8"))
+        self.assertEqual(fichier["decisions"][did]["titre"], titre)
+
+    def test_put_et_delete_document(self):
+        front = {"titre": "Front du Node", "groupe": "Urgent", "statut": "actif"}
+        code, corps, _ = self.appel("PUT", "/campagne/fronts/node", front)
+        self.assertEqual((code, corps["fronts"]["node"]["titre"]), (200, "Front du Node"))
+        self.assertEqual(self.appel("PUT", "/campagne/fronts/node", {**front, "groupe": "Nul"})[0], 400)
+        self.assertEqual(self.appel("PUT", "/campagne/fronts/../x", front)[0], 404)
+        self.assertEqual(self.appel("PUT", "/campagne/inconnue/a", front)[0], 404)
+        self.assertEqual(self.appel("DELETE", "/campagne/inconnue/a")[0], 404)
+        code, corps, _ = self.appel("DELETE", "/campagne/fronts/node")
+        self.assertEqual((code, "node" in corps["fronts"]), (200, False))
+
+    def test_corps_trop_grand(self):
+        gros = {"titre": "x" * 100_000, "groupe": "Urgent", "statut": "actif"}
+        self.assertEqual(self.appel("PUT", "/campagne/fronts/gros", gros)[0], 413)
+
+    def test_put_etat(self):
+        code, corps, _ = self.appel("PUT", "/etat", {"date_jeu": "2019-06-01"})
+        self.assertEqual((code, corps["date_jeu"]), (200, "2019-06-01"))
+        self.assertEqual(self.appel("GET", "/campagne")[1]["date_jeu"], "2019-06-01")
+
+    def test_put_etat_hors_campagne(self):
+        self.assertEqual(self.appel("PUT", "/etat", {"date_jeu": "2025-01-01"})[0], 400)
+        self.assertEqual(self.appel("PUT", "/etat", ["pas", "un", "objet"])[0], 400)
+
+    def test_origine_tauri_acceptee(self):
+        for origine in ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"):
+            code, _, entetes = self.appel("GET", "/campagne", origine=origine)
+            self.assertEqual(code, 200, origine)
+            self.assertEqual(entetes["Access-Control-Allow-Origin"], origine)
+        self.assertIn("POST", self.appel("GET", "/sante", origine="tauri://localhost")[2]["Access-Control-Allow-Methods"])
+
+    def test_origine_etrangere_refusee(self):
+        for origine in ("https://exemple.com", "http://tauri.localhost.evil.com", "http://evil.com/tauri.localhost",
+                        "tauri://localhost.evil.com", "http://localhost.evil.com", "ftp://tauri.localhost"):
+            for methode, chemin in (("GET", "/campagne"), ("POST", "/campagne/decisions"), ("PUT", "/etat")):
+                self.assertEqual(self.appel(methode, chemin, {}, origine=origine)[0], 403, (origine, methode))
+
+    def test_verrou_indisponible_503(self):
+        cas = (("GET", "/campagne", "campagne"), ("PUT", "/campagne/fronts/a", "ecrire_document"),
+               ("POST", "/campagne/decisions", "creer_decision"), ("DELETE", "/campagne/fronts/a", "supprimer_document"),
+               ("PUT", "/etat", "modifier_etat"), ("GET", "/unites", "public"))
+        for methode, chemin, nom in cas:
+            with mock.patch.object(Magasin, nom, side_effect=TimeoutError("verrou")):
+                code, corps, _ = self.appel(methode, chemin, {"date_jeu": "2019-06-01"} if methode != "GET" else None)
+            self.assertEqual(code, 503, (methode, chemin))
+            self.assertIn("erreur", corps)
 
 
 class TestMCP(unittest.TestCase):

@@ -42,13 +42,15 @@ STATUTS = ("disponible", "engage", "blesse", "perdu", "absent", "vide")
 # Statuts qui ramènent une unité à sa résidence (une unité blessée reste sur place)
 STATUTS_RAPPEL = ("disponible", "perdu", "vide", "absent")
 INSIGNE = re.compile(r"p[1-9]|e(0[1-9]|[12]\d|30)")
-# Seules les pages servies depuis la machine elle-même peuvent appeler l'API (Foundry sur localhost)
-ORIGINE_LOCALE = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
+# Seules les pages locales (Foundry sur localhost) et l'application Tauri peuvent appeler l'API ; regex ancrée (\Z : pas de saut de ligne final)
+ORIGINE_LOCALE = re.compile(
+    r"^(https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?|https?://tauri\.localhost|tauri://localhost)\Z")
 # Carte : types de lieux de « Paris occulte », couleurs, bornes de Paris (avec une marge : La Défense en fait partie)
 TYPES_LIEU = ("siege", "node", "refuge", "acces", "porte", "usine", "evenement", "autre")
 COULEUR = re.compile(r"#[0-9a-fA-F]{6}")
 BORNES = {"lon": (2.15, 2.55), "lat": (48.78, 48.95)}
 TAILLE_CARTE = 600_000  # octets au plus pour PUT /carte
+TAILLE_DOCUMENT = 100_000  # octets au plus pour les routes /campagne et /etat
 
 
 SAUVEGARDE = re.compile(r"data-(\d{8}-\d{6})(?:-(\d+))?\.json")
@@ -468,6 +470,15 @@ def valider(champs: dict, lieux: dict | None = None) -> dict:
 # ---------------------------------------------------------------- HTTP (Foundry)
 
 def fabriquer_gestionnaire(magasin: Magasin):
+    def gardien(methode):
+        """Verrou du fichier non obtenu à temps : 503 plutôt qu'une erreur 500 brute."""
+        def enveloppe(self):
+            try:
+                methode(self)
+            except TimeoutError:
+                self._repondre(503, {"erreur": "données occupées, réessayer dans un instant"})
+        return enveloppe
+
     class Gestionnaire(BaseHTTPRequestHandler):
         server_version = f"ControlRoom/{VERSION_SERVEUR}"
 
@@ -479,7 +490,7 @@ def fabriquer_gestionnaire(magasin: Magasin):
             if ORIGINE_LOCALE.match(origine):
                 self.send_header("Access-Control-Allow-Origin", origine)
                 self.send_header("Vary", "Origin")
-                self.send_header("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
         def _repondre(self, code: int, corps: dict):
@@ -499,14 +510,52 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 return True
             return False
 
+        def _corps_objet(self) -> dict:
+            """Corps JSON (objet) de 100 000 octets au plus ; lève ValueError, ou OverflowError si trop grand."""
+            taille = int(self.headers.get("Content-Length") or 0)
+            if taille > TAILLE_DOCUMENT:
+                raise OverflowError("requête trop grande")
+            corps = json.loads(self.rfile.read(taille) or b"{}")
+            if not isinstance(corps, dict):
+                raise ValueError("objet JSON attendu")
+            return corps
+
+        def _campagne(self, methode: str):
+            """Routes /campagne/... et /etat ; renvoie False si le chemin n'en est pas une."""
+            m = re.fullmatch(r"/campagne/([^/]+)(?:/([^/]+))?", self.path)
+            if self.path == "/etat" and methode == "PUT":
+                action = lambda corps: (200, magasin.modifier_etat(  # noqa: E731
+                    corps.get("date_jeu"), corps["dernier"] if "dernier" in corps else _INCHANGE))
+            elif m and m.group(1) in COLLECTIONS and methode == "PUT" and m.group(2):
+                action = lambda corps: (200, magasin.ecrire_document(m.group(1), m.group(2), corps))  # noqa: E731
+            elif m and m.group(1) == "decisions" and methode == "POST" and not m.group(2):
+                def action(corps):
+                    did = magasin.creer_decision(corps)
+                    return 201, {"id": did, "campagne": magasin.campagne()}
+            elif m and m.group(1) in COLLECTIONS and methode == "DELETE" and m.group(2):
+                action = lambda corps: (200, magasin.supprimer_document(m.group(1), m.group(2)))  # noqa: E731
+            else:
+                return False
+            try:
+                corps = self._corps_objet() if methode != "DELETE" else {}
+                self._repondre(*action(corps))
+            except OverflowError as e:
+                self._repondre(413, {"erreur": str(e)})
+            except ValueError as e:
+                self._repondre(400, {"erreur": str(e)})
+            return True
+
         def do_OPTIONS(self):
             self.send_response(204)
             self._cors()
             self.end_headers()
 
+        @gardien
         def do_GET(self):
             if self._origine_refusee():
                 return
+            if self.path == "/campagne":
+                return self._repondre(200, magasin.campagne())
             if self.path == "/sante":
                 return self._repondre(200, {"ok": True, "serveur": "control-room", "version": VERSION_SERVEUR})
             if self.path == "/unites":
@@ -515,8 +564,11 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 return self._repondre(200, magasin.carte())
             self._repondre(404, {"erreur": "inconnu"})
 
+        @gardien
         def do_PUT(self):
             if self._origine_refusee():
+                return
+            if self._campagne("PUT"):
                 return
             if self.path == "/carte":
                 try:
@@ -540,8 +592,18 @@ def fabriquer_gestionnaire(magasin: Magasin):
             except ValueError as e:
                 self._repondre(400, {"erreur": str(e)})
 
+        @gardien
+        def do_POST(self):
+            if self._origine_refusee():
+                return
+            if not self._campagne("POST"):
+                self._repondre(404, {"erreur": "inconnu"})
+
+        @gardien
         def do_DELETE(self):
             if self._origine_refusee():
+                return
+            if self._campagne("DELETE"):
                 return
             m = re.fullmatch(r"/unites/([^/]+)", self.path)
             if not m:
