@@ -47,30 +47,20 @@ class TestMagasin(unittest.TestCase):
             with self.assertRaises(ValueError, msg=champs):
                 self.m.modifier("a", champs)
 
-    def test_synchro_rolling(self):
-        """Rolling envoie la réserve ; un changement Foundry pas encore reporté survit à la synchro suivante"""
-        r = self.m.synchroniser({"r-mars": {"nom": "Mars", "force": 3, "statut": "engage"}, "ether": {"nom": "Éther", "force": 2}}, "2019-04-20")
-        self.assertTrue(r["change"])
-        self.assertEqual(self.m.public()["date_jeu"], "2019-04-20")
-        self.assertFalse(self.m.synchroniser({"r-mars": {"nom": "Mars", "force": 3, "statut": "engage"}, "ether": {"nom": "Éther", "force": 2}})["change"])
-        self.m.modifier("r-mars", {"statut": "blesse"})        # depuis Foundry
-        self.m.supprimer("ether")
-        att = self.m.changements()["en_attente"]
-        self.assertEqual([(c["id"], c.get("champs"), c.get("supprime")) for c in att],
-                         [("r-mars", {"statut": "blesse"}, None), ("ether", None, True)])
-        # Rolling n'a pas encore vu ces changements : sa synchro ne doit pas les écraser
-        self.m.synchroniser({"r-mars": {"nom": "Mars", "force": 3, "statut": "engage"}, "ether": {"nom": "Éther", "force": 2}})
-        u = self.m.public()["unites"]
-        self.assertEqual((u["r-mars"]["statut"], "ether" in u), ("blesse", False))
-        self.assertEqual(self.m.acquitter(att[-1]["seq"]), {"en_attente": 0})
-        self.m.synchroniser({"r-mars": {"nom": "Mars", "force": 3, "statut": "blesse"}})
-        self.assertEqual(list(self.m.public()["unites"]), ["r-mars"])
-        with self.assertRaises(ValueError):
-            self.m.synchroniser({"../x": {"nom": "a"}})
-
-    def test_creation_mise_en_attente_complete(self):
-        self.m.modifier("garde", {"nom": "Garde du Node", "force": 1})
-        self.assertEqual(self.m.changements()["en_attente"][0]["champs"], {"nom": "Garde du Node", "force": 1, "statut": "disponible"})
+    def test_ancien_fichier_sans_file(self):
+        """Un fichier d'avant (avec seq et en_attente) est lu sans ces clés ; la première écriture les fait disparaître"""
+        f = self.m.chemin
+        f.write_text(json.dumps({"version": 3, "unites": {"a": {"nom": "A", "force": 1, "statut": "disponible", "insigne": "e01"}},
+                                 "seq": 7, "en_attente": [{"seq": 7, "id": "a", "supprime": True}]}), encoding="utf-8")
+        d = self.m.lire()
+        self.assertNotIn("seq", d)
+        self.assertNotIn("en_attente", d)
+        self.assertIn("seq", json.loads(f.read_text(encoding="utf-8")))  # la lecture n'écrit pas
+        self.m.modifier("a", {"force": 2})
+        brut = json.loads(f.read_text(encoding="utf-8"))
+        self.assertNotIn("seq", brut)
+        self.assertNotIn("en_attente", brut)
+        self.assertEqual(brut["unites"]["a"]["force"], 2)
 
     def test_suppression(self):
         self.m.modifier("a", {"force": 1})
@@ -174,19 +164,6 @@ class TestDeploiement(unittest.TestCase):
         self.m.modifier("r", {"repere": "opera", "statut": "engage"})
         self.assertEqual(self.m.modifier("r", {"statut": "blesse"})["unites"]["r"]["repere"], "opera")
 
-    def test_synchro_conserve_les_champs_locaux(self):
-        self.m.modifier("r", {"repere": "opera", "residence": "cave", "statut": "engage"})
-        self.m.acquitter(10 ** 6)
-        self.m.synchroniser({"r": {"nom": "R", "statut": "engage"}})
-        u = self.m.public()["unites"]["r"]
-        self.assertEqual((u["repere"], u["residence"]), ("opera", "cave"))
-
-    def test_synchro_statut_rappel_vide_repere(self):
-        self.m.modifier("r", {"repere": "opera", "statut": "engage"})
-        self.m.acquitter(10 ** 6)
-        self.m.synchroniser({"r": {"nom": "R", "statut": "perdu"}})
-        self.assertEqual(self.m.public()["unites"]["r"]["repere"], "")
-
     def test_ecusson_deja_pris_refuse(self):
         self.m.modifier("a", {"nom": "A"})
         self.m.modifier("b", {"nom": "B"})
@@ -199,22 +176,6 @@ class TestDeploiement(unittest.TestCase):
         d = self.m.modifier("r", {"nom": "R", "repere": "opera"})
         self.assertEqual((d["unites"]["r"]["repere"], d["unites"]["r"]["statut"]), ("opera", "engage"))
 
-    def test_synchro_insigne_vide_conserve(self):
-        self.m.modifier("r", {"nom": "R", "insigne": "e07"})
-        self.m.acquitter(10 ** 6)
-        self.m.synchroniser({"r": {"nom": "R", "insigne": ""}})
-        self.assertEqual(self.m.public()["unites"]["r"]["insigne"], "e07")
-
-    def test_synchro_repere_vide_envoye_rappelle(self):
-        """Comportement figé pour l'étape 9 : la page ne doit envoyer `repere` que si elle le tient du serveur"""
-        self.m.modifier("r", {"repere": "opera", "statut": "engage"})
-        self.m.acquitter(10 ** 6)
-        self.m.synchroniser({"r": {"nom": "R", "statut": "engage", "repere": ""}})
-        self.assertEqual(self.m.public()["unites"]["r"]["repere"], "")
-
-    def test_synchro_ne_refuse_pas_un_lieu_cache(self):
-        self.m.synchroniser({"r": {"nom": "R", "repere": "cave", "statut": "engage"}})
-        self.assertEqual(self.m.public()["unites"]["r"]["repere"], "cave")
 
 
 class TestInsignes(unittest.TestCase):
@@ -246,15 +207,13 @@ class TestInsignes(unittest.TestCase):
         self.assertFalse(attribuer_insignes(u))
         self.assertEqual(u["a"]["insigne"], "e07")
 
-    def test_attribue_a_la_creation_et_a_la_synchro(self):
+    def test_attribue_a_la_creation(self):
         with tempfile.TemporaryDirectory() as dossier:
             m = Magasin(Path(dossier) / "d.json")
-            m.synchroniser({"a": {"nom": "A"}, "b": {"nom": "B"}})
+            m.modifier("a", {"nom": "A"})
+            m.modifier("b", {"nom": "B"})
             u = m.public()["unites"]
             self.assertEqual(sorted((u["a"]["insigne"], u["b"]["insigne"])), ["e01", "e02"])
-            # Rolling ne connaît pas l'insigne : il est conservé
-            m.synchroniser({"a": {"nom": "A"}, "b": {"nom": "B"}})
-            self.assertEqual(m.public()["unites"], u)
 
     def test_attribue_au_demarrage(self):
         with tempfile.TemporaryDirectory() as dossier:
@@ -327,8 +286,7 @@ class TestMCP(unittest.TestCase):
         self.assertEqual(r["result"]["serverInfo"]["name"], "control-room")
         self.assertIsNone(traiter_mcp(self.m, {"jsonrpc": "2.0", "method": "notifications/initialized"}))
         noms = [o["name"] for o in traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(noms, ["lister_unites", "modifier_unite", "synchroniser_reserve", "recuperer_changements",
-                                "acquitter_changements", "etat_serveur_foundry", "lancer_serveur_foundry",
+        self.assertEqual(noms, ["lister_unites", "modifier_unite", "etat_serveur_foundry", "lancer_serveur_foundry",
                                 "lire_carte", "synchroniser_carte"])
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                  "params": {"name": "modifier_unite", "arguments": {"id": "a", "force": 4}}})

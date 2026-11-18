@@ -33,8 +33,6 @@ VERSION_SERVEUR = "0.5.0"
 PORT_DEFAUT = 30010
 # Mêmes statuts que la Réserve du Conseil de « Rolling in the Deep »
 STATUTS = ("disponible", "engage", "blesse", "perdu", "absent", "vide")
-# Déploiement (étape 4) : champs tenus par le serveur, conservés quand « Rolling in the Deep » ne les envoie pas
-LOCAUX = ("repere", "residence", "insigne")
 # Statuts qui ramènent une unité à sa résidence (une unité blessée reste sur place)
 STATUTS_RAPPEL = ("disponible", "perdu", "vide", "absent")
 INSIGNE = re.compile(r"p[1-9]|e(0[1-9]|[12]\d|30)")
@@ -115,11 +113,9 @@ def chemin_defaut() -> Path:
 
 class Magasin:
     """
-    Le fichier de données : { version, unites: { id: unité }, date_jeu, seq, en_attente: [ { seq, id, champs | supprime } ] }.
+    Le fichier de données : { version, unites: { id: unité }, date_jeu, carte }.
 
-    Les unités suivent la Réserve du Conseil de « Rolling in the Deep », qui est la référence : la page envoie toute
-    la réserve (synchroniser). Chaque modification faite ailleurs (Foundry, page de liaison) est appliquée tout de suite
-    ici ET mise en attente, jusqu'à ce que la page l'ait reportée dans sa base (acquitter).
+    Le serveur fait foi : chaque modification (Foundry, application, MCP) est appliquée ici, il n'y a plus de file d'attente.
     """
 
     def __init__(self, chemin: Path):
@@ -155,8 +151,9 @@ class Magasin:
             d = {}
         d.setdefault("version", 0)
         d.setdefault("unites", {})
-        d.setdefault("seq", 0)
-        d.setdefault("en_attente", [])
+        # Ancienne file d'attente de synchronisation : retirée à la lecture, la première écriture la supprime du fichier
+        d.pop("seq", None)
+        d.pop("en_attente", None)
         return d
 
     def public(self) -> dict:
@@ -171,11 +168,6 @@ class Magasin:
             json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self.chemin)
 
-    def _attente(self, d: dict, uid: str, changement: dict):
-        d["seq"] += 1
-        d["en_attente"].append({"seq": d["seq"], "id": uid, **changement})
-        del d["en_attente"][:-500]  # borne : la page n'a peut-être pas été ouverte depuis longtemps
-
     def modifier(self, uid: str, champs: dict) -> dict:
         """Crée ou modifie une unité (depuis Foundry ou la page de liaison) ; renvoie l'état public."""
         uid = verifier_id(uid)
@@ -187,7 +179,6 @@ class Magasin:
                 raise ValueError(f"insigne : l'écusson {ins} est déjà porté par une autre unité")
             if propre.get("repere") and "statut" not in propre:
                 propre["statut"] = "engage"  # déployer, c'est engager (décision du MJ, 14/11/2026)
-            nouvelle = uid not in d["unites"]
             u = d["unites"].get(uid, {"nom": uid, "force": 0, "statut": "disponible"})
             u.update(propre)
             if u.get("statut") in STATUTS_RAPPEL and u.get("repere"):
@@ -195,8 +186,7 @@ class Magasin:
                 propre["repere"] = ""
             d["unites"][uid] = u
             d["version"] += 1
-            self._attente(d, uid, {"champs": dict(u) if nouvelle else propre})
-            attribuer_insignes(d["unites"])  # tenu par le serveur : pas de file d'attente
+            attribuer_insignes(d["unites"])
             self._ecrire(d)
         return self.public()
 
@@ -205,42 +195,8 @@ class Magasin:
             d = self._lire()
             if d["unites"].pop(uid, None) is not None:
                 d["version"] += 1
-                self._attente(d, uid, {"supprime": True})
                 self._ecrire(d)
         return self.public()
-
-    def synchroniser(self, unites: dict, date_jeu: str = "") -> dict:
-        """La page « Rolling in the Deep » envoie toute sa réserve : elle remplace les unités, sauf les changements
-        locaux pas encore reportés dans la page, qui restent appliqués par-dessus."""
-        if not isinstance(unites, dict) or len(unites) > 300:
-            raise ValueError("unites : objet de 300 unités au plus")
-        propres = {verifier_id(uid): valider(u) for uid, u in unites.items()}
-        if date_jeu and not DATE.fullmatch(str(date_jeu)):
-            raise ValueError("date_jeu : AAAA-MM-JJ")
-        with self._verrouille():
-            d = self._lire()
-            for c in d["en_attente"]:
-                if c.get("supprime"):
-                    propres.pop(c["id"], None)
-                else:
-                    propres[c["id"]] = {**propres.get(c["id"], {}), **c["champs"]}
-            for uid, u in propres.items():
-                if u.get("insigne") == "":
-                    del u["insigne"]  # la page ne connaît pas l'insigne : celui du serveur est gardé
-                for cle in LOCAUX:
-                    if cle not in u and cle in d["unites"].get(uid, {}):
-                        u[cle] = d["unites"][uid][cle]
-                if u.get("statut") in STATUTS_RAPPEL and u.get("repere"):
-                    u["repere"] = ""
-            attribuer_insignes(propres)
-            change = propres != d["unites"] or bool(date_jeu and date_jeu != d.get("date_jeu"))
-            if change:
-                d["unites"] = propres
-                if date_jeu:
-                    d["date_jeu"] = date_jeu
-                d["version"] += 1
-                self._ecrire(d)
-            return {"version": d["version"], "change": change, "en_attente": len(d["en_attente"])}
 
     def carte(self) -> dict:
         """La carte de Paris : { version, maj, lieux, factions, arrondissements, quartiers } (vide au départ)"""
@@ -262,21 +218,6 @@ class Magasin:
                 d["carte"] = {"version": version, "maj": time.strftime("%Y-%m-%dT%H:%M:%S"), **propre}
                 self._ecrire(d)
             return {"version": version, "change": change, "lieux": len(propre["lieux"])}
-
-    def changements(self) -> dict:
-        with self._verrouille():
-            return {"en_attente": self._lire()["en_attente"]}
-
-    def acquitter(self, jusqua: int) -> dict:
-        if isinstance(jusqua, bool) or not isinstance(jusqua, int):
-            raise ValueError("jusqua : entier")
-        with self._verrouille():
-            d = self._lire()
-            avant = len(d["en_attente"])
-            d["en_attente"] = [c for c in d["en_attente"] if c["seq"] > jusqua]
-            if len(d["en_attente"]) != avant:
-                self._ecrire(d)
-            return {"en_attente": len(d["en_attente"])}
 
 
 PLANETES = ("mercure", "venus", "terre", "mars", "jupiter", "saturne", "uranus", "neptune", "pluton")
@@ -609,16 +550,6 @@ OUTILS = [
          "residence": {"type": "string", "description": "Lieu de résidence par défaut (identifiant de lieu), ou vide"},
          "insigne": {"type": "string", "description": "Insigne : p1 à p9 (planètes), e01 à e30 (écussons), vide pour en attribuer un"}}},
      "annotations": {"readOnlyHint": False, "title": "Modifier une unité"}},
-    {"name": "synchroniser_reserve", "description": "Remplace les unités par la Réserve du Conseil de Rolling in the Deep (les changements faits dans Foundry et pas encore reportés restent appliqués).",
-     "inputSchema": {"type": "object", "required": ["unites"], "additionalProperties": False, "properties": {
-         "unites": {"type": "object", "description": "{ id: unité }"}, "date_jeu": {"type": "string", "description": "Date en jeu AAAA-MM-JJ"}}},
-     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Synchroniser la Réserve"}},
-    {"name": "recuperer_changements", "description": "Changements faits dans Foundry (ou la page de liaison) pas encore reportés dans Rolling in the Deep.",
-     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "title": "Changements en attente"}},
-    {"name": "acquitter_changements", "description": "Retire de la file les changements reportés (numéro de séquence inclus).",
-     "inputSchema": {"type": "object", "required": ["jusqua"], "additionalProperties": False, "properties": {"jusqua": {"type": "integer"}}},
-     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Acquitter les changements"}},
     {"name": "etat_serveur_foundry", "description": "Indique si le serveur pour Foundry (HTTP, 127.0.0.1:30010) est lancé.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "État du serveur pour Foundry"}},
@@ -653,12 +584,6 @@ def traiter_mcp(magasin: Magasin, message: dict):
             nom, args = params.get("name"), dict(params.get("arguments") or {})
             if nom == "lister_unites":
                 donnees = magasin.public()
-            elif nom == "synchroniser_reserve":
-                donnees = magasin.synchroniser(args.get("unites"), args.get("date_jeu") or "")
-            elif nom == "recuperer_changements":
-                donnees = magasin.changements()
-            elif nom == "acquitter_changements":
-                donnees = magasin.acquitter(args.get("jusqua"))
             elif nom == "modifier_unite":
                 donnees = magasin.modifier(args.pop("id", ""), args)
             elif nom == "etat_serveur_foundry":
