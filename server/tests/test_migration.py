@@ -6,11 +6,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RACINE = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(RACINE / "server"))
 sys.path.insert(0, str(RACINE / "tools"))
 from campagne import valider_front  # noqa: E402
+from control_room_server import SAUVEGARDE  # noqa: E402
+import migrer_artefacts  # noqa: E402
 from migrer_artefacts import construire_donnees, main, migrer  # noqa: E402
 
 FRONT = {"titre": "La Brume", "code": "F1", "groupe": "Urgent", "statut": "actif", "ordre": 2.5,
@@ -81,7 +84,12 @@ class TestMigration(unittest.TestCase):
         comptes = migrer(self.export, self.donnees)
         self.assertEqual(comptes, {"unites": 1, "fronts": 1, "decisions": 1, "directions": 1, "crises": 1,
                                    "journal": 1, "lieux": 1, "quartiers": 1, "arrondissements": 1, "factions": 1,
-                                   "conservees": []})
+                                   "conservees": [], "differences": [],
+                                   "avant_migration": comptes["avant_migration"]})
+        copie = Path(comptes["avant_migration"])
+        self.assertTrue(copie.name.startswith("avant-migration-"))
+        self.assertIsNone(SAUVEGARDE.fullmatch(copie.name))  # hors de la rotation du serveur
+        self.assertEqual(json.loads(copie.read_text(encoding="utf-8")), {"version": 4, "unites": {}})
         d = self._relire()
         self.assertEqual(d["version"], 5)
         self.assertEqual(d["fronts"]["brume"], valider_front(FRONT))
@@ -95,7 +103,7 @@ class TestMigration(unittest.TestCase):
         self.assertEqual(d["date_jeu"], "2019-05-04")
         self.assertEqual(d["dernier"]["front"], "brume")
         self.assertTrue(d["unites"]["anarchs"]["insigne"])
-        self.assertEqual(len(list((self.donnees.parent / "sauvegardes").iterdir())), 1)
+        self.assertEqual(len(list((self.donnees.parent / "sauvegardes").glob("data-*.json"))), 1)
 
     def test_fichier_absent_cree(self):
         ecrire_export(self.export, EXPORT_MINI)
@@ -154,6 +162,66 @@ class TestMigration(unittest.TestCase):
         self.assertIn("1 front", sortie.getvalue())
         self.assertEqual(self.donnees.read_bytes(), avant)
         self.assertFalse((self.donnees.parent / "sauvegardes").exists())
+
+    def _unite_actuelle(self, **champs) -> dict:
+        """L'unité « anarchs » telle que le serveur la connaît, identique à l'export migré."""
+        u = dict(EXPORT_MINI["rolling-in-the-deep"]["reserve"]["anarchs"], insigne="e01")
+        u.update(champs)
+        return u
+
+    def test_file_attente_rejouee(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        self._actuel({"version": 2, "seq": 2, "unites": {"anarchs": self._unite_actuelle(notes="Plus récent", membres=5)},
+                      "en_attente": [{"seq": 2, "id": "anarchs", "champs": {"membres": 5}},
+                                     {"seq": 1, "id": "anarchs", "champs": {"notes": "Plus récent", "membres": 9}},
+                                     {"seq": 3, "id": "absente", "champs": {"notes": "ignorée"}}]})
+        comptes = migrer(self.export, self.donnees)
+        d = self._relire()
+        self.assertEqual((d["unites"]["anarchs"]["notes"], d["unites"]["anarchs"]["membres"]), ("Plus récent", 5))
+        self.assertEqual(comptes["differences"], [])
+        self.assertNotIn("en_attente", d)
+        self.assertNotIn("absente", d["unites"])
+
+    def test_suppression_en_attente(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        d = construire_donnees(self.export, {"unites": {}, "en_attente": [{"seq": 1, "id": "anarchs", "supprime": True}]})
+        self.assertEqual(d["unites"], {})
+
+    def test_file_attente_de_forme_inconnue_refusee(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        with self.assertRaisesRegex(ValueError, "en_attente"):
+            construire_donnees(self.export, {"unites": {}, "en_attente": [{"seq": 1, "id": "anarchs", "efface": 1}]})
+
+    def test_difference_listee(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        self._actuel({"version": 1, "unites": {"anarchs": self._unite_actuelle(notes="Note du serveur")}})
+        comptes = migrer(self.export, self.donnees)
+        self.assertEqual(comptes["differences"], [["anarchs", "notes", "Note du serveur", ""]])
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            migrer_artefacts.afficher(comptes)
+        self.assertIn("anarchs.notes", sortie.getvalue())
+
+    def test_repere_vers_lieu_inconnu_refuse(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        with self.assertRaisesRegex(ValueError, "nulle-part"):
+            construire_donnees(self.export, {"unites": {"anarchs": self._unite_actuelle(repere="nulle-part")}})
+
+    def test_cle_numerique_normalisee(self):
+        export = json.loads(json.dumps(EXPORT_MINI))
+        q = dict(export["paris-occulte"]["quartiers"]["q27"])
+        del q["code"]
+        export["paris-occulte"]["quartiers"]["q027"] = q
+        ecrire_export(self.export, export)
+        with self.assertRaisesRegex(ValueError, "27"):
+            construire_donnees(self.export, {})
+
+    def test_cli_verrou_occupe(self):
+        erreur = io.StringIO()
+        with mock.patch.object(migrer_artefacts, "migrer", side_effect=TimeoutError("verrou pris")),                 contextlib.redirect_stderr(erreur), self.assertRaises(SystemExit) as fin:
+            main([str(self.export), "--donnees", str(self.donnees)])
+        self.assertEqual(fin.exception.code, 1)
+        self.assertIn("migration refusée", erreur.getvalue())
 
     def test_export_reel(self):
         chemin = os.environ.get("CC_EXPORT_REEL")

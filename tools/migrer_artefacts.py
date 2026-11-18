@@ -15,6 +15,7 @@ import argparse
 import copy
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -74,6 +75,7 @@ def _par_cle(nom: str, docs: dict, champ: str, prefixe: str) -> dict:
         doc = dict(doc)
         cle = doc.pop(champ, None)
         cle = str(cle) if cle is not None else did.removeprefix(prefixe)
+        cle = str(int(cle)) if cle.isdigit() else cle  # comme valider_carte : « 07 » et « 7 » sont la même clé
         if cle in propre:
             raise ValueError(f"{nom} {cle} : présent deux fois (dont {did})")
         propre[cle] = doc
@@ -97,8 +99,48 @@ def construire_carte(export: Path) -> dict:
             "quartiers": _par_cle("quartier", lire_collection(export, PARIS, "quartiers"), "code", "q")}
 
 
-def _unites(reserve: dict, actuelles: dict) -> tuple[dict, list]:
-    """L'export fait foi pour les unités qui existent ; une unité connue du seul serveur est gardée telle quelle."""
+def _rejouer(reserve: dict, en_attente) -> dict:
+    """Ancienne file d'attente du serveur (avant 1.0.0) : modifications faites côté serveur (Foundry) que l'artefact
+    n'a jamais reçues. Rejouées dans l'ordre `seq` sur les documents de l'export : { seq, id, champs } met à jour,
+    { seq, id, supprime: true } retire l'unité. repere/residence/insigne sont repris du serveur à part. Une entrée
+    pour une unité absente de l'export est ignorée ici : l'unité, déjà à jour côté serveur, est conservée telle quelle."""
+    reserve = copy.deepcopy(reserve)
+    if en_attente is None:
+        return reserve
+    if not isinstance(en_attente, list):
+        raise ValueError("en_attente : liste attendue")
+    for i, e in enumerate(en_attente):
+        if not isinstance(e, dict) or not isinstance(e.get("seq"), int) or not isinstance(e.get("id"), str):
+            raise ValueError(f"en_attente[{i}] : {{ seq, id, champs | supprime }} attendu")
+        if set(e) not in ({"seq", "id", "champs"}, {"seq", "id", "supprime"}) or                 ("champs" in e and not isinstance(e["champs"], dict)) or ("supprime" in e and e["supprime"] is not True):
+            raise ValueError(f"en_attente[{i}] (seq {e['seq']}) : forme inconnue ({', '.join(sorted(e))})")
+    for e in sorted(en_attente, key=lambda e: e["seq"]):
+        if "supprime" in e:
+            reserve.pop(e["id"], None)
+        elif e["id"] in reserve:
+            reserve[e["id"]].update({k: v for k, v in e["champs"].items() if k not in CHAMPS_LOCAUX})
+    return reserve
+
+
+def _court(v, maxi: int = 60) -> str:
+    t = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+    return t if len(t) <= maxi else t[:maxi - 1] + "…"
+
+
+def _differences(unites: dict, actuelles: dict) -> list:
+    """Chaque champ d'une unité déjà connue du serveur dont la valeur migrée diffère : [id, champ, avant, après]."""
+    diff = []
+    for uid in sorted(set(unites) & set(actuelles)):
+        avant, apres = actuelles[uid], unites[uid]
+        for cle in sorted(set(avant) | set(apres)):
+            if avant.get(cle) != apres.get(cle):
+                diff.append([uid, cle, _court(avant.get(cle)), _court(apres.get(cle))])
+    return diff
+
+
+def _unites(reserve: dict, actuelles: dict, lieux: dict) -> tuple[dict, list]:
+    """L'export fait foi pour les unités qui existent ; une unité connue du seul serveur est gardée telle quelle.
+    Les champs locaux repris du serveur doivent désigner des lieux de la carte migrée (repere : lieu révélé)."""
     unites = {}
     for uid, doc in reserve.items():
         uid = verifier_id(uid)
@@ -109,6 +151,7 @@ def _unites(reserve: dict, actuelles: dict) -> tuple[dict, list]:
                 champs[cle] = avant[cle]
         unites[uid] = {"nom": uid, "force": 0, "statut": "disponible",
                        **_avec_contexte(f"unité {uid}", valider, champs, None)}
+        _avec_contexte(f"unité {uid}", valider, {k: champs[k] for k in CHAMPS_LOCAUX if k in champs}, lieux)
     conservees = sorted(set(actuelles) - set(unites))
     for uid in conservees:
         unites[uid] = copy.deepcopy(actuelles[uid])
@@ -131,10 +174,15 @@ def _lire_export(export: Path) -> dict:
     return brut
 
 
-def _assembler(brut: dict, actuel: dict) -> tuple[dict, list]:
-    """(données, identifiants des unités gardées parce qu'absentes de l'export)"""
+def _assembler(brut: dict, actuel: dict) -> tuple[dict, dict]:
+    """(données, { conservees : unités gardées parce qu'absentes de l'export, differences : voir _differences })"""
     d = {k: copy.deepcopy(v) for k, v in actuel.items() if k not in ("version", "seq", "en_attente")}
-    d["unites"], conservees = _unites(brut["reserve"], actuel.get("unites") or {})
+    avant = actuel.get("carte") or {}
+    d["carte"] = {"version": avant.get("version", 0) + 1, "maj": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  **_avec_contexte("carte", valider_carte, brut["carte"])}
+    actuelles = actuel.get("unites") or {}
+    reserve = _rejouer(brut["reserve"], actuel.get("en_attente"))
+    d["unites"], conservees = _unites(reserve, actuelles, d["carte"]["lieux"])
     d["fronts"] = _valider_collection("front", brut["fronts"], valider_front)
     fronts = set(d["fronts"])
     d["decisions"] = _valider_collection("décision", brut["decisions"], valider_decision, fronts)
@@ -149,18 +197,14 @@ def _assembler(brut: dict, actuel: dict) -> tuple[dict, list]:
         d["date_jeu"] = _avec_contexte("etat global", valider_date_jeu, g.get("date"))
         d["dernier"] = _avec_contexte("etat global", valider_dernier, g.get("dernier"))
     d.setdefault("dernier", None)
-    avant = actuel.get("carte") or {}
-    d["carte"] = {"version": avant.get("version", 0) + 1, "maj": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                  **_avec_contexte("carte", valider_carte, brut["carte"])}
-    return d, conservees
+    return d, {"conservees": conservees, "differences": _differences(d["unites"], actuelles)}
 
 
-def _comptes(d: dict, conservees: list) -> dict:
+def _comptes(d: dict, infos: dict) -> dict:
     carte = d["carte"]
     comptes = {k: len(carte[k] if k in ("lieux", "quartiers", "arrondissements", "factions") else d[k])
                for k in ORDRE_COMPTES}
-    comptes["conservees"] = conservees
-    return comptes
+    return {**comptes, **infos}
 
 
 def _ecrire(chemin: Path, d: dict):
@@ -175,8 +219,25 @@ def _ecrire(chemin: Path, d: dict):
         raise
 
 
+def _copie_avant_migration(chemin: Path) -> Path | None:
+    """sauvegardes/avant-migration-AAAAMMJJ-HHMMSS.json : nom hors de la rotation du serveur (data-….json), cette
+    copie n'est jamais supprimée par un démarrage. None si le fichier n'existe pas."""
+    if not chemin.exists():
+        return None
+    dossier = chemin.parent / "sauvegardes"
+    dossier.mkdir(exist_ok=True)
+    base = "avant-migration-" + time.strftime("%Y%m%d-%H%M%S", time.localtime())
+    cible, n = dossier / f"{base}.json", 1
+    while cible.exists():
+        n += 1
+        cible = dossier / f"{base}-{n}.json"
+    shutil.copy2(chemin, cible)
+    return cible
+
+
 def migrer(export: Path, donnees: Path) -> dict:
-    """Sauvegarde, construit et valide tout, puis écrit sous le verrou du serveur ; renvoie les comptes."""
+    """Sauvegarde, construit et valide tout, puis écrit sous le verrou du serveur ; renvoie les comptes, les unités
+    conservées, les différences avec le serveur et la copie avant migration (`avant_migration`)."""
     donnees = Path(donnees)
     sauvegarder(donnees)
     brut = _lire_export(Path(export))
@@ -184,15 +245,22 @@ def migrer(export: Path, donnees: Path) -> dict:
     donnees.parent.mkdir(parents=True, exist_ok=True)
     with VerrouFichier(donnees.with_suffix(".lock")):
         actuel = lire_donnees(donnees) or {}  # relu sous le verrou : les champs locaux les plus récents
-        d, conservees = _assembler(brut, actuel)
+        d, infos = _assembler(brut, actuel)
+        copie = _copie_avant_migration(donnees)
         _ecrire(donnees, {"version": actuel.get("version", 0) + 1, **d})
-    return _comptes(d, conservees)
+    return {**_comptes(d, infos), "avant_migration": str(copie) if copie else None}
 
 
 def afficher(comptes: dict):
     print(", ".join(f"{comptes[k]} {NOMS[k]}" for k in ORDRE_COMPTES))
     if comptes["conservees"]:
         print(f"unités absentes de l'export, gardées telles quelles : {', '.join(comptes['conservees'])}")
+    if comptes["differences"]:
+        print(f"{len(comptes['differences'])} champs d'unités changent par rapport au serveur :")
+        for uid, cle, avant, apres in comptes["differences"]:
+            print(f"  {uid}.{cle} : {avant!r} → {apres!r}")
+    else:
+        print("aucun champ d'unité ne change par rapport au serveur")
 
 
 def main(argv=None):
@@ -208,9 +276,12 @@ def main(argv=None):
             print("essai : rien n'a été écrit")
             return
         comptes = migrer(a.export, donnees)
-    except (ValueError, DonneesIllisibles) as e:
-        sys.exit(f"migration refusée, fichier de données inchangé : {e}")
+    except (ValueError, DonneesIllisibles, OSError) as e:  # OSError comprend TimeoutError (verrou)
+        print(f"migration refusée, fichier de données inchangé : {e}", file=sys.stderr)
+        sys.exit(1)
     afficher(comptes)
+    if comptes["avant_migration"]:
+        print("copie avant migration :", comptes["avant_migration"])
     print("→", donnees)
 
 
