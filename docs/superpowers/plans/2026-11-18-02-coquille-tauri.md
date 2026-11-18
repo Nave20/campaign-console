@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal :** une application de bureau Windows, lancée d'un double-clic, qui démarre et surveille le serveur `control-room`, affiche son état, présente les six plans en orbite avec leur forme réduite branchée sur les vraies données, et ouvre en grand les plans Fronts et Décisions, entièrement utilisables en séance.
+**Goal :** une application de bureau Windows, lancée d'un double-clic, qui démarre et surveille le serveur `control-room`, affiche son état, présente les plans en orbite (six au départ, sans limite codée en dur) avec leur forme réduite branchée sur les vraies données, et ouvre en grand les plans Fronts et Décisions, entièrement utilisables en séance.
 
 **Architecture :** coquille Tauri 2 dans `app/`.
 - Le cœur Rust (`app/src-tauri`) contient le **gardien du serveur**. C'est une machine à états pure, testée avec des doublures. Une boucle la fait tourner toutes les 2 s, et elle prévient l'interface par un événement Tauri.
@@ -244,7 +244,7 @@ Les plans hors de ce plan affichent, une fois ouverts, leur forme réduite en gr
     - `prochainPresage(c: Campagne)`, règle de `renderNow` : seulement un `prevu` complet, après `date_jeu`, ni fait ni bloqué, sur un front ni résolu ni perdu ;
     - `positionFrise(d: string): number | null`, règle de `pos` : un pourcentage borné entre 0 et 100, sur 13 mois à partir d'avril 2019, avec le jour 15 pour un mois seul ;
     - `frontsTries(c)`, par `ordre`.
-  - `reduits.ts` : `resumes(c: Campagne | null, u: Unites | null, k: Carte | null): Record<IdPlan, ResumePlan>`, avec `type IdPlan = "fronts" | "decisions" | "factions" | "reserve" | "carte" | "vault"` et `ResumePlan = { lignes: string[]; chiffres: string }`. Contenu de chaque forme réduite :
+  - `reduits.ts` : `type Donnees = { c: Campagne | null; u: Unites | null; k: Carte | null }`, `ResumePlan = { lignes: string[]; chiffres: string }`, et **une fonction par plan** : `resumeFronts`, `resumeDecisions`, `resumeFactions`, `resumeReserve`, `resumeCarte` et `resumeVault`, chacune `(d: Donnees) => ResumePlan`. Il n'y a pas de table fermée des plans : chaque plan de `plans.ts` (tâche 7) désigne sa propre fonction de résumé. Contenu de chaque forme réduite :
     - Fronts : prochain présage (code du front, date, texte coupé à 80 caractères) ; « N actifs · N présages tombés · N en retard ».
     - Décisions : date et titre de la décision la plus récente (tri par `date`, puis par `cree`) ; « N décisions · + pour en noter une ».
     - Factions : les noms dont la `tendance` est `avancee`, puis ceux dont elle est `offensive` ; « N directions ».
@@ -262,11 +262,11 @@ Les plans hors de ce plan affichent, une fois ouverts, leur forme réduite en gr
   - `position_frise` : `"2019-04-01"` → 0 ; `"2020-05-01"` → 100 ; `"2019-10"` → `(6 + 14/31) / 13 × 100`, à 0,01 près.
   - `borner` : `"2018-01-01"` → `DATE_MIN` ; `ajouterJours("2019-04-30", 1)` → `"2019-05-01"`.
   - `reserve_statut_effectif` : une unité `engage` avec `retour: "2019-04-20"` et `date_jeu: "2019-04-20"` compte parmi les disponibles.
-  - `reduits_null` : `resumes(null, null, null).fronts.lignes[0] === "En attente du serveur"`.
+  - `reduits_null` : `resumeFronts({ c: null, u: null, k: null }).lignes[0] === "En attente du serveur"`.
 - [ ] **Step 2 : lancer** `npm test` → FAIL.
 - [ ] **Step 3 : écrire les trois modules.** Les calculs de dates se font sur des chaînes ISO et en UTC (`Date.UTC`), pour éviter les décalages d'heure d'été.
 - [ ] **Step 4 : lancer** `npm test` → PASS.
-- [ ] **Step 5 : commit** `feat(app): logique des fronts et formes réduites des six plans`
+- [ ] **Step 5 : commit** `feat(app): logique des fronts et formes réduites des plans`
 
 ### Task 7 : orbite, thème et voyant d'état
 
@@ -291,11 +291,13 @@ Les plans hors de ce plan affichent, une fois ouverts, leur forme réduite en gr
     - `dispositionAccueil(n: number, L: number, H: number): Rect[]` : cartes de 250 × 135 sur une ellipse, la première en haut, dans le sens horaire, avec les rayons `min(L/2 − 135, 420)` et `min(H/2 − 77, 250)` ;
     - `dispositionOuverte(n: number, actif: number, L: number, H: number): Rect[]` : la largeur des bords vaut `clamp(180, L × 0,17, 260)` et l'écart 12. Les trois premiers plans inactifs vont à gauche, les autres à droite, chaque carte haute d'au plus 170 ; le plan actif remplit le centre, à partir de y = 34.
 
-    Ces valeurs viennent du prototype. À partir de 7 plans, les inactifs se répartissent `ceil(k/2)` à gauche et le reste à droite (choix de Claude).
-  - `plans.ts` : `interface Plan { id: IdPlan; titre: string; ouvrir?: (zone: HTMLElement, m: Magasin) => () => void; arrive?: string }`. `PLANS` suit l'ordre Fronts, Décisions, Factions, Réserve, Carte, Vault. `ouvrir` renvoie une fonction de nettoyage. Ici, Fronts et Décisions reçoivent provisoirement un `ouvrir` vide, rempli aux tâches 8 et 9 ; les autres portent `arrive: "plan 3"`, ou `"plan 4"` pour Vault.
-  - `orbite.ts` : `class Orbite { constructor(racine, plans, magasin); ouvrir(id: IdPlan): void; accueil(): void; actif: IdPlan | null }`.
-    - Clavier : les touches `1` à `6` ouvrent un plan, `Échap` ramène à l'accueil, `Tab` suit l'ordre des plans (chaque carte a `tabindex=0`, `role="button"` et `aria-label`), `Entrée` ouvre la carte qui a le focus.
-    - `n` ouvre Décisions et met le focus dans le champ de saisie.
+    Ces valeurs viennent du prototype. **Aucune des deux fonctions ne suppose 6 plans** : tout se calcule à partir de `n` (choix de Claude, à la demande du MJ).
+    - Accueil : au-delà de 8 plans, les cartes rétrécissent dans la proportion `8/n`, sans descendre sous 150 × 90.
+    - Ouvert : les `k = n − 1` plans inactifs se répartissent `ceil(k/2)` à gauche et le reste à droite. Avec 6 plans, cela fait 3 à gauche et 2 à droite, comme le prototype. Les hauteurs se partagent la colonne (au plus 170 chacune, au moins 60).
+  - `plans.ts` : `interface Plan { id: string; titre: string; resume: (d: Donnees) => ResumePlan; ouvrir?: (zone: HTMLElement, m: Magasin) => () => void; arrive?: string }`. **Ajouter un plan revient à ajouter une entrée à `PLANS`** : l'orbite, la disposition, le clavier et le centre n'en connaissent ni le nombre ni les identifiants. `PLANS` suit l'ordre Fronts, Décisions, Factions, Réserve, Carte, Vault. `ouvrir` renvoie une fonction de nettoyage. Ici, Fronts et Décisions reçoivent provisoirement un `ouvrir` vide, rempli aux tâches 8 et 9 ; les autres portent `arrive: "plan 3"`, ou `"plan 4"` pour Vault.
+  - `orbite.ts` : `class Orbite { constructor(racine, plans: Plan[], magasin); ouvrir(id: string): void; accueil(): void; actif: string | null }`.
+    - Clavier : les touches `1` à `9` ouvrent les neuf premiers plans de la liste (au-delà, Tab et clic), `Échap` ramène à l'accueil, `Tab` suit l'ordre des plans (chaque carte a `tabindex=0`, `role="button"` et `aria-label`), `Entrée` ouvre la carte qui a le focus.
+    - `n` ouvre le plan `decisions` s'il est dans la liste et met le focus dans le champ de saisie.
     - Aucun raccourci ne réagit quand le focus est dans un `input`, un `textarea` ou un `select`. Seul `Échap` y réagit, et il ôte le focus du champ.
     - Transition CSS de 0,5 s sur `left`, `top`, `width` et `height`, coupée sous `prefers-reduced-motion`.
   - `voyant.ts` : `class Voyant`. Il affiche, en mots et avec une pastille :
@@ -310,7 +312,9 @@ Les plans hors de ce plan affichent, une fois ouverts, leur forme réduite en gr
 - [ ] **Step 1 : tests**
   - `accueil_six_plans` : `dispositionAccueil(6, 1400, 900)` → 6 rectangles de 250 × 135 ; le premier est centré en x (`x + 125 === 700`) et au-dessus du centre ; aucun ne dépasse la fenêtre.
   - `ouverte_bords` : `dispositionOuverte(6, 1, 1400, 900)` → le rectangle 1 commence à `x = 238 + 24` ; trois inactifs ont `x === 0`, deux ont `x === 1400 − 238`.
-  - `sept_plans` : `dispositionOuverte(7, 0, …)` → 3 à gauche, 3 à droite.
+  - `sept_plans` : `dispositionOuverte(7, 0, 1400, 900)` → 3 à gauche, 3 à droite.
+  - `douze_plans` : `dispositionAccueil(12, 1400, 900)` → 12 rectangles dans la fenêtre, de taille `250 × 8/12` par `135 × 8/12` ; `dispositionOuverte(12, 5, 1400, 900)` → 6 à gauche, 5 à droite, aucun ne dépasse la hauteur.
+  - `orbite_huit_plans` : une `Orbite` montée avec 8 plans factices affiche 8 cartes, et la touche « 8 » ouvre le huitième.
   - `clavier` : sur une `Orbite` montée dans jsdom, la touche « 2 » donne `actif === "decisions"`, puis `Échap` donne `actif === null`.
   - `pas_de_raccourci_dans_un_champ` : avec le focus dans un `input`, la touche « 3 » ne change pas `actif`.
   - `plan_a_venir` : ouvrir « reserve » affiche « Ce plan arrive au plan 3 ».
@@ -319,7 +323,7 @@ Les plans hors de ce plan affichent, une fois ouverts, leur forme réduite en gr
 - [ ] **Step 3 : écrire les modules et brancher `main.ts`.** Le centre de l'accueil montre la date en jeu en toutes lettres et « Acte II · Tenir la ligne ».
 - [ ] **Step 4 : vérifier**
   - `npm test` → PASS ;
-  - dans `npm run tauri dev`, les six formes réduites montrent les vraies données (17 fronts, 39 lieux révélés sur 65) ;
+  - dans `npm run tauri dev`, les formes réduites des six plans montrent les vraies données (17 fronts, 39 lieux révélés sur 65) ;
   - le serveur coupé (processus tué) : le voyant passe à « démarrage », puis à « en ligne ».
 - [ ] **Step 5 : commit** `feat(app): navigation en orbite, thèmes et voyant d'état`
 
@@ -425,7 +429,7 @@ Les plans hors de ce plan affichent, une fois ouverts, leur forme réduite en gr
   - double-clic, avec le serveur arrêté : il démarre et le voyant passe à « en ligne » en moins de 5 s ;
   - avec le serveur lancé par `start-server.cmd` : il n'est pas relancé, et il survit à la fermeture de l'application ;
   - processus `python` tué pendant que l'application tourne : relance, puis voyant « en ligne » ;
-  - touches 1 à 6, Échap et Tab ; `n` puis une décision ; un présage déclenché puis annulé ;
+  - touches 1 à 6 (un par plan), Échap et Tab ; `n` puis une décision ; un présage déclenché puis annulé ;
   - Foundry ouvert : voyant Foundry « en ligne », et l'hologramme montre toujours les 39 lieux révélés ;
   - Windows en mode « réduire les animations » : aucune transition.
 - [ ] **Step 3 : lancer les trois suites de tests** (Global Constraints). Attendu : toutes au vert, Python toujours à 115.
