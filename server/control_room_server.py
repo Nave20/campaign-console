@@ -102,8 +102,9 @@ def sauvegarder(chemin: Path, garder: int = 10) -> Path | None:
         cible = dossier / (f"data-{horodatage}.json" if n == 1 else f"data-{horodatage}-{n}.json")
         shutil.copy2(chemin, cible)
         copies = [f for _, f in copies] + [cible]
-    for ancienne in copies[:-garder]:
-        ancienne.unlink()
+        # Sous le verrou : l'autre mode, démarré au même moment, ne supprime pas les mêmes copies en parallèle
+        for ancienne in copies[:-garder]:
+            ancienne.unlink(missing_ok=True)
     return cible
 
 

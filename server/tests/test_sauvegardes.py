@@ -79,6 +79,14 @@ class TestSauvegardes(unittest.TestCase):
         restants = set((self.chemin.parent / "sauvegardes").iterdir())
         self.assertEqual(restants, set(crees[2:]))  # les plus récentes, malgré la même seconde
 
+    def test_main_cree_une_sauvegarde(self):
+        self.chemin.write_text('{"version": 1, "unites": {}}', encoding="utf-8")
+        with mock.patch("sys.stdin", io.StringIO("")):  # mode mcp : stdin vide, il s'arrête tout de suite
+            main(["mcp", "--donnees", str(self.chemin)])
+        fichiers = list((self.chemin.parent / "sauvegardes").iterdir())
+        self.assertEqual(len(fichiers), 1)
+        self.assertEqual(fichiers[0].read_bytes(), self.chemin.read_bytes())
+
     def test_fichier_absent(self):
         self.assertIsNone(sauvegarder(self.chemin))
 
