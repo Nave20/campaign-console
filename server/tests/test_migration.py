@@ -87,6 +87,7 @@ class TestMigration(unittest.TestCase):
         self.assertEqual(comptes, {"unites": 1, "fronts": 1, "decisions": 1, "directions": 1, "crises": 1,
                                    "journal": 1, "lieux": 1, "quartiers": 1, "arrondissements": 1, "factions": 1,
                                    "conservees": [], "differences": [],
+                                   "file_rejouee": 0, "absents_de_l_export": [],
                                    "avant_migration": comptes["avant_migration"]})
         copie = Path(comptes["avant_migration"])
         self.assertTrue(copie.name.startswith("avant-migration-"))
@@ -181,8 +182,45 @@ class TestMigration(unittest.TestCase):
         d = self._relire()
         self.assertEqual((d["unites"]["anarchs"]["notes"], d["unites"]["anarchs"]["membres"]), ("Plus récent", 5))
         self.assertEqual(comptes["differences"], [])
+        self.assertEqual(comptes["file_rejouee"], 3)
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            migrer_artefacts.afficher(comptes)
+        self.assertIn("file_rejouee: 3", sortie.getvalue())
         self.assertNotIn("en_attente", d)
         self.assertNotIn("absente", d["unites"])
+
+    def test_document_absent_de_l_export_refuse(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        migrer(self.export, self.donnees)
+        d = self._relire()
+        d["fronts"]["cree-apres"] = valider_front(FRONT)  # créé côté serveur après la migration
+        d["journal"]["j9"] = d["journal"]["j1"]
+        self._actuel(d)
+        avant = self.donnees.read_bytes()
+        with self.assertRaisesRegex(ValueError, "fronts/cree-apres.*journal/j9"):
+            migrer(self.export, self.donnees)
+        self.assertEqual(self.donnees.read_bytes(), avant)
+        erreur = io.StringIO()
+        with contextlib.redirect_stderr(erreur), self.assertRaises(SystemExit) as fin:
+            main([str(self.export), "--donnees", str(self.donnees)])
+        self.assertEqual(fin.exception.code, 1)
+        self.assertEqual(self.donnees.read_bytes(), avant)
+        sortie = io.StringIO()  # l'essai liste toujours les documents absents, sans rien écrire
+        with contextlib.redirect_stdout(sortie):
+            main([str(self.export), "--donnees", str(self.donnees), "--essai"])
+        self.assertIn("fronts/cree-apres", sortie.getvalue())
+        self.assertEqual(self.donnees.read_bytes(), avant)
+
+    def test_document_absent_de_l_export_avec_forcer(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        migrer(self.export, self.donnees)
+        d = self._relire()
+        d["fronts"]["cree-apres"] = valider_front(FRONT)
+        self._actuel(d)
+        comptes = migrer(self.export, self.donnees, forcer=True)
+        self.assertEqual(comptes["absents_de_l_export"], ["fronts/cree-apres"])
+        self.assertNotIn("cree-apres", self._relire()["fronts"])
 
     def test_suppression_en_attente(self):
         ecrire_export(self.export, EXPORT_MINI)
@@ -331,6 +369,17 @@ class TestVerification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "anarchs"):
             verifier_migration.comparer(self.export, d, {"unites": {"anarchs": "x"}})
 
+    def test_avant_mal_forme_est_illisible(self):
+        self._migrer()
+        for contenu in ("[]", '{"unites": []}', '"x"'):
+            avant = self.racine / "avant.json"
+            avant.write_text(contenu, encoding="utf-8")
+            erreur = io.StringIO()
+            with contextlib.redirect_stderr(erreur), self.assertRaises(SystemExit) as fin:
+                verifier_migration.main([str(self.export), "--donnees", str(self.donnees), "--avant", str(avant)])
+            self.assertEqual(fin.exception.code, 2, contenu)
+            self.assertIn("avant :", erreur.getvalue())
+
     def test_cli(self):
         self._migrer()
         sortie = io.StringIO()
@@ -355,7 +404,9 @@ class TestVerification(unittest.TestCase):
             self.skipTest("control-room-data.json absent de l'export réel")
         shutil.copy(source, self.donnees)
         avant = json.loads(source.read_text(encoding="utf-8"))
-        migrer(Path(chemin), self.donnees)
+        comptes = migrer(Path(chemin), self.donnees)
+        self.assertEqual(comptes["file_rejouee"], len(avant.get("en_attente") or []))
+        self.assertEqual(comptes["absents_de_l_export"], [])
         d = json.loads(self.donnees.read_text(encoding="utf-8"))
         self.assertEqual(verifier_migration.comparer(Path(chemin), d, avant), [])
 

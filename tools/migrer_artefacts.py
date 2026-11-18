@@ -1,7 +1,7 @@
 """
 Migration des artefacts claude.ai (« Rolling in the Deep », « Paris occulte ») vers le fichier de données du serveur.
 
-    python tools/migrer_artefacts.py <export> [--donnees CHEMIN] [--essai]
+    python tools/migrer_artefacts.py <export> [--donnees CHEMIN] [--essai] [--forcer]
 
 <export> : dossier exporté, un fichier JSON par document (le document brut ou { data: document }, l'identifiant est
 le nom du fichier) : rolling-in-the-deep/{reserve,fronts,decisions,directions,crises,journal_pont,etat}/ et
@@ -9,6 +9,8 @@ paris-occulte/{lieux,factions,arrondissements,quartiers}/.
 Tout ou rien : le fichier de données est d'abord sauvegardé, puis chaque document est validé par les validateurs du
 serveur ; la moindre erreur annule tout sans rien écrire. Aucun champ n'est écarté : un champ que le serveur ne
 connaît pas fait échouer la migration. --essai valide et affiche les comptes sans rien écrire (pas même une sauvegarde).
+Les fronts, décisions, directions, crises et entrées de journal sont remplacés par l'export : un document présent dans
+le fichier de données mais absent de l'export disparaîtrait ; la migration est alors refusée, sauf avec --forcer.
 Bibliothèque standard seulement.
 """
 import argparse
@@ -32,6 +34,7 @@ from verrou import VerrouFichier  # noqa: E402
 CAMPAGNE = "rolling-in-the-deep"
 PARIS = "paris-occulte"
 CHAMPS_LOCAUX = ("repere", "residence", "insigne")  # connus du serveur seulement : l'artefact ne les avait pas
+REMPLACEES = ("fronts", "decisions", "directions", "crises", "journal")  # collections remplacées par l'export
 ORDRE_COMPTES = ("unites", "fronts", "decisions", "directions", "crises", "journal",
                  "lieux", "quartiers", "arrondissements", "factions")
 NOMS = {"unites": "unités", "fronts": "fronts", "decisions": "décisions", "directions": "directions",
@@ -112,7 +115,9 @@ def _rejouer(reserve: dict, en_attente) -> dict:
     for i, e in enumerate(en_attente):
         if not isinstance(e, dict) or not isinstance(e.get("seq"), int) or not isinstance(e.get("id"), str):
             raise ValueError(f"en_attente[{i}] : {{ seq, id, champs | supprime }} attendu")
-        if set(e) not in ({"seq", "id", "champs"}, {"seq", "id", "supprime"}) or                 ("champs" in e and not isinstance(e["champs"], dict)) or ("supprime" in e and e["supprime"] is not True):
+        if set(e) not in ({"seq", "id", "champs"}, {"seq", "id", "supprime"}) or (
+                "champs" in e and not isinstance(e["champs"], dict)) or (
+                "supprime" in e and e["supprime"] is not True):
             raise ValueError(f"en_attente[{i}] (seq {e['seq']}) : forme inconnue ({', '.join(sorted(e))})")
     for e in sorted(en_attente, key=lambda e: e["seq"]):
         if "supprime" in e:
@@ -175,7 +180,9 @@ def _lire_export(export: Path) -> dict:
 
 
 def _assembler(brut: dict, actuel: dict) -> tuple[dict, dict]:
-    """(données, { conservees : unités gardées parce qu'absentes de l'export, differences : voir _differences })"""
+    """(données, { conservees : unités gardées parce qu'absentes de l'export, differences : voir _differences,
+    file_rejouee : nombre d'entrées de `en_attente` rejouées, absents_de_l_export : « collection/id » des documents du
+    fichier actuel que la migration supprime })"""
     d = {k: copy.deepcopy(v) for k, v in actuel.items() if k not in ("version", "seq", "en_attente")}
     avant = actuel.get("carte") or {}
     d["carte"] = {"version": avant.get("version", 0) + 1, "maj": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -197,7 +204,10 @@ def _assembler(brut: dict, actuel: dict) -> tuple[dict, dict]:
         d["date_jeu"] = _avec_contexte("etat global", valider_date_jeu, g.get("date"))
         d["dernier"] = _avec_contexte("etat global", valider_dernier, g.get("dernier"))
     d.setdefault("dernier", None)
-    return d, {"conservees": conservees, "differences": _differences(d["unites"], actuelles)}
+    absents = [f"{coll}/{did}" for coll in REMPLACEES for did in sorted(set(actuel.get(coll) or {}) - set(d[coll]))]
+    file_rejouee = len(actuel["en_attente"]) if isinstance(actuel.get("en_attente"), list) else 0
+    return d, {"conservees": conservees, "differences": _differences(d["unites"], actuelles),
+               "file_rejouee": file_rejouee, "absents_de_l_export": absents}
 
 
 def _comptes(d: dict, infos: dict) -> dict:
@@ -235,17 +245,26 @@ def _copie_avant_migration(chemin: Path) -> Path | None:
     return cible
 
 
-def migrer(export: Path, donnees: Path) -> dict:
+def _refuser_absents(infos: dict, forcer: bool):
+    if infos["absents_de_l_export"] and not forcer:
+        raise ValueError(f"{len(infos['absents_de_l_export'])} documents du fichier de données sont absents de l'export "
+                         f"et disparaîtraient ({', '.join(infos['absents_de_l_export'])}) ; --forcer pour les supprimer")
+
+
+def migrer(export: Path, donnees: Path, forcer: bool = False) -> dict:
     """Sauvegarde, construit et valide tout, puis écrit sous le verrou du serveur ; renvoie les comptes, les unités
-    conservées, les différences avec le serveur et la copie avant migration (`avant_migration`)."""
+    conservées, les différences avec le serveur, le nombre d'entrées de file rejouées, les documents absents de
+    l'export et la copie avant migration (`avant_migration`). Des documents absents de l'export (donc supprimés) font
+    refuser la migration, sauf avec forcer=True."""
     donnees = Path(donnees)
     sauvegarder(donnees)
     brut = _lire_export(Path(export))
-    _assembler(brut, lire_donnees(donnees) or {})  # validation complète avant de prendre le verrou
+    _refuser_absents(_assembler(brut, lire_donnees(donnees) or {})[1], forcer)  # validation complète avant le verrou
     donnees.parent.mkdir(parents=True, exist_ok=True)
     with VerrouFichier(donnees.with_suffix(".lock")):
         actuel = lire_donnees(donnees) or {}  # relu sous le verrou : les champs locaux les plus récents
         d, infos = _assembler(brut, actuel)
+        _refuser_absents(infos, forcer)
         copie = _copie_avant_migration(donnees)
         _ecrire(donnees, {"version": actuel.get("version", 0) + 1, **d})
     return {**_comptes(d, infos), "avant_migration": str(copie) if copie else None}
@@ -253,6 +272,9 @@ def migrer(export: Path, donnees: Path) -> dict:
 
 def afficher(comptes: dict):
     print(", ".join(f"{comptes[k]} {NOMS[k]}" for k in ORDRE_COMPTES))
+    print(f"file d'attente du serveur rejouée : file_rejouee: {comptes['file_rejouee']}")
+    if comptes["absents_de_l_export"]:
+        print(f"documents absents de l'export (supprimés par la migration) : {', '.join(comptes['absents_de_l_export'])}")
     if comptes["conservees"]:
         print(f"unités absentes de l'export, gardées telles quelles : {', '.join(comptes['conservees'])}")
     if comptes["differences"]:
@@ -268,6 +290,8 @@ def main(argv=None):
     p.add_argument("export", type=Path)
     p.add_argument("--donnees", type=Path, default=None)
     p.add_argument("--essai", action="store_true", help="valide et affiche les comptes sans rien écrire")
+    p.add_argument("--forcer", action="store_true",
+                   help="supprime les documents du fichier de données absents de l'export")
     a = p.parse_args(argv)
     donnees = a.donnees or chemin_defaut()
     try:
@@ -275,7 +299,7 @@ def main(argv=None):
             afficher(_comptes(*_assembler(_lire_export(a.export), lire_donnees(donnees) or {})))
             print("essai : rien n'a été écrit")
             return
-        comptes = migrer(a.export, donnees)
+        comptes = migrer(a.export, donnees, a.forcer)
     except (ValueError, DonneesIllisibles, OSError) as e:  # OSError comprend TimeoutError (verrou)
         print(f"migration refusée, fichier de données inchangé : {e}", file=sys.stderr)
         sys.exit(1)

@@ -103,6 +103,10 @@ def _comparer(export: Path, donnees: dict, avant: dict | None) -> tuple[list, in
     reserve = campagne("reserve")
     conservees = {}
     if avant is not None:
+        if not isinstance(avant, dict):
+            raise ValueError("avant : objet attendu")
+        if not isinstance(avant.get("unites", {}), dict):
+            raise ValueError("avant : unites : objet attendu")
         for uid, u in (avant.get("unites") or {}).items():
             if not isinstance(u, dict):
                 raise ValueError(f"avant : unité {uid} : objet attendu")
