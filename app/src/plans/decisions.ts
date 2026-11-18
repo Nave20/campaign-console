@@ -1,0 +1,241 @@
+// Plan Décisions ouvert : saisie en une ligne, recherche, filtre par front, liste dépliable, modification et suppression.
+// Les champs de saisie sont construits une seule fois : une mise à jour du serveur ne refait que la liste et les compteurs.
+import { defautApi, ErreurServeur, type Api } from "../api";
+import { dateLongue } from "../domaine/dates";
+import { frontsTries } from "../domaine/fronts";
+import { decisionsTriees } from "../domaine/reduits";
+import type { Magasin } from "../magasin";
+import { esc } from "../outils";
+import type { Campagne, Decision } from "../types";
+import "./decisions.css";
+
+/** Minuscules sans accents, pour la recherche. */
+function normaliser(t: string): string {
+  return t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+function message(e: unknown): string {
+  return e instanceof ErreurServeur ? e.message : String(e);
+}
+
+export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
+  let ouverte: string | null = null;
+  let aConfirmer: string | null = null;
+  let editee: string | null = null;
+  let clesFronts = "";
+
+  zone.innerHTML = `<div class="decisions">
+    <div class="saisie">
+      <input id="saisie-decision" type="text" maxlength="160" autocomplete="off" aria-label="Nouvelle décision du Conseil">
+      <button type="button" class="petit bouton-detail" aria-expanded="false">+ détail</button>
+    </div>
+    <textarea class="saisie-detail" rows="3" maxlength="3000" placeholder="Détail (facultatif)" aria-label="Détail de la décision" hidden></textarea>
+    <details class="fronts-lies"><summary>Fronts liés</summary><div class="puces"></div></details>
+    <div role="alert" class="erreur"></div>
+    <div class="edition" hidden></div>
+    <div class="outils">
+      <input type="search" placeholder="Chercher une décision" aria-label="Chercher une décision">
+      <select class="filtre-front" aria-label="Filtrer par front"><option value="">Tous les fronts</option></select>
+      <span class="compteur mono doux"></span>
+    </div>
+    <div class="liste" role="list"></div>
+  </div>`;
+
+  const q = <T extends Element>(s: string) => zone.querySelector<T>(s)!;
+  const saisie = q<HTMLInputElement>("#saisie-decision");
+  const detail = q<HTMLTextAreaElement>(".saisie-detail");
+  const boutonDetail = q<HTMLButtonElement>(".bouton-detail");
+  const puces = q<HTMLElement>(".puces");
+  const alerte = q<HTMLElement>("[role=alert]");
+  const edition = q<HTMLElement>(".edition");
+  const recherche = q<HTMLInputElement>("input[type=search]");
+  const filtre = q<HTMLSelectElement>(".filtre-front");
+  const compteur = q<HTMLElement>(".compteur");
+  const liste = q<HTMLElement>(".liste");
+
+  const code = (c: Campagne, id: string) => c.fronts[id]?.code || id;
+
+  /** Puces de fronts et options du filtre : refaites seulement si la liste des fronts change, en gardant les choix. */
+  const majFronts = (c: Campagne) => {
+    const tries = frontsTries(c);
+    const cles = tries.map(([id, f]) => `${id}:${f.code}:${f.titre}`).join("|");
+    if (cles === clesFronts) return;
+    clesFronts = cles;
+    const coches = new Set([...puces.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value));
+    puces.innerHTML = tries.map(([id, f]) => `<label title="${esc(f.titre)}"><input type="checkbox" value="${esc(id)}"${coches.has(id) ? " checked" : ""}> ${esc(f.code)}</label>`).join("");
+    const choix = filtre.value;
+    filtre.innerHTML = `<option value="">Tous les fronts</option>` + tries.map(([id, f]) => `<option value="${esc(id)}">${esc(f.code)} · ${esc(f.titre)}</option>`).join("");
+    filtre.value = c.fronts[choix] ? choix : "";
+  };
+
+  const rendreListe = () => {
+    const c = m.campagne;
+    if (!c) {
+      liste.innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
+      return;
+    }
+    saisie.placeholder = `Le Conseil décide que… (Entrée pour enregistrer, au ${dateLongue(c.date_jeu)})`;
+    majFronts(c);
+    const toutes = decisionsTriees(c);
+    const terme = normaliser(recherche.value.trim());
+    const f = filtre.value;
+    const items = toutes.filter(([, d]) => (!f || d.fronts.includes(f))
+      && (!terme || normaliser(`${d.titre} ${d.detail} ${d.analyse}`).includes(terme)));
+    compteur.textContent = items.length === toutes.length ? `${toutes.length} décision(s)` : `${items.length} sur ${toutes.length}`;
+    let date = "";
+    liste.innerHTML = items.map(([id, d]) => {
+      const entete = d.date !== date ? `<div class="date-groupe">${esc(dateLongue(d.date))}</div>` : "";
+      date = d.date;
+      const ouvert = ouverte === id;
+      const puces = d.fronts.map((x) => `<span class="puce">${esc(code(c, x))}</span>`).join("") + (d.analyse ? `<span class="puce analyse">Analyse</span>` : "");
+      return `${entete}<div class="ligne-dec" role="listitem">
+        <button type="button" class="tete-dec" data-ouvrir="${esc(id)}" aria-expanded="${ouvert}"><span class="titre-dec">${esc(d.titre)}</span><span class="puces-dec">${puces}</span></button>
+        ${ouvert ? corps(id, d) : ""}</div>`;
+    }).join("") || `<p class="doux">${toutes.length ? "Aucune décision ne correspond." : "Aucune décision pour l'instant."}</p>`;
+  };
+
+  const corps = (id: string, d: Decision) => `<div class="corps-dec">
+    ${d.detail ? `<p>${esc(d.detail)}</p>` : `<p class="doux">Pas de détail.</p>`}
+    ${d.analyse ? `<p class="analyse-dec"><b>Analyse :</b> ${esc(d.analyse)}</p>` : ""}
+    ${d.modifie ? `<p class="doux">Modifiée le ${esc(new Date(d.modifie).toLocaleDateString("fr-FR"))}</p>` : ""}
+    <div class="actions"><button type="button" class="petit" data-modifier="${esc(id)}">Modifier</button>
+      <button type="button" class="petit" data-supprimer="${esc(id)}">Supprimer</button>
+      ${aConfirmer === id ? `<button type="button" class="petit danger" data-confirmer="${esc(id)}">Confirmer la suppression</button>` : ""}</div></div>`;
+
+  const afficherErreur = (t: string) => (alerte.textContent = t);
+
+  const noterDernier = async (c: Campagne, front: string, texte: string) => {
+    m.appliquer(await api.ecrireEtat({ dernier: { front, texte, date: c.date_jeu } }));
+  };
+
+  const creer = async () => {
+    const c = m.campagne;
+    const titre = saisie.value.trim();
+    if (!titre) {
+      afficherErreur("Écris la décision avant d'enregistrer.");
+      saisie.focus();
+      return;
+    }
+    if (!c) {
+      afficherErreur(m.erreur ?? "En attente du serveur");
+      return;
+    }
+    const fronts = [...puces.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value);
+    afficherErreur("");
+    try {
+      const r = await api.creerDecision({ date: c.date_jeu, titre, detail: detail.value.trim(), fronts });
+      saisie.value = "";
+      detail.value = "";
+      puces.querySelectorAll<HTMLInputElement>("input:checked").forEach((i) => (i.checked = false));
+      m.appliquer(r.campagne);
+      await noterDernier(c, fronts[0] ?? "", `Décision du Conseil : ${titre}`);
+    } catch (e) {
+      afficherErreur(`Décision non enregistrée : ${message(e)}`);
+    }
+  };
+
+  const ouvrirEdition = (id: string) => {
+    const c = m.campagne;
+    const d = c?.decisions[id];
+    if (!c || !d) return;
+    editee = id;
+    edition.hidden = false;
+    edition.innerHTML = `<form class="panneau">
+      <label>Date <input type="date" name="date" value="${esc(d.date)}" min="2019-04-01" max="2020-04-30" required></label>
+      <label>Titre <input type="text" name="titre" value="${esc(d.titre)}" maxlength="160"></label>
+      <label>Détail <textarea name="detail" rows="3" maxlength="3000">${esc(d.detail)}</textarea></label>
+      <div class="puces">${frontsTries(c).map(([fid, f]) => `<label title="${esc(f.titre)}"><input type="checkbox" value="${esc(fid)}"${d.fronts.includes(fid) ? " checked" : ""}> ${esc(f.code)}</label>`).join("")}</div>
+      <div class="actions"><button type="submit">Enregistrer les modifications</button><button type="button" data-annuler>Annuler</button></div></form>`;
+    edition.querySelector<HTMLInputElement>("input[name=titre]")!.focus();
+  };
+
+  const fermerEdition = () => {
+    editee = null;
+    edition.hidden = true;
+    edition.replaceChildren();
+  };
+
+  const enregistrerEdition = async () => {
+    const c = m.campagne;
+    const id = editee;
+    const d = id ? c?.decisions[id] : undefined;
+    if (!c || !id || !d) return fermerEdition();
+    const form = edition.querySelector("form")!;
+    const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement).value.trim();
+    const titre = val("titre");
+    if (!titre) return afficherErreur("Écris la décision avant d'enregistrer.");
+    const fronts = [...form.querySelectorAll<HTMLInputElement>(".puces input:checked")].map((i) => i.value);
+    afficherErreur("");
+    try {
+      m.appliquer(await api.ecrireDocument("decisions", id, { ...d, date: val("date"), titre, detail: val("detail"), fronts, modifie: new Date().toISOString() }));
+      fermerEdition();
+      ouverte = id;
+      rendreListe();
+      await noterDernier(c, fronts[0] ?? "", `Décision modifiée : ${titre}`);
+    } catch (e) {
+      afficherErreur(`Modification non enregistrée : ${message(e)}`);
+    }
+  };
+
+  const supprimer = async (id: string) => {
+    afficherErreur("");
+    try {
+      m.appliquer(await api.supprimerDocument("decisions", id));
+      aConfirmer = null;
+      ouverte = null;
+      rendreListe();
+    } catch (e) {
+      afficherErreur(`Suppression impossible : ${message(e)}`);
+    }
+  };
+
+  const surClic = (e: MouseEvent) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b || !zone.contains(b)) return;
+    if (b === boutonDetail) {
+      detail.hidden = !detail.hidden;
+      boutonDetail.setAttribute("aria-expanded", String(!detail.hidden));
+      if (!detail.hidden) detail.focus();
+      return;
+    }
+    if (b.dataset.ouvrir) {
+      ouverte = ouverte === b.dataset.ouvrir ? null : b.dataset.ouvrir;
+      aConfirmer = null;
+      return rendreListe();
+    }
+    if (b.dataset.modifier) return ouvrirEdition(b.dataset.modifier);
+    if (b.dataset.supprimer) {
+      aConfirmer = b.dataset.supprimer;
+      return rendreListe();
+    }
+    if (b.dataset.confirmer) return void supprimer(b.dataset.confirmer);
+    if (b.hasAttribute("data-annuler")) return fermerEdition();
+  };
+
+  const surTouche = (e: KeyboardEvent) => {
+    if (e.target === saisie && e.key === "Enter") {
+      e.preventDefault();
+      void creer();
+    }
+  };
+
+  const surSoumission = (e: SubmitEvent) => {
+    e.preventDefault();
+    void enregistrerEdition();
+  };
+
+  saisie.addEventListener("input", () => afficherErreur(""));
+  recherche.addEventListener("input", rendreListe);
+  filtre.addEventListener("change", rendreListe);
+  zone.addEventListener("click", surClic);
+  zone.addEventListener("keydown", surTouche);
+  edition.addEventListener("submit", surSoumission);
+  const fin = m.abonner(rendreListe);
+  rendreListe();
+  return () => {
+    fin();
+    zone.removeEventListener("click", surClic);
+    zone.removeEventListener("keydown", surTouche);
+    zone.replaceChildren();
+  };
+}

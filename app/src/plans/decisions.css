@@ -1,0 +1,23 @@
+.decisions { display: flex; flex-direction: column; gap: 10px; }
+.decisions .saisie { display: flex; gap: 8px; }
+#saisie-decision { flex: 1; font-size: 1.05rem; padding: 8px 10px; }
+.saisie-detail { width: 100%; }
+.fronts-lies summary { cursor: pointer; color: var(--texte-doux); }
+.puces { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; font-family: var(--police-mono); font-size: 0.85rem; }
+.outils { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.outils input[type="search"] { flex: 1; min-width: 200px; }
+
+.date-groupe { font: 1rem var(--police-titre); color: var(--accent); margin: 10px 0 2px; }
+.ligne-dec { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.tete-dec { width: 100%; border: 0; display: flex; gap: 10px; justify-content: space-between; align-items: center; text-align: left; padding: 6px 4px; }
+.tete-dec:hover { box-shadow: none; background: rgba(255, 255, 255, 0.04); }
+.puces-dec { display: flex; gap: 4px; flex: none; }
+.puce { font-family: var(--police-mono); font-size: 0.72rem; border: 1px solid var(--liseré); padding: 0 5px; }
+.puce.analyse { color: var(--accent-2); }
+.corps-dec { padding: 4px 8px 10px; }
+.analyse-dec { border-left: 3px solid var(--accent-2); padding-left: 8px; }
+.actions { display: flex; gap: 8px; }
+button.danger { color: var(--declenche); border-color: var(--declenche); }
+
+.edition form { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; }
+.edition label { display: flex; flex-direction: column; gap: 2px; color: var(--texte-doux); }
