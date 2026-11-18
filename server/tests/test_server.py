@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import socket
@@ -13,6 +14,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import control_room_server  # noqa: E402
 from control_room_server import Magasin, attribuer_insignes, fabriquer_gestionnaire, traiter_mcp  # noqa: E402
 
 ICI = Path(__file__).resolve().parent.parent
@@ -436,11 +438,39 @@ class TestMCP(unittest.TestCase):
     def test_erreurs_outils_campagne(self):
         self.assertTrue(self.outil("modifier_date_jeu", {"date_jeu": "pas une date"})["isError"])
         self.assertTrue(self.outil("modifier_date_jeu", {})["isError"])
+        self.assertTrue(self.outil("modifier_date_jeu", {"date_jeu": None})["isError"])
         self.assertTrue(self.outil("ajouter_decision", {"titre": "", "date": "2019-06-01"})["isError"])
         with mock.patch.object(Magasin, "campagne", side_effect=TimeoutError("verrou")):
             r = self.outil("lire_campagne")
         self.assertTrue(r["isError"])
         self.assertIn("verrou", r["content"][0]["text"])
+
+    def test_donnees_illisibles_isError(self):
+        self.m.chemin.write_text("pas du json", encoding="utf-8")
+        for nom in ("lire_campagne", "lister_unites"):
+            r = self.outil(nom)
+            self.assertTrue(r["isError"], nom)
+            self.assertTrue(r["content"][0]["text"])
+
+    def test_boucle_stdio_survit_a_une_erreur_interne(self):
+        entree = "\n".join(json.dumps(m) for m in [
+            {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"}]) + "\n"
+        vrai = control_room_server.traiter_mcp
+        appels = []
+
+        def fantome(magasin, message):
+            appels.append(message["id"])
+            if message["id"] == 1:
+                raise RuntimeError("boum")
+            return vrai(magasin, message)
+
+        with mock.patch.object(control_room_server, "traiter_mcp", fantome),                 mock.patch("sys.stdin", io.StringIO(entree)), mock.patch("sys.stdout", io.StringIO()) as sortie:
+            control_room_server.lancer_mcp(self.m)
+        lignes = [json.loads(l) for l in sortie.getvalue().splitlines()]
+        self.assertEqual(appels, [1, 2])
+        self.assertEqual(lignes[0]["error"]["code"], -32603)
+        self.assertEqual(lignes[1]["result"], {})
 
     def test_processus_stdio(self):
         """Le vrai processus, comme l'application Claude le lance"""

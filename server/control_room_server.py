@@ -751,7 +751,7 @@ def traiter_mcp(magasin: Magasin, message: dict):
                 did = magasin.creer_decision(args)
                 donnees = {"id": did, "decision": magasin.campagne()["decisions"][did]}
             elif nom == "modifier_date_jeu":
-                if "date_jeu" not in args:
+                if args.get("date_jeu") is None:
                     raise ValueError("date_jeu : champ requis")
                 donnees = magasin.modifier_etat(date_jeu=args["date_jeu"])
             else:
@@ -760,7 +760,7 @@ def traiter_mcp(magasin: Magasin, message: dict):
                         "structuredContent": donnees}
         else:
             return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32601, "message": f"méthode inconnue : {methode}"}}
-    except (ValueError, TimeoutError) as e:
+    except (ValueError, TimeoutError, DonneesIllisibles, OSError) as e:
         resultat = {"content": [{"type": "text", "text": str(e)}], "isError": True}
     return {"jsonrpc": "2.0", "id": ident, "result": resultat}
 
@@ -775,7 +775,12 @@ def lancer_mcp(magasin: Magasin):
             message = json.loads(ligne)
         except ValueError:
             continue
-        reponse = traiter_mcp(magasin, message)
+        try:
+            reponse = traiter_mcp(magasin, message)
+        except Exception as e:  # une requête défaillante ne doit pas arrêter la boucle stdio
+            ident = message.get("id") if isinstance(message, dict) else None
+            reponse = None if ident is None else {"jsonrpc": "2.0", "id": ident, "error": {
+                "code": -32603, "message": f"erreur interne : {e}"}}
         if reponse is not None:
             sys.stdout.write(json.dumps(reponse, ensure_ascii=False) + "\n")
             sys.stdout.flush()
