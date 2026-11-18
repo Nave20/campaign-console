@@ -50,7 +50,8 @@ export class Magasin {
     const avant = [this.campagne?.version, this.unites?.version, this.carte?.version, this.erreur];
     try {
       const [c, u, k] = await Promise.all([lireCampagne(), lireUnites(), lireCarte()]);
-      this.campagne = c;
+      // Une réponse partie avant une écriture peut revenir après elle : on ne recule jamais de version.
+      if (!this.campagne || c.version >= this.campagne.version) this.campagne = c;
       this.unites = u;
       this.carte = k;
       this.erreur = null;

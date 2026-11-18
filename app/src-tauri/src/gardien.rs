@@ -16,6 +16,8 @@ pub enum Sondage {
     Autre,
     /// Personne ne répond.
     Rien,
+    /// Une connexion s'ouvre mais aucune réponse HTTP complète n'arrive à temps (serveur lent, machine chargée).
+    Incertain,
 }
 
 pub trait Sonde {
@@ -56,6 +58,8 @@ pub const MAX_LANCEMENTS: usize = 3;
 pub const FENETRE: Duration = Duration::from_secs(60);
 /// Délai accordé à un processus vivant pour répondre à `/sante`.
 pub const DELAI_REPONSE: Duration = Duration::from_secs(10);
+/// Sondes incertaines d'affilée tolérées avant de conclure qu'autre chose occupe le port.
+pub const SONDES_INCERTAINES_MAX: u32 = 5;
 /// Code de sortie du serveur quand le fichier de données est illisible.
 pub const CODE_DONNEES_ILLISIBLES: i32 = 2;
 
@@ -68,6 +72,9 @@ pub struct Gardien<S: Sonde, L: Lanceur> {
     dernieres_erreurs: String,
     /// État dont seul `relancer()` fait sortir.
     collant: Option<EtatServeur>,
+    /// Dernier état rendu, gardé tant que la sonde est incertaine.
+    dernier: EtatServeur,
+    incertains: u32,
 }
 
 impl<S: Sonde, L: Lanceur> Gardien<S, L> {
@@ -80,10 +87,18 @@ impl<S: Sonde, L: Lanceur> Gardien<S, L> {
             lancements: VecDeque::new(),
             dernieres_erreurs: String::new(),
             collant: None,
+            dernier: EtatServeur::Demarrage,
+            incertains: 0,
         }
     }
 
     pub fn tic(&mut self, maintenant: Instant) -> EtatServeur {
+        let e = self.tic_interne(maintenant);
+        self.dernier = e.clone();
+        e
+    }
+
+    fn tic_interne(&mut self, maintenant: Instant) -> EtatServeur {
         if let Some(e) = &self.collant {
             return e.clone();
         }
@@ -102,7 +117,19 @@ impl<S: Sonde, L: Lanceur> Gardien<S, L> {
                 }
             }
         }
-        match self.sonde.sonder() {
+        let mut sondage = self.sonde.sonder();
+        if sondage == Sondage::Incertain {
+            // Une sonde lente ne prouve rien : on garde l'état, sans tuer ni lancer, quelques tics durant.
+            self.incertains += 1;
+            if self.incertains < SONDES_INCERTAINES_MAX {
+                return self.dernier.clone();
+            }
+            sondage = Sondage::Autre;
+        } else {
+            self.incertains = 0;
+        }
+        match sondage {
+            Sondage::Incertain => unreachable!(),
             Sondage::ControlRoom => EtatServeur::EnLigne { lance_par_nous: self.processus.is_some() },
             Sondage::Autre => {
                 self.tuer_le_notre();
@@ -359,6 +386,38 @@ mod tests {
         g.tic(t);
         assert_eq!(g.tic(t + s(2000)), EtatServeur::PortOccupe);
         assert!(lances.lock().unwrap()[0].lock().unwrap().tue);
+    }
+
+    #[test]
+    fn sonde_incertaine_garde_l_etat() {
+        let l = LanceurFaux::new(None);
+        let lances = l.lances.clone();
+        let mut g = Gardien::new(
+            SondeFausse::new(&[Sondage::Rien, Sondage::ControlRoom, Sondage::Incertain, Sondage::Incertain, Sondage::ControlRoom]),
+            l,
+        );
+        let t = Instant::now();
+        g.tic(t);
+        assert_eq!(g.tic(t + s(2000)), EtatServeur::EnLigne { lance_par_nous: true });
+        assert_eq!(g.tic(t + s(4000)), EtatServeur::EnLigne { lance_par_nous: true });
+        assert_eq!(g.tic(t + s(6000)), EtatServeur::EnLigne { lance_par_nous: true });
+        assert!(!lances.lock().unwrap()[0].lock().unwrap().tue);
+        assert_eq!(g.tic(t + s(8000)), EtatServeur::EnLigne { lance_par_nous: true });
+        assert_eq!(lances.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn sonde_incertaine_prolongee_port_occupe() {
+        let l = LanceurFaux::new(None);
+        let lances = l.lances.clone();
+        let mut g = Gardien::new(SondeFausse::new(&[Sondage::Incertain]), l);
+        let t = Instant::now();
+        let mut e = EtatServeur::Demarrage;
+        for i in 0..SONDES_INCERTAINES_MAX as u64 {
+            e = g.tic(t + s(i * 2000));
+        }
+        assert_eq!(e, EtatServeur::PortOccupe);
+        assert_eq!(lances.lock().unwrap().len(), 0);
     }
 
     #[test]

@@ -112,4 +112,36 @@ describe("plan Décisions", () => {
     await attendre();
     expect(api.supprimerDocument).toHaveBeenCalledWith("decisions", "a");
   });
+
+  it("décision enregistrée mais dernier événement refusé : pas de faux échec", async () => {
+    const { api, saisie, zone } = monter(essai());
+    api.ecrireEtat.mockRejectedValueOnce(new ErreurServeur(503, "Serveur occupé"));
+    saisie.value = "Essai de décision";
+    entree(saisie);
+    await attendre();
+    await attendre();
+    expect(saisie.value).toBe("");
+    const msg = zone.querySelector("[role=alert]")!.textContent!;
+    expect(msg).toContain("Décision enregistrée");
+    expect(msg).not.toContain("non enregistrée");
+  });
+
+  it("deux Entrée de suite ne créent qu'une décision", async () => {
+    const { api, saisie } = monter(essai());
+    saisie.value = "Essai de décision";
+    entree(saisie);
+    entree(saisie);
+    await attendre();
+    expect(api.creerDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it("le focus d'un bouton de la liste survit à un rendu", () => {
+    const { m, zone } = monter(essai({ decisions: { a: dec({}) } }));
+    zone.querySelector<HTMLButtonElement>("[data-ouvrir='a']")!.click();
+    zone.querySelector<HTMLButtonElement>("[data-supprimer='a']")!.focus();
+    zone.querySelector<HTMLButtonElement>("[data-supprimer='a']")!.click();
+    expect((document.activeElement as HTMLElement).dataset.supprimer).toBe("a");
+    m.appliquer(essai({ version: 5, decisions: { a: dec({}), b: dec({ titre: "Autre" }) } }));
+    expect((document.activeElement as HTMLElement).dataset.supprimer).toBe("a");
+  });
 });

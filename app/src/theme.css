@@ -91,6 +91,7 @@ input, select, textarea {
 .pastille.ok { background: var(--ok); }
 .pastille.attente { background: var(--bloque); }
 .pastille.alerte { background: var(--alerte); }
+.v-message { color: var(--alerte); font-family: var(--police-texte); }
 
 /* ---------- orbite ---------- */
 .zone-orbite { flex: 1; position: relative; padding: 14px; min-height: 0; }

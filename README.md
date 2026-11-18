@@ -31,3 +31,5 @@ npm run tauri dev     # lance l'application en développement
 npm test              # tests de l'interface (Vitest)
 cd src-tauri && cargo test   # tests du cœur Rust
 ```
+
+Construire l'installateur Windows : `cd app && npm run tauri build`. Il se trouve ensuite dans `app/src-tauri/target/release/bundle/nsis/` et embarque le serveur Python (`server/*.py`, sans les tests). Python doit être installé sur le poste (`python` dans le PATH, ou la variable `CAMPAIGN_CONSOLE_PYTHON`).

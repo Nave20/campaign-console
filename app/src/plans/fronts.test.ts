@@ -103,4 +103,35 @@ describe("plan Fronts", () => {
     m.appliquer(essai({ version: 99 }));
     expect(zone.childElementCount).toBe(0);
   });
+
+  it("pas de rendu si seule une autre donnée change", () => {
+    const { zone, m } = monter(essai());
+    const avant = zone.querySelector(".fronts");
+    m.unites = { version: 42, unites: {}, date_jeu: "2019-04-20" };
+    (m as unknown as { prevenir: () => void }).prevenir();
+    expect(zone.querySelector(".fronts")).toBe(avant);
+  });
+
+  it("le focus clavier revient sur le bouton après une action", async () => {
+    const { zone, m, api } = monter(essai());
+    api.ecrireEtat.mockImplementationOnce(async () => essai({ version: 7, date_jeu: "2019-04-21" }));
+    const b = bouton(zone, "+1 jour");
+    b.focus();
+    b.click();
+    await attendre();
+    expect(m.campagne?.version).toBe(7);
+    expect((document.activeElement as HTMLElement).dataset.jours).toBe("1");
+  });
+
+  it("la date précise ne s'écrit qu'à la validation", async () => {
+    const { zone, api } = monter(essai());
+    const champ = zone.querySelector<HTMLInputElement>("input[type=date]")!;
+    champ.value = "2019-05-02";
+    champ.dispatchEvent(new Event("change", { bubbles: true }));
+    await attendre();
+    expect(api.ecrireEtat).not.toHaveBeenCalled();
+    champ.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await attendre();
+    expect(api.ecrireEtat).toHaveBeenCalledWith({ date_jeu: "2019-05-02" });
+  });
 });

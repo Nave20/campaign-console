@@ -32,4 +32,13 @@ describe("Voyant", () => {
     expect(el.querySelector("[title='Fichier illisible']")).not.toBeNull();
     v.detruire();
   });
+
+  it("le message d'alerte est lisible en clair", () => {
+    const { el, v } = monter();
+    v.afficherServeur({ etat: "donnees_illisibles", message: "Voir le dossier sauvegardes" });
+    expect(el.querySelector(".v-message")?.textContent).toContain("sauvegardes");
+    v.afficherServeur({ etat: "en_ligne", lance_par_nous: true });
+    expect(el.querySelector(".v-message")?.textContent ?? "").toBe("");
+    v.detruire();
+  });
 });

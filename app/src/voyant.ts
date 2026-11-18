@@ -32,16 +32,18 @@ export class Voyant {
   private serveur: HTMLElement;
   private foundry: HTMLElement;
   private synchro: HTMLElement;
+  private message: HTMLElement;
   private minuteries: ReturnType<typeof setInterval>[] = [];
   private finEcoute: (() => void) | null = null;
 
   constructor(private el: HTMLElement, private magasin: Magasin, private tauri: PontTauri) {
     el.classList.add("voyant");
     el.setAttribute("aria-label", "État de la liaison");
-    el.innerHTML = `<span class="v-serveur"></span><span class="v-foundry"></span><span class="v-synchro"></span>`;
+    el.innerHTML = `<span class="v-serveur"></span><span class="v-foundry"></span><span class="v-synchro"></span><span class="v-message"></span>`;
     this.serveur = el.querySelector(".v-serveur")!;
     this.foundry = el.querySelector(".v-foundry")!;
     this.synchro = el.querySelector(".v-synchro")!;
+    this.message = el.querySelector(".v-message")!;
     this.afficherServeur({ etat: "demarrage" });
     this.afficherFoundry(null);
     this.afficherSynchro();
@@ -61,6 +63,7 @@ export class Voyant {
     const message = "message" in e ? e.message : "";
     const relancer = ton === "alerte" ? ` <button type="button" class="petit">Relancer</button>` : "";
     this.serveur.innerHTML = `<span class="pastille ${ton}" aria-hidden="true"></span><span${message ? ` title="${esc(message)}"` : ""}>Serveur : ${esc(mot)}</span>${relancer}`;
+    this.message.textContent = ton === "alerte" ? message : "";
     this.serveur.querySelector("button")?.addEventListener("click", () => {
       this.tauri.invoke<EtatServeur>("relancer_serveur").then((x) => this.afficherServeur(x), () => {});
     });

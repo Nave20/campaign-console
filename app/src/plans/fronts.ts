@@ -4,7 +4,7 @@ import { defautApi, ErreurServeur, type Api } from "../api";
 import { ajouterJours, borner, DATE_MAX, DATE_MIN, dateLongue, joursEntre, moisOuDate } from "../domaine/dates";
 import { ACTES, aDeclencher, acteDe, enRetard, frontsTries, MOIS_FRISE, positionFrise, prochainPresage } from "../domaine/fronts";
 import type { Magasin } from "../magasin";
-import { esc } from "../outils";
+import { cleFocus, esc, rendreFocus } from "../outils";
 import type { Campagne, Front, GroupeFront, Presage, StatutFront } from "../types";
 import "./fronts.css";
 
@@ -40,17 +40,28 @@ function horloge(f: Front, date: string): string {
 export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
   let choisi: string | null = null;
   let erreur = "";
+  let vuVersion: number | null = null;
+  let vuErreur: string | null = null;
 
   const rendre = () => {
     const c = m.campagne;
+    vuVersion = c?.version ?? null;
+    vuErreur = m.erreur;
     if (!c) {
       zone.innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
       return;
     }
     if (choisi && !c.fronts[choisi]) choisi = null;
     const defile = zone.parentElement?.scrollTop ?? 0;
+    const focus = cleFocus(zone);
     zone.innerHTML = `<div class="fronts">${bandeau(c)}<div role="alert" class="erreur">${esc(erreur)}</div>${maintenant(c)}${frise(c)}</div>`;
+    rendreFocus(zone, focus);
     if (zone.parentElement) zone.parentElement.scrollTop = defile;
+  };
+
+  /** Notification du magasin : rien à refaire si la campagne n'a pas changé (une unité ou la carte a bougé). */
+  const surMagasin = () => {
+    if ((m.campagne?.version ?? null) !== vuVersion || m.erreur !== vuErreur) rendre();
   };
 
   const bandeau = (c: Campagne) => {
@@ -59,7 +70,7 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
       <button type="button" data-jours="-1">−1 jour</button>
       <button type="button" data-jours="1">+1 jour</button>
       <button type="button" data-jours="7">+1 semaine</button>
-      <input type="date" aria-label="Date en jeu" value="${esc(c.date_jeu)}" min="${DATE_MIN}" max="${DATE_MAX}">
+      <input type="date" data-date-jeu aria-label="Date en jeu (Entrée pour valider)" value="${esc(c.date_jeu)}" min="${DATE_MIN}" max="${DATE_MAX}">
       <span class="date-longue">${esc(dateLongue(c.date_jeu))}</span>
       <span class="mono doux">Acte ${esc(a.numero)} · ${esc(a.titre)}</span></div>`;
   };
@@ -213,7 +224,6 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
 
   const surChangement = (e: Event) => {
     const el = e.target as HTMLElement;
-    if (el instanceof HTMLInputElement && el.type === "date") return void changerDate(el.value);
     if (el instanceof HTMLSelectElement && el.dataset.statut) {
       const statut = el.value as StatutFront;
       return void ecrireFront(el.dataset.statut, (f) => {
@@ -223,14 +233,28 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
     }
   };
 
+  /** La date précise ne s'écrit qu'à la validation (Entrée ou sortie du champ) : le navigateur envoie
+   *  « change » à chaque segment tapé, ce qui écrirait des dates intermédiaires. */
+  const validerDate = (el: EventTarget | null) => {
+    if (el instanceof HTMLInputElement && el.type === "date" && el.value && el.value !== m.campagne?.date_jeu) void changerDate(el.value);
+  };
+  const surTouche = (e: KeyboardEvent) => {
+    if (e.key === "Enter") validerDate(e.target);
+  };
+  const surSortie = (e: FocusEvent) => validerDate(e.target);
+
   zone.addEventListener("click", surClic);
   zone.addEventListener("change", surChangement);
-  const fin = m.abonner(rendre);
+  zone.addEventListener("keydown", surTouche);
+  zone.addEventListener("focusout", surSortie);
+  const fin = m.abonner(surMagasin);
   rendre();
   return () => {
     fin();
     zone.removeEventListener("click", surClic);
     zone.removeEventListener("change", surChangement);
+    zone.removeEventListener("keydown", surTouche);
+    zone.removeEventListener("focusout", surSortie);
     zone.replaceChildren();
   };
 }

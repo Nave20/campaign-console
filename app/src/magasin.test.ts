@@ -75,4 +75,12 @@ describe("Magasin", () => {
     m.appliquer({ version: 10, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
     expect(abonne).toHaveBeenCalledTimes(1);
   });
+
+  it("une interrogation plus ancienne n'écrase pas une écriture récente", async () => {
+    vi.stubGlobal("fetch", fauxServeur(() => 5));
+    const m = new Magasin();
+    m.appliquer({ version: 6, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
+    await m.interroger();
+    expect(m.campagne?.version).toBe(6);
+  });
 });

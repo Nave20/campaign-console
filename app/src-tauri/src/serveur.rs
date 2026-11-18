@@ -47,9 +47,13 @@ impl Sonde for SondeHttp {
         let mut brut = Vec::new();
         let _ = c.read_to_end(&mut brut);
         let texte = String::from_utf8_lossy(&brut);
+        // Pas de réponse HTTP complète (délai dépassé, connexion coupée) : on ne conclut rien.
         let Some((tete, corps)) = texte.split_once("\r\n\r\n") else {
-            return Sondage::Autre;
+            return Sondage::Incertain;
         };
+        if !tete.starts_with("HTTP/") {
+            return Sondage::Incertain;
+        }
         let statut_ok = tete.lines().next().is_some_and(|l| l.split_whitespace().nth(1) == Some("200"));
         let est_control_room = serde_json::from_str::<serde_json::Value>(corps)
             .is_ok_and(|v| v.get("serveur").and_then(|s| s.as_str()) == Some("control-room"));

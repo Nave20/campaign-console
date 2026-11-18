@@ -83,3 +83,16 @@ fn fichier_illisible() {
     assert_eq!(code, 2);
     assert!(p.erreurs().contains("illisible"), "{}", p.erreurs());
 }
+
+#[test]
+fn ecoute_muette_incertaine() {
+    let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = ecoute.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        if let Ok((c, _)) = ecoute.accept() {
+            std::thread::sleep(Duration::from_secs(3));
+            drop(c);
+        }
+    });
+    assert_eq!(SondeHttp { port }.sonder(), Sondage::Incertain);
+}

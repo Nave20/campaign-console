@@ -7,3 +7,17 @@ export function esc(t: unknown): string {
 export function estChamp(el: EventTarget | null): boolean {
   return el instanceof HTMLElement && (el.matches("input, textarea, select") || el.isContentEditable);
 }
+
+/** Sélecteur qui retrouve l'élément ayant le focus dans `zone` après un rendu (par ses attributs data-*), ou null. */
+export function cleFocus(zone: HTMLElement): string | null {
+  const a = document.activeElement;
+  if (!(a instanceof HTMLElement) || !zone.contains(a)) return null;
+  const attrs = [...a.attributes].filter((x) => x.name.startsWith("data-"));
+  if (!attrs.length) return null;
+  return a.tagName.toLowerCase() + attrs.map((x) => `[${x.name}="${x.value.replace(/["\\]/g, "\\$&")}"]`).join("");
+}
+
+/** Rend le focus à l'élément désigné par `cle` (voir cleFocus). */
+export function rendreFocus(zone: HTMLElement, cle: string | null): void {
+  if (cle) zone.querySelector<HTMLElement>(cle)?.focus();
+}

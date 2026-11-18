@@ -5,7 +5,7 @@ import { dateLongue } from "../domaine/dates";
 import { frontsTries } from "../domaine/fronts";
 import { decisionsTriees } from "../domaine/reduits";
 import type { Magasin } from "../magasin";
-import { esc } from "../outils";
+import { cleFocus, esc, rendreFocus } from "../outils";
 import type { Campagne, Decision } from "../types";
 import "./decisions.css";
 
@@ -23,6 +23,9 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   let aConfirmer: string | null = null;
   let editee: string | null = null;
   let clesFronts = "";
+  let enCours = false;
+  let vuVersion: number | null = null;
+  let vuErreur: string | null = null;
 
   zone.innerHTML = `<div class="decisions">
     <div class="saisie">
@@ -70,6 +73,9 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
 
   const rendreListe = () => {
     const c = m.campagne;
+    vuVersion = c?.version ?? null;
+    vuErreur = m.erreur;
+    const focus = cleFocus(liste);
     if (!c) {
       liste.innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
       return;
@@ -92,6 +98,12 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
         <button type="button" class="tete-dec" data-ouvrir="${esc(id)}" aria-expanded="${ouvert}"><span class="titre-dec">${esc(d.titre)}</span><span class="puces-dec">${puces}</span></button>
         ${ouvert ? corps(id, d) : ""}</div>`;
     }).join("") || `<p class="doux">${toutes.length ? "Aucune décision ne correspond." : "Aucune décision pour l'instant."}</p>`;
+    rendreFocus(liste, focus);
+  };
+
+  /** Notification du magasin : la liste n'est refaite que si la campagne a changé. */
+  const surMagasin = () => {
+    if ((m.campagne?.version ?? null) !== vuVersion || m.erreur !== vuErreur) rendreListe();
   };
 
   const corps = (id: string, d: Decision) => `<div class="corps-dec">
@@ -109,6 +121,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   };
 
   const creer = async () => {
+    if (enCours) return;
     const c = m.campagne;
     const titre = saisie.value.trim();
     if (!titre) {
@@ -122,15 +135,23 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     }
     const fronts = [...puces.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value);
     afficherErreur("");
+    enCours = true;
     try {
       const r = await api.creerDecision({ date: c.date_jeu, titre, detail: detail.value.trim(), fronts });
       saisie.value = "";
       detail.value = "";
       puces.querySelectorAll<HTMLInputElement>("input:checked").forEach((i) => (i.checked = false));
       m.appliquer(r.campagne);
-      await noterDernier(c, fronts[0] ?? "", `Décision du Conseil : ${titre}`);
     } catch (e) {
       afficherErreur(`Décision non enregistrée : ${message(e)}`);
+      return;
+    } finally {
+      enCours = false;
+    }
+    try {
+      await noterDernier(c, fronts[0] ?? "", `Décision du Conseil : ${titre}`);
+    } catch (e) {
+      afficherErreur(`Décision enregistrée, mais le dernier événement n'a pas été mis à jour : ${message(e)}`);
     }
   };
 
@@ -171,9 +192,14 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       fermerEdition();
       ouverte = id;
       rendreListe();
-      await noterDernier(c, fronts[0] ?? "", `Décision modifiée : ${titre}`);
     } catch (e) {
       afficherErreur(`Modification non enregistrée : ${message(e)}`);
+      return;
+    }
+    try {
+      await noterDernier(c, fronts[0] ?? "", `Décision modifiée : ${titre}`);
+    } catch (e) {
+      afficherErreur(`Modification enregistrée, mais le dernier événement n'a pas été mis à jour : ${message(e)}`);
     }
   };
 
@@ -230,7 +256,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   zone.addEventListener("click", surClic);
   zone.addEventListener("keydown", surTouche);
   edition.addEventListener("submit", surSoumission);
-  const fin = m.abonner(rendreListe);
+  const fin = m.abonner(surMagasin);
   rendreListe();
   return () => {
     fin();
