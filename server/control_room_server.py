@@ -469,6 +469,10 @@ def valider(champs: dict, lieux: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- HTTP (Foundry)
 
+class CorpsTropGrand(Exception):
+    """Corps de requête au-delà de la limite de la route (réponse 413)."""
+
+
 def fabriquer_gestionnaire(magasin: Magasin):
     def gardien(methode):
         """Verrou du fichier non obtenu à temps : 503 plutôt qu'une erreur 500 brute."""
@@ -510,11 +514,18 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 return True
             return False
 
-        def _corps_objet(self) -> dict:
-            """Corps JSON (objet) de 100 000 octets au plus ; lève ValueError, ou OverflowError si trop grand."""
+        def _taille(self) -> int:
+            """Content-Length : entier positif ou nul, sinon ValueError (un nombre négatif ferait lire jusqu'à la fermeture)."""
             taille = int(self.headers.get("Content-Length") or 0)
+            if taille < 0:
+                raise ValueError("Content-Length invalide")
+            return taille
+
+        def _corps_objet(self) -> dict:
+            """Corps JSON (objet) de 100 000 octets au plus ; lève ValueError, ou CorpsTropGrand."""
+            taille = self._taille()
             if taille > TAILLE_DOCUMENT:
-                raise OverflowError("requête trop grande")
+                raise CorpsTropGrand("requête trop grande")
             corps = json.loads(self.rfile.read(taille) or b"{}")
             if not isinstance(corps, dict):
                 raise ValueError("objet JSON attendu")
@@ -539,13 +550,15 @@ def fabriquer_gestionnaire(magasin: Magasin):
             try:
                 corps = self._corps_objet() if methode != "DELETE" else {}
                 self._repondre(*action(corps))
-            except OverflowError as e:
+            except CorpsTropGrand as e:
                 self._repondre(413, {"erreur": str(e)})
             except ValueError as e:
                 self._repondre(400, {"erreur": str(e)})
             return True
 
         def do_OPTIONS(self):
+            if self._origine_refusee():
+                return
             self.send_response(204)
             self._cors()
             self.end_headers()
@@ -572,7 +585,7 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 return
             if self.path == "/carte":
                 try:
-                    taille = int(self.headers.get("Content-Length") or 0)
+                    taille = self._taille()
                     if taille > TAILLE_CARTE:
                         raise ValueError("carte trop grande")
                     return self._repondre(200, magasin.remplacer_carte(json.loads(self.rfile.read(taille) or b"{}")))
@@ -582,7 +595,7 @@ def fabriquer_gestionnaire(magasin: Magasin):
             if not m:
                 return self._repondre(404, {"erreur": "inconnu"})
             try:
-                taille = int(self.headers.get("Content-Length") or 0)
+                taille = self._taille()
                 if taille > 10_000:
                     raise ValueError("requête trop grande")
                 champs = json.loads(self.rfile.read(taille) or b"{}")

@@ -1,5 +1,6 @@
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -362,8 +363,19 @@ class TestHTTP(unittest.TestCase):
     def test_origine_etrangere_refusee(self):
         for origine in ("https://exemple.com", "http://tauri.localhost.evil.com", "http://evil.com/tauri.localhost",
                         "tauri://localhost.evil.com", "http://localhost.evil.com", "ftp://tauri.localhost"):
-            for methode, chemin in (("GET", "/campagne"), ("POST", "/campagne/decisions"), ("PUT", "/etat")):
+            for methode, chemin in (("GET", "/campagne"), ("POST", "/campagne/decisions"), ("PUT", "/etat"),
+                                    ("DELETE", "/campagne/fronts/a"), ("OPTIONS", "/campagne")):
                 self.assertEqual(self.appel(methode, chemin, {}, origine=origine)[0], 403, (origine, methode))
+
+    def test_content_length_negatif(self):
+        for chemin in ("/campagne/fronts/a", "/carte", "/unites/a", "/etat"):
+            with socket.create_connection(self.srv.server_address, timeout=5) as c:
+                c.sendall(f"PUT {chemin} HTTP/1.0\r\nContent-Length: -1\r\n\r\n".encode())
+                self.assertTrue(c.recv(100).startswith(b"HTTP/1.0 400"), chemin)
+
+    def test_preflight_origine_tauri(self):
+        code, _, entetes = self.appel("OPTIONS", "/campagne", origine="tauri://localhost")
+        self.assertEqual((code, entetes["Access-Control-Allow-Origin"]), (204, "tauri://localhost"))
 
     def test_verrou_indisponible_503(self):
         cas = (("GET", "/campagne", "campagne"), ("PUT", "/campagne/fronts/a", "ecrire_document"),
