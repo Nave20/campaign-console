@@ -124,6 +124,33 @@ class TestCarte(unittest.TestCase):
                 self.m.remplacer_carte(c)
         self.assertEqual(self.m.carte()["version"], 0)
 
+    def test_champs_mj_quartier(self):
+        import copy
+        c = copy.deepcopy(CARTE)
+        c["quartiers"] = {"5": {"ar": 2, "nom": "Quartier d'essai", "titre": "Titre d'essai", "resume": "Résumé d'essai",
+                                "notes": "Note secrète du MJ", "statut": None}}
+        self.m.remplacer_carte(c)
+        q = self.m.carte()["quartiers"]["5"]
+        self.assertEqual((q["titre"], q["resume"], q["notes"], q["statut"]), ("Titre d'essai", "Résumé d'essai", "Note secrète du MJ", ""))
+        for champ, trop in (("titre", 121), ("resume", 3001), ("notes", 3001), ("statut", 41)):
+            c["quartiers"]["5"][champ] = "x" * trop
+            with self.assertRaises(ValueError, msg=champ):
+                self.m.remplacer_carte(c)
+            c["quartiers"]["5"][champ] = ""
+
+    def test_champs_mj_arrondissement(self):
+        import copy
+        c = copy.deepcopy(CARTE)
+        c["arrondissements"] = {"3": {"controle": "", "pj": False, "notes": "Note du MJ", "statut": "disputé", "lieux": "Marais, Temple"}}
+        self.m.remplacer_carte(c)
+        a = self.m.carte()["arrondissements"]["3"]
+        self.assertEqual((a["notes"], a["statut"], a["lieux"]), ("Note du MJ", "disputé", "Marais, Temple"))
+        for champ, trop in (("notes", 3001), ("statut", 41), ("lieux", 1001)):
+            c["arrondissements"]["3"][champ] = "x" * trop
+            with self.assertRaises(ValueError, msg=champ):
+                self.m.remplacer_carte(c)
+            c["arrondissements"]["3"][champ] = ""
+
 
 CARTE_DEPLOIEMENT = {
     "lieux": {

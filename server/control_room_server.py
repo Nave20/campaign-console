@@ -386,21 +386,28 @@ def valider_carte(carte) -> dict:
     for n, a in arrs.items():
         if not (str(n).isdigit() and 1 <= int(n) <= 20):
             raise ValueError(f"arrondissement {n} : numéro de 1 à 20")
-        champs_connus(f"arrondissement {n}", a, {"controle", "pj", "titre", "resume"})
+        champs_connus(f"arrondissement {n}", a, {"controle", "pj", "titre", "resume", "notes", "statut", "lieux"})
         propre["arrondissements"][str(int(n))] = {
             "controle": faction_id(f"arrondissement {n} : controle", a.get("controle", "")),
             "pj": booleen(f"arrondissement {n} : pj", a.get("pj", False)),
             "titre": texte(f"arrondissement {n} : titre", a.get("titre", ""), 120),
-            "resume": texte(f"arrondissement {n} : resume", a.get("resume", ""), 3000)}
+            "resume": texte(f"arrondissement {n} : resume", a.get("resume", ""), 3000),
+            "notes": texte(f"arrondissement {n} : notes", a.get("notes", ""), 3000),
+            "statut": texte(f"arrondissement {n} : statut", a.get("statut", ""), 40),
+            "lieux": texte(f"arrondissement {n} : lieux", a.get("lieux", ""), 1000)}
     for code, q in quartiers.items():
         if not (str(code).isdigit() and 1 <= int(code) <= 80):
             raise ValueError(f"quartier {code} : numéro de 1 à 80")
-        champs_connus(f"quartier {code}", q, {"ar", "nom", "controle", "pj"})
+        champs_connus(f"quartier {code}", q, {"ar", "nom", "controle", "pj", "titre", "resume", "notes", "statut"})
         propre["quartiers"][str(int(code))] = {
             "ar": entier(f"quartier {code} : ar", q.get("ar"), 1, 20),
             "nom": texte(f"quartier {code} : nom", q.get("nom", ""), 80),
             "controle": faction_id(f"quartier {code} : controle", q.get("controle", "")),
-            "pj": booleen(f"quartier {code} : pj", q.get("pj", False))}
+            "pj": booleen(f"quartier {code} : pj", q.get("pj", False)),
+            "titre": texte(f"quartier {code} : titre", q.get("titre", ""), 120),
+            "resume": texte(f"quartier {code} : resume", q.get("resume", ""), 3000),
+            "notes": texte(f"quartier {code} : notes", q.get("notes", ""), 3000),
+            "statut": texte(f"quartier {code} : statut", q.get("statut", ""), 40)}
     return propre
 
 
