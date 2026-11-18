@@ -401,14 +401,46 @@ class TestMCP(unittest.TestCase):
         self.assertEqual(r["result"]["serverInfo"]["name"], "control-room")
         self.assertIsNone(traiter_mcp(self.m, {"jsonrpc": "2.0", "method": "notifications/initialized"}))
         noms = [o["name"] for o in traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
+        self.assertEqual(r["result"]["serverInfo"]["version"], "1.0.0")
         self.assertEqual(noms, ["lister_unites", "modifier_unite", "etat_serveur_foundry", "lancer_serveur_foundry",
-                                "lire_carte", "synchroniser_carte"])
+                                "lire_carte", "synchroniser_carte", "lire_campagne", "ajouter_decision",
+                                "modifier_date_jeu"])
+        self.assertNotIn("synchroniser_reserve", noms)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                  "params": {"name": "modifier_unite", "arguments": {"id": "a", "force": 4}}})
         self.assertEqual(r["result"]["structuredContent"]["unites"]["a"]["force"], 4)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
                                  "params": {"name": "modifier_unite", "arguments": {"id": "a", "force": 5}}})
         self.assertTrue(r["result"]["isError"])
+
+    def outil(self, nom, arguments=None):
+        return traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                                    "params": {"name": nom, "arguments": arguments or {}}})["result"]
+
+    def test_outils_campagne(self):
+        r = self.outil("modifier_date_jeu", {"date_jeu": "2019-06-01"})
+        self.assertEqual(r["structuredContent"]["date_jeu"], "2019-06-01")
+        r = self.outil("ajouter_decision", {"titre": "Décision d'essai"})
+        self.assertNotIn("isError", r)
+        sortie = r["structuredContent"]
+        self.assertEqual(sortie["decision"]["date"], "2019-06-01")
+        self.assertIn(sortie["id"], self.outil("lire_campagne")["structuredContent"]["decisions"])
+        r = self.outil("ajouter_decision", {"titre": "Autre", "date": "2019-07-02"})
+        self.assertEqual(r["structuredContent"]["decision"]["date"], "2019-07-02")
+
+    def test_decision_sans_date_ni_date_jeu(self):
+        r = self.outil("ajouter_decision", {"titre": "Sans date"})
+        self.assertTrue(r["isError"])
+        self.assertIn("date", r["content"][0]["text"])
+
+    def test_erreurs_outils_campagne(self):
+        self.assertTrue(self.outil("modifier_date_jeu", {"date_jeu": "pas une date"})["isError"])
+        self.assertTrue(self.outil("modifier_date_jeu", {})["isError"])
+        self.assertTrue(self.outil("ajouter_decision", {"titre": "", "date": "2019-06-01"})["isError"])
+        with mock.patch.object(Magasin, "campagne", side_effect=TimeoutError("verrou")):
+            r = self.outil("lire_campagne")
+        self.assertTrue(r["isError"])
+        self.assertIn("verrou", r["content"][0]["text"])
 
     def test_processus_stdio(self):
         """Le vrai processus, comme l'application Claude le lance"""

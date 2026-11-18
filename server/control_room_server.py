@@ -33,7 +33,7 @@ from campagne import (valider_crise, valider_date_jeu, valider_decision, valider
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
-VERSION_SERVEUR = "0.5.0"
+VERSION_SERVEUR = "1.0.0"
 PORT_DEFAUT = 30010
 COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal")
 _INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
@@ -697,6 +697,19 @@ OUTILS = [
      "inputSchema": {"type": "object", "required": ["lieux"], "additionalProperties": False, "properties": {
          "lieux": {"type": "object"}, "factions": {"type": "object"}, "arrondissements": {"type": "object"}, "quartiers": {"type": "object"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Synchroniser la carte"}},
+    {"name": "lire_campagne", "description": "Lit toute la campagne : date en jeu, dernier événement, fronts, décisions, directions, crises et journal.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+     "annotations": {"readOnlyHint": True, "title": "Lire la campagne"}},
+    {"name": "ajouter_decision", "description": "Ajoute une décision au journal de la campagne. La date (AAAA-MM-JJ) vaut par défaut la date en jeu. Renvoie l'identifiant et la décision enregistrée.",
+     "inputSchema": {"type": "object", "required": ["titre"], "additionalProperties": False, "properties": {
+         "titre": {"type": "string"}, "detail": {"type": "string"},
+         "date": {"type": "string", "description": "Date en jeu de la décision (AAAA-MM-JJ) ; par défaut la date en jeu"},
+         "fronts": {"type": "array", "items": {"type": "string"}, "description": "Identifiants des fronts concernés"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Ajouter une décision"}},
+    {"name": "modifier_date_jeu", "description": "Fixe la date en jeu de la campagne (AAAA-MM-JJ).",
+     "inputSchema": {"type": "object", "required": ["date_jeu"], "additionalProperties": False, "properties": {
+         "date_jeu": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ)"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Modifier la date en jeu"}},
 ]
 
 
@@ -728,13 +741,26 @@ def traiter_mcp(magasin: Magasin, message: dict):
                 donnees = magasin.carte()
             elif nom == "synchroniser_carte":
                 donnees = magasin.remplacer_carte(args)
+            elif nom == "lire_campagne":
+                donnees = magasin.campagne()
+            elif nom == "ajouter_decision":
+                if not args.get("date"):
+                    args["date"] = magasin.campagne()["date_jeu"]
+                    if not args["date"]:
+                        raise ValueError("date : indiquez la date de la décision ou fixez d'abord la date en jeu")
+                did = magasin.creer_decision(args)
+                donnees = {"id": did, "decision": magasin.campagne()["decisions"][did]}
+            elif nom == "modifier_date_jeu":
+                if "date_jeu" not in args:
+                    raise ValueError("date_jeu : champ requis")
+                donnees = magasin.modifier_etat(date_jeu=args["date_jeu"])
             else:
                 return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32602, "message": f"outil inconnu : {nom}"}}
             resultat = {"content": [{"type": "text", "text": json.dumps(donnees, ensure_ascii=False)}],
                         "structuredContent": donnees}
         else:
             return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32601, "message": f"méthode inconnue : {methode}"}}
-    except ValueError as e:
+    except (ValueError, TimeoutError) as e:
         resultat = {"content": [{"type": "text", "text": str(e)}], "isError": True}
     return {"jsonrpc": "2.0", "id": ident, "result": resultat}
 
