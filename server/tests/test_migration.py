@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ sys.path.insert(0, str(RACINE / "tools"))
 from campagne import valider_front  # noqa: E402
 from control_room_server import SAUVEGARDE  # noqa: E402
 import migrer_artefacts  # noqa: E402
+import verifier_migration  # noqa: E402
 from migrer_artefacts import construire_donnees, main, migrer  # noqa: E402
 
 FRONT = {"titre": "La Brume", "code": "F1", "groupe": "Urgent", "statut": "actif", "ordre": 2.5,
@@ -236,6 +238,95 @@ class TestMigration(unittest.TestCase):
              "arrondissements": len(carte["arrondissements"]), "factions": len(carte["factions"])},
             {"unites": 31, "fronts": 17, "decisions": 11, "directions": 24, "crises": 5, "journal": 37,
              "lieux": 65, "quartiers": 67, "arrondissements": 20, "factions": 24})
+
+
+class TestVerification(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.racine = Path(self.tmp.name)
+        self.export = self.racine / "export"
+        self.donnees = self.racine / "donnees" / "data.json"
+        self.donnees.parent.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _migrer(self, export=EXPORT_MINI, actuel=None) -> dict:
+        ecrire_export(self.export, export)
+        if actuel is not None:
+            self.donnees.write_text(json.dumps(actuel, ensure_ascii=False), encoding="utf-8")
+        migrer(self.export, self.donnees)
+        return json.loads(self.donnees.read_text(encoding="utf-8"))
+
+    def test_migration_propre(self):
+        d = self._migrer()
+        self.assertEqual(verifier_migration.comparer(self.export, d), [])
+
+    def test_un_presage_modifie(self):
+        d = self._migrer()
+        d["fronts"]["brume"]["presages"][0]["fait"] = True
+        self.assertEqual(verifier_migration.comparer(self.export, d),
+                         ["fronts/brume : presages[0].fait : export=False, serveur=True"])
+
+    def test_documents_manquants_et_en_trop(self):
+        d = self._migrer()
+        del d["decisions"]["d1"]
+        d["crises"]["c9"] = d["crises"]["c1"]
+        self.assertEqual(verifier_migration.comparer(self.export, d),
+                         ["decisions/d1 : absent du serveur", "crises/c9 : en trop sur le serveur"])
+
+    def test_none_et_chaine_vide_equivalents(self):
+        d = self._migrer()
+        d["carte"]["arrondissements"]["7"]["statut"] = None
+        self.assertEqual(verifier_migration.comparer(self.export, d), [])
+
+    def test_file_attente_avec_et_sans_avant(self):
+        avant = {"version": 2, "seq": 1, "unites": {"anarchs": dict(
+            EXPORT_MINI["rolling-in-the-deep"]["reserve"]["anarchs"], insigne="e01", membres=7)},
+            "en_attente": [{"seq": 1, "id": "anarchs", "champs": {"membres": 7}}]}
+        d = self._migrer(actuel=avant)
+        self.assertEqual(d["unites"]["anarchs"]["membres"], 7)
+        self.assertEqual(verifier_migration.comparer(self.export, d, avant), [])
+        self.assertEqual(verifier_migration.comparer(self.export, d),
+                         ["unites/anarchs : membres : export=4, serveur=7"])
+
+    def test_unite_conservee(self):
+        fantome = {"nom": "Unité locale", "force": 1, "statut": "disponible", "insigne": "e02"}
+        avant = {"version": 1, "unites": {"fantome": fantome}}
+        d = self._migrer(actuel=avant)
+        self.assertEqual(verifier_migration.comparer(self.export, d, avant), [])
+        self.assertEqual(verifier_migration.comparer(self.export, d), ["unites/fantome : en trop sur le serveur"])
+        d["unites"]["fantome"]["force"] = 3
+        self.assertEqual(verifier_migration.comparer(self.export, d, avant),
+                         ["unites/fantome : force : export=1, serveur=3"])
+
+    def test_cli(self):
+        self._migrer()
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            verifier_migration.main([str(self.export), "--donnees", str(self.donnees)])
+        self.assertIn("Aucune différence (", sortie.getvalue())
+        d = json.loads(self.donnees.read_text(encoding="utf-8"))
+        d["fronts"]["brume"]["titre"] = "Autre"
+        self.donnees.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie), self.assertRaises(SystemExit) as fin:
+            verifier_migration.main([str(self.export), "--donnees", str(self.donnees)])
+        self.assertEqual(fin.exception.code, 1)
+        self.assertIn("fronts/brume : titre", sortie.getvalue())
+
+    def test_export_reel(self):
+        chemin = os.environ.get("CC_EXPORT_REEL")
+        if not chemin or not Path(chemin).is_dir():
+            self.skipTest("CC_EXPORT_REEL : dossier d'export réel non fourni")
+        source = Path(chemin) / "control-room-data.json"
+        if not source.is_file():
+            self.skipTest("control-room-data.json absent de l'export réel")
+        shutil.copy(source, self.donnees)
+        avant = json.loads(source.read_text(encoding="utf-8"))
+        migrer(Path(chemin), self.donnees)
+        d = json.loads(self.donnees.read_text(encoding="utf-8"))
+        self.assertEqual(verifier_migration.comparer(Path(chemin), d, avant), [])
 
 
 if __name__ == "__main__":
