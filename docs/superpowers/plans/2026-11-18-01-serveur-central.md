@@ -201,7 +201,7 @@
 - [ ] **Step 1 : tests qui échouent**, sur le modèle des tests HTTP existants (serveur sur un port libre dans un fil) :
   - `test_get_campagne` ;
   - `test_post_decision_puis_get` (201, puis la décision apparaît) ;
-  - `test_accents_aller_retour` : une décision titrée `« L’Hypercœur revient à Laura » — é è à ç œ` est relue à l'identique par `GET /campagne` et dans le fichier (`json.loads` du fichier) ;
+  - `test_accents_aller_retour` : une décision titrée `« Le Cœur d’essai revient à Zoé » — é è à ç œ` est relue à l'identique par `GET /campagne` et dans le fichier (`json.loads` du fichier) ;
   - `test_origine_tauri_acceptee` (`Origin: http://tauri.localhost` → 200 avec `Access-Control-Allow-Origin` en écho) et `test_origine_etrangere_refusee` (`Origin: https://exemple.com` → 403) ;
   - `test_put_etat_hors_campagne` → 400.
 - [ ] **Step 2 :** Run. Expected : FAIL.
