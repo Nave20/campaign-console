@@ -1,6 +1,6 @@
 # Campaign Console : feuille de route des plans
 
-**Conception :** `C:\Users\vipir\Documents\Vault\Projets\Dev\Campaign Console\Conception.md` (validée le 18/11/2026).
+**Conception :** `<vault>\Projets\Dev\Campaign Console\Conception.md` (validée le 18/11/2026).
 
 La conception couvre quatre sous-systèmes indépendants. Chacun a son propre plan et produit, une fois terminé, un logiciel qui fonctionne et se teste seul. Les plans s'écrivent l'un après l'autre : chacun repart de ce que le précédent a réellement livré.
 

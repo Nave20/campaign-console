@@ -30,11 +30,11 @@ class TestMagasin(unittest.TestCase):
 
     def test_creation_et_modification(self):
         self.assertEqual(self.m.public(), {"version": 0, "unites": {}, "date_jeu": ""})
-        d = self.m.modifier("verbenae", {"nom": "Verbenae de Montreuil", "force": 3})
+        d = self.m.modifier("cercle", {"nom": "Cercle d'essai", "force": 3})
         self.assertEqual(d["version"], 1)
-        self.assertEqual(d["unites"]["verbenae"], {"nom": "Verbenae de Montreuil", "force": 3, "statut": "disponible", "insigne": "e01"})
-        d = self.m.modifier("verbenae", {"statut": "engage", "retour": "2019-05-03"})
-        self.assertEqual((d["version"], d["unites"]["verbenae"]["force"]), (2, 3))
+        self.assertEqual(d["unites"]["cercle"], {"nom": "Cercle d'essai", "force": 3, "statut": "disponible", "insigne": "e01"})
+        d = self.m.modifier("cercle", {"statut": "engage", "retour": "2019-05-03"})
+        self.assertEqual((d["version"], d["unites"]["cercle"]["force"]), (2, 3))
 
     def test_ecriture_echouee_ne_laisse_pas_de_temporaire(self):
         avant = self.m.chemin.read_bytes()
@@ -70,7 +70,7 @@ class TestMagasin(unittest.TestCase):
         self.assertEqual(self.m.lire()["version"], 0)
 
     def test_champs_affichage(self):
-        d = self.m.modifier("a", {"groupe": "Alliés du Conseil", "composition": ["4 mages", "Arété 3"], "lieu": "La Chapelle"})
+        d = self.m.modifier("a", {"groupe": "Alliés fictifs", "composition": ["4 mages", "Arété 3"], "lieu": "Quartier fictif"})
         self.assertEqual(d["unites"]["a"]["composition"], ["4 mages", "Arété 3"])
         for champs in ({"composition": "pas une liste"}, {"composition": [""]}, {"lieu": "x" * 81}):
             with self.assertRaises(ValueError, msg=champs):
@@ -98,13 +98,13 @@ class TestMagasin(unittest.TestCase):
 
 CARTE = {
     "lieux": {
-        "siege-conseil": {"nom": "Royaume du Conseil", "type": "siege", "faction": "conseil", "lon": 2.34845, "lat": 48.8882,
-                          "arr": 18, "texte": "Note du MJ", "texte_joueurs": "Le siège du Conseil.", "pj": True},
-        "porte-goutte-or": {"nom": "Porte de la Goutte-d'Or", "type": "porte", "faction": "conseil", "lon": 2.354, "lat": 48.8855,
+        "siege-essai": {"nom": "Lieu fictif", "type": "siege", "faction": "cercle", "lon": 2.35, "lat": 48.88,
+                          "arr": 18, "texte": "Note du MJ", "texte_joueurs": "Le lieu fictif.", "pj": True},
+        "porte-fictive": {"nom": "Porte fictive", "type": "porte", "faction": "cercle", "lon": 2.36, "lat": 48.89,
                             "arr": 18, "texte": "", "texte_joueurs": "", "pj": False}},
-    "factions": {"conseil": {"nom": "Conseil de Paris", "couleur": "#2f5aa8", "groupe": "Mages", "motif": "", "ordre": 1}},
-    "arrondissements": {"18": {"controle": "conseil", "pj": True, "titre": "Le 18e", "resume": ""}},
-    "quartiers": {"72": {"ar": 18, "nom": "La Chapelle", "controle": "conseil", "pj": True}}
+    "factions": {"cercle": {"nom": "Cercle fictif", "couleur": "#2f5aa8", "groupe": "Cercles", "motif": "", "ordre": 1}},
+    "arrondissements": {"18": {"controle": "cercle", "pj": True, "titre": "Le 18e", "resume": ""}},
+    "quartiers": {"72": {"ar": 18, "nom": "Quartier fictif", "controle": "cercle", "pj": True}}
 }
 
 
@@ -121,7 +121,7 @@ class TestCarte(unittest.TestCase):
         r = self.m.remplacer_carte(CARTE)
         self.assertEqual((r["version"], r["change"], r["lieux"]), (1, True, 2))
         c = self.m.carte()
-        self.assertEqual(c["lieux"]["porte-goutte-or"]["pj"], False)
+        self.assertEqual(c["lieux"]["porte-fictive"]["pj"], False)
         self.assertTrue(c["maj"])
         # Même carte : rien ne change, la version reste
         self.assertEqual(self.m.remplacer_carte(CARTE)["change"], False)
@@ -137,15 +137,15 @@ class TestCarte(unittest.TestCase):
             d[chemin[-1]] = valeur
             return c
         mauvaises = [
-            avec(["lieux", "siege-conseil", "lon"], 3.5),          # hors de Paris
-            avec(["lieux", "siege-conseil", "type"], "chateau"),
-            avec(["lieux", "siege-conseil", "nom"], ""),
-            avec(["lieux", "siege-conseil", "pj"], "oui"),
-            avec(["lieux", "../x"], CARTE["lieux"]["siege-conseil"]),
-            avec(["factions", "conseil", "couleur"], "bleu"),
+            avec(["lieux", "siege-essai", "lon"], 3.5),          # hors de Paris
+            avec(["lieux", "siege-essai", "type"], "chateau"),
+            avec(["lieux", "siege-essai", "nom"], ""),
+            avec(["lieux", "siege-essai", "pj"], "oui"),
+            avec(["lieux", "../x"], CARTE["lieux"]["siege-essai"]),
+            avec(["factions", "cercle", "couleur"], "bleu"),
             avec(["arrondissements", "21"], {"controle": "", "pj": False}),
             avec(["quartiers", "72", "ar"], 25),
-            avec(["lieux", "siege-conseil", "pirate"], 1),
+            avec(["lieux", "siege-essai", "pirate"], 1),
             "pas une carte",
         ]
         for c in mauvaises:
@@ -237,7 +237,7 @@ class TestDeploiement(unittest.TestCase):
 class TestInsignes(unittest.TestCase):
     def test_planete_depuis_le_nom(self):
         u = {"a": {"nom": "Rédempteurs de Neptune", "groupe": "Rédempteurs"},
-             "b": {"nom": "Rédempteur de Pluton (K. Varga)", "groupe": "Rédempteurs"},
+             "b": {"nom": "Rédempteur de Pluton (A. Exemple)", "groupe": "Rédempteurs"},
              "c": {"nom": "Rédempteurs de la Terre", "groupe": "Rédempteurs"}}
         self.assertTrue(attribuer_insignes(u))
         self.assertEqual([u[k]["insigne"] for k in "abc"], ["p8", "p9", "p3"])
@@ -311,7 +311,7 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(entetes["Access-Control-Allow-Origin"], "http://localhost:30000")
 
     def test_ecriture_lecture(self):
-        code, corps, _ = self.appel("PUT", "/unites/garde", {"nom": "Garde du Node", "force": 2})
+        code, corps, _ = self.appel("PUT", "/unites/garde", {"nom": "Garde d'essai", "force": 2})
         self.assertEqual(code, 200)
         code, corps, _ = self.appel("GET", "/unites")
         self.assertEqual(corps["unites"]["garde"]["force"], 2)
@@ -320,7 +320,7 @@ class TestHTTP(unittest.TestCase):
         code, corps, _ = self.appel("PUT", "/carte", CARTE)
         self.assertEqual((code, corps["lieux"]), (200, 2))
         code, corps, _ = self.appel("GET", "/carte")
-        self.assertEqual((code, corps["lieux"]["siege-conseil"]["nom"]), (200, "Royaume du Conseil"))
+        self.assertEqual((code, corps["lieux"]["siege-essai"]["nom"]), (200, "Lieu fictif"))
         self.assertEqual(self.appel("PUT", "/carte", {"lieux": []})[0], 400)
         self.assertEqual(self.appel("GET", "/carte", origine="https://site-pirate.example")[0], 403)
 
@@ -329,7 +329,7 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(self.appel("GET", "/unites", origine="https://site-pirate.example")[0], 403)
         self.assertEqual(self.appel("GET", "/ailleurs")[0], 404)
 
-    DECISION = {"date": "2019-05-03", "titre": "Le Conseil se réunit", "detail": "", "analyse": "", "fronts": []}
+    DECISION = {"date": "2019-05-03", "titre": "Le cercle se réunit", "detail": "", "analyse": "", "fronts": []}
 
     def test_get_campagne(self):
         code, corps, _ = self.appel("GET", "/campagne")
@@ -340,14 +340,14 @@ class TestHTTP(unittest.TestCase):
     def test_post_decision_puis_get(self):
         code, corps, _ = self.appel("POST", "/campagne/decisions", self.DECISION)
         self.assertEqual(code, 201)
-        self.assertEqual(corps["campagne"]["decisions"][corps["id"]]["titre"], "Le Conseil se réunit")
+        self.assertEqual(corps["campagne"]["decisions"][corps["id"]]["titre"], "Le cercle se réunit")
         code, relu, _ = self.appel("GET", "/campagne")
-        self.assertEqual(relu["decisions"][corps["id"]]["titre"], "Le Conseil se réunit")
+        self.assertEqual(relu["decisions"][corps["id"]]["titre"], "Le cercle se réunit")
         self.assertEqual(self.appel("POST", "/campagne/decisions", {**self.DECISION, "date": "demain"})[0], 400)
         self.assertEqual(self.appel("POST", "/campagne/crises", self.DECISION)[0], 404)
 
     def test_accents_aller_retour(self):
-        titre = "« L’Hypercœur revient à Laura » — é è à ç œ"
+        titre = "« Le Cœur d’essai revient à Zoé » — é è à ç œ"
         code, corps, _ = self.appel("POST", "/campagne/decisions", {**self.DECISION, "titre": titre})
         self.assertEqual(code, 201)
         did = corps["id"]
@@ -356,15 +356,15 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(fichier["decisions"][did]["titre"], titre)
 
     def test_put_et_delete_document(self):
-        front = {"titre": "Front du Node", "groupe": "Urgent", "statut": "actif"}
-        code, corps, _ = self.appel("PUT", "/campagne/fronts/node", front)
-        self.assertEqual((code, corps["fronts"]["node"]["titre"]), (200, "Front du Node"))
-        self.assertEqual(self.appel("PUT", "/campagne/fronts/node", {**front, "groupe": "Nul"})[0], 400)
+        front = {"titre": "Front d'essai", "groupe": "Urgent", "statut": "actif"}
+        code, corps, _ = self.appel("PUT", "/campagne/fronts/essai", front)
+        self.assertEqual((code, corps["fronts"]["essai"]["titre"]), (200, "Front d'essai"))
+        self.assertEqual(self.appel("PUT", "/campagne/fronts/essai", {**front, "groupe": "Nul"})[0], 400)
         self.assertEqual(self.appel("PUT", "/campagne/fronts/../x", front)[0], 404)
         self.assertEqual(self.appel("PUT", "/campagne/inconnue/a", front)[0], 404)
         self.assertEqual(self.appel("DELETE", "/campagne/inconnue/a")[0], 404)
-        code, corps, _ = self.appel("DELETE", "/campagne/fronts/node")
-        self.assertEqual((code, "node" in corps["fronts"]), (200, False))
+        code, corps, _ = self.appel("DELETE", "/campagne/fronts/essai")
+        self.assertEqual((code, "essai" in corps["fronts"]), (200, False))
 
     def test_corps_trop_grand(self):
         gros = {"titre": "x" * 100_000, "groupe": "Urgent", "statut": "actif"}

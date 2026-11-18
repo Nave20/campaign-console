@@ -8,7 +8,7 @@
 
 **Tech Stack :** Python 3.10+ (3.14 installé), bibliothèque standard seulement, `unittest`. Foundry V14, module `wod-control-room` (JavaScript).
 
-**Spec :** `C:\Users\vipir\Documents\Vault\Projets\Dev\Campaign Console\Conception.md` (§ 4, § 6, § 11, décisions C3 et C13). Formats d'origine : `Inventaire des artefacts.md` (même dossier).
+**Spec :** `<vault>\Projets\Dev\Campaign Console\Conception.md` (§ 4, § 6, § 11, décisions C3 et C13). Formats d'origine : `Inventaire des artefacts.md` (même dossier).
 
 **Hors de ce plan :**
 - les routes « montrer une image aux joueurs » et « montrer la carte » (plans 3 et 4) ;
@@ -273,12 +273,14 @@
 
 Opération sur les vraies données, sans nouveau code. Chaque action qui touche les données du MJ se fait après son accord dans la conversation.
 
-- [ ] **Step 1 : exportation fraîche** des deux artefacts avec l'outil ArtifactData (`list`, `out_dir`, une collection à la fois) dans `C:\Users\vipir\Documents\Vault\Projets\Dev\Campaign Console\Sauvegardes\<date du jour>\`, au même format que celui du 18/11. Recopier aussi `%LOCALAPPDATA%\wod-control-room\data.json` dans ce dossier.
+- [ ] **Step 1 : exportation fraîche** des deux artefacts avec l'outil ArtifactData (`list`, `out_dir`, une collection à la fois) dans `<vault>\Projets\Dev\Campaign Console\Sauvegardes\<date du jour>\`, au même format que celui du 18/11. Recopier aussi `%LOCALAPPDATA%\wod-control-room\data.json` dans ce dossier, sous le nom `control-room-data.json`.
 - [ ] **Step 2 : comparer** les deux exports (18/11 et frais) : si les artefacts ont bougé malgré le gel, le signaler au MJ avant de continuer.
 - [ ] **Step 3 : arrêter** le serveur HTTP s'il tourne (fenêtre « Control Room - mini-server »).
-- [ ] **Step 4 : essai** : `PYTHONUTF8=1 python tools/migrer_artefacts.py <export frais> --essai`. Expected : les comptes de la tâche 10, sans erreur.
+- [ ] **Step 3 bis : contrôler la file d'attente.** Vérifier que le `data.json` vivant contient bien ses entrées `en_attente` (10 au 18/11). Ne lancer AUCUN serveur de ce dépôt avant la migration : il effacerait la file à sa première écriture.
+- [ ] **Step 4 : essai** : `PYTHONUTF8=1 python tools/migrer_artefacts.py <export frais> --essai`. Expected : les comptes de la tâche 10, sans erreur, et `file_rejouee` égal au nombre d'entrées `en_attente` contrôlé à l'étape 3 bis (10 au 18/11).
 - [ ] **Step 5 : migration** : la même commande sans `--essai`.
-- [ ] **Step 6 : vérification** : `PYTHONUTF8=1 python tools/verifier_migration.py <export frais>`. Expected : `Aucune différence`.
+- [ ] **Step 6 : vérification** : `PYTHONUTF8=1 python tools/verifier_migration.py <export frais> --avant <copie avant-migration affichée par la migration>`. Expected : `Aucune différence`.
+- [ ] **Step 6 bis : aucun appel** aux outils MCP control-room et aucune ouverture d'artefact entre la migration et le redémarrage de la tâche 14. Faire la tâche 14 juste après la tâche 12 : l'ancien serveur 0.5.0, encore branché à Claude, n'a pas de verrou de fichier.
 - [ ] **Step 7 : démarrer** le serveur depuis ce dépôt (`start-server.cmd`), puis vérifier `GET http://127.0.0.1:30010/sante` (version `1.0.0`) et `GET /campagne` (17 fronts).
 
 ### Task 13 : le module Foundry devient client
@@ -295,7 +297,7 @@ Opération sur les vraies données, sans nouveau code. Chaque action qui touche 
 
 ### Task 14 : rebrancher Claude sur le serveur déménagé
 
-- [ ] **Step 1 : demander l'accord du MJ**, puis modifier l'entrée `control-room` de `C:\Users\vipir\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json` : `args[0]` devient `C:\Users\vipir\Dev\campaign-console\server\control_room_server.py`, et `command` (`C:\Python314\python.exe`) ainsi que `env` (`PYTHONUTF8=1`) restent inchangés. Ne toucher à aucune autre clé.
+- [ ] **Step 1 : demander l'accord du MJ**, puis modifier l'entrée `control-room` de `<config de l'application Claude>\claude_desktop_config.json` : `args[0]` devient `<dépôt>\server\control_room_server.py`, et `command` (`<python>`) ainsi que `env` (`PYTHONUTF8=1`) restent inchangés. Ne toucher à aucune autre clé.
 - [ ] **Step 2 :** le MJ redémarre l'application Claude.
 - [ ] **Step 3 : vérifier** depuis une conversation : l'outil `lire_campagne` renvoie 17 fronts, et `ajouter_decision` sur une décision de test fonctionne. La décision de test est ensuite supprimée par `DELETE /campagne/decisions/<id>`.
 - [ ] **Step 4 :** noter dans la vault (`Accueil Campaign Console.md`, Journal) la fin du plan 1, avec la version du serveur et le nombre de documents migrés.

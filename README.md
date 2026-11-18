@@ -1,10 +1,18 @@
 # Campaign Console
 
-Application de bureau pour le MJ d'une campagne de jeu de rôle : elle héberge le serveur central « control-room » (Python, bibliothèque standard uniquement).
+Outils pour le MJ d'une campagne de jeu de rôle. Pour l'instant : le serveur central « control-room » et les outils de migration ; l'application de bureau arrive au plan 2. Python 3.10+, bibliothèque standard uniquement.
 
-## Lancer le serveur
+## Serveur control-room
 
-Double-cliquer sur `start-server.cmd` (ou `python server\control_room_server.py http`).
+Le serveur fait foi : il garde dans un seul fichier JSON les unités, la carte de Paris et la campagne (fronts, décisions, directions, crises, journal, date en jeu). Ses clients sont Foundry, l'application Campaign Console et Claude. Deux modes lisent et écrivent le même fichier (verrou de fichier, écriture atomique, sauvegardes datées) :
+
+- `python server/control_room_server.py http [--port 30010] [--donnees CHEMIN]` : API HTTP sur 127.0.0.1 (ou double-clic sur `start-server.cmd`). Routes principales : `GET /sante`, `GET /unites`, `PUT` ou `DELETE /unites/<id>`, `GET` ou `PUT /carte`, `GET /campagne`, `PUT` ou `DELETE /campagne/<collection>/<id>`, `POST /campagne/decisions`, `PUT /etat`.
+- `python server/control_room_server.py mcp [--donnees CHEMIN]` : serveur MCP local, lancé par l'application Claude. Outils : `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `ajouter_decision`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
+
+## Migration des artefacts
+
+- `python tools/migrer_artefacts.py <export> [--donnees CHEMIN] [--essai] [--forcer]` : importe un export des artefacts (un fichier JSON par document) dans le fichier de données. Tout ou rien, avec une copie `avant-migration-….json`. `--essai` valide et affiche les comptes sans rien écrire ; la migration est refusée si elle supprimerait des documents absents de l'export, sauf avec `--forcer`.
+- `python tools/verifier_migration.py <export> [--donnees CHEMIN] [--avant COPIE]` : compare l'export au fichier migré, document par document ; `--avant` donne la copie d'avant la migration (code de sortie 0 : aucune différence, 1 : différences, 2 : vérification impossible).
 
 ## Lancer les tests
 
