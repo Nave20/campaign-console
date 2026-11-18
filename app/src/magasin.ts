@@ -1,0 +1,82 @@
+// Magasin de l'interface : interroge le serveur, garde la dernière copie et prévient les abonnés quand elle change.
+import { ErreurServeur, lireCampagne, lireCarte, lireUnites } from "./api";
+import type { Campagne, Carte, Unites } from "./types";
+
+export class Magasin {
+  campagne: Campagne | null = null;
+  unites: Unites | null = null;
+  carte: Carte | null = null;
+  derniereSynchro: Date | null = null;
+  erreur: string | null = null;
+
+  private abonnes = new Set<() => void>();
+  private minuterie: ReturnType<typeof setTimeout> | null = null;
+  private intervalle = 3000;
+  private actif = false;
+  private surVisibilite = () => {
+    if (!this.actif) return;
+    if (document.hidden) this.suspendre();
+    else this.planifier(0);
+  };
+
+  abonner(f: () => void): () => void {
+    this.abonnes.add(f);
+    return () => this.abonnes.delete(f);
+  }
+
+  demarrer(intervalleMs = 3000): void {
+    this.intervalle = intervalleMs;
+    this.actif = true;
+    document.addEventListener("visibilitychange", this.surVisibilite);
+    if (!document.hidden) this.planifier(0);
+  }
+
+  arreter(): void {
+    this.actif = false;
+    this.suspendre();
+    document.removeEventListener("visibilitychange", this.surVisibilite);
+  }
+
+  /** Applique la campagne renvoyée par une écriture, sans attendre la prochaine interrogation. */
+  appliquer(c: Campagne): void {
+    const change = c.version !== this.campagne?.version;
+    this.campagne = c;
+    this.derniereSynchro = new Date();
+    if (change) this.prevenir();
+  }
+
+  /** Une interrogation du serveur (exposée pour les tests). */
+  async interroger(): Promise<void> {
+    const avant = [this.campagne?.version, this.unites?.version, this.carte?.version, this.erreur];
+    try {
+      const [c, u, k] = await Promise.all([lireCampagne(), lireUnites(), lireCarte()]);
+      this.campagne = c;
+      this.unites = u;
+      this.carte = k;
+      this.erreur = null;
+      this.derniereSynchro = new Date();
+    } catch (e) {
+      this.erreur = e instanceof ErreurServeur ? e.message : String(e);
+    }
+    const apres = [this.campagne?.version, this.unites?.version, this.carte?.version, this.erreur];
+    if (avant.some((v, i) => v !== apres[i])) this.prevenir();
+  }
+
+  private prevenir() {
+    for (const f of [...this.abonnes]) f();
+  }
+
+  private suspendre() {
+    if (this.minuterie !== null) clearTimeout(this.minuterie);
+    this.minuterie = null;
+  }
+
+  private planifier(delai: number) {
+    this.suspendre();
+    this.minuterie = setTimeout(async () => {
+      this.minuterie = null;
+      await this.interroger();
+      if (this.actif && !document.hidden && this.minuterie === null) this.planifier(this.intervalle);
+    }, delai);
+  }
+}

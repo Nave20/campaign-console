@@ -1,0 +1,57 @@
+// Client HTTP du serveur control-room (127.0.0.1:30010).
+import type { Campagne, Carte, Dernier, Unites } from "./types";
+
+export const BASE = "http://127.0.0.1:30010";
+
+/** Erreur renvoyée par le serveur ; statut 0 : serveur injoignable. */
+export class ErreurServeur extends Error {
+  constructor(public statut: number, message: string) {
+    super(message);
+    this.name = "ErreurServeur";
+  }
+}
+
+async function appeler<T>(methode: string, chemin: string, corps?: unknown): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(BASE + chemin, {
+      method: methode,
+      headers: corps === undefined ? undefined : { "Content-Type": "application/json" },
+      body: corps === undefined ? undefined : JSON.stringify(corps),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ErreurServeur(0, "Serveur injoignable");
+  }
+  let donnees: unknown = null;
+  try {
+    donnees = await r.json();
+  } catch {
+    // corps vide ou non JSON : traité ci-dessous
+  }
+  if (!r.ok) {
+    const message = (donnees as { erreur?: string } | null)?.erreur ?? `Erreur ${r.status}`;
+    throw new ErreurServeur(r.status, message);
+  }
+  return donnees as T;
+}
+
+export const lireCampagne = () => appeler<Campagne>("GET", "/campagne");
+export const lireUnites = () => appeler<Unites>("GET", "/unites");
+export const lireCarte = () => appeler<Carte>("GET", "/carte");
+
+export const ecrireDocument = (col: string, id: string, doc: object) =>
+  appeler<Campagne>("PUT", `/campagne/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, doc);
+
+export const creerDecision = (doc: object) =>
+  appeler<{ id: string; campagne: Campagne }>("POST", "/campagne/decisions", doc);
+
+export const supprimerDocument = (col: string, id: string) =>
+  appeler<Campagne>("DELETE", `/campagne/${encodeURIComponent(col)}/${encodeURIComponent(id)}`);
+
+export const ecrireEtat = (champs: { date_jeu?: string; dernier?: Dernier | null }) =>
+  appeler<Campagne>("PUT", "/etat", champs);
+
+/** Les écritures, regroupées pour pouvoir les remplacer dans les tests des plans. */
+export const defautApi = { ecrireDocument, creerDecision, supprimerDocument, ecrireEtat };
+export type Api = typeof defautApi;

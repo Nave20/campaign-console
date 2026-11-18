@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Magasin } from "./magasin";
+
+function fauxServeur(version: () => number, echoue: () => boolean = () => false) {
+  return vi.fn((url: string) => {
+    if (echoue()) return Promise.reject(new TypeError("Failed to fetch"));
+    const v = version();
+    const corps = url.endsWith("/campagne")
+      ? { version: v, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} }
+      : url.endsWith("/unites") ? { version: v, unites: {}, date_jeu: "2019-04-20" } : { version: 1, maj: "", lieux: {} };
+    return Promise.resolve(new Response(JSON.stringify(corps), { status: 200 }));
+  });
+}
+
+function cacher(cache: boolean) {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => cache });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); cacher(false); });
+
+describe("Magasin", () => {
+  it("pas de rendu si même version", async () => {
+    vi.stubGlobal("fetch", fauxServeur(() => 5));
+    const m = new Magasin();
+    const abonne = vi.fn();
+    m.abonner(abonne);
+    m.demarrer(3000);
+    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(abonne).toHaveBeenCalledTimes(1);
+    expect(m.campagne?.version).toBe(5);
+    m.arreter();
+  });
+
+  it("pause quand la fenêtre est cachée", async () => {
+    const f = fauxServeur(() => 1);
+    vi.stubGlobal("fetch", f);
+    const m = new Magasin();
+    m.demarrer(3000);
+    await vi.advanceTimersByTimeAsync(10);
+    cacher(true);
+    f.mockClear();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(f).not.toHaveBeenCalled();
+    cacher(false);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(f).toHaveBeenCalled();
+    m.arreter();
+  });
+
+  it("erreur puis retour", async () => {
+    let panne = true;
+    vi.stubGlobal("fetch", fauxServeur(() => 1, () => panne));
+    const m = new Magasin();
+    const abonne = vi.fn();
+    m.abonner(abonne);
+    m.demarrer(3000);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(m.erreur).toBe("Serveur injoignable");
+    panne = false;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(m.erreur).toBeNull();
+    expect(abonne).toHaveBeenCalledTimes(2);
+    m.arreter();
+  });
+
+  it("appliquer prévient les abonnés", () => {
+    const m = new Magasin();
+    const abonne = vi.fn();
+    const fin = m.abonner(abonne);
+    m.appliquer({ version: 9, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
+    fin();
+    m.appliquer({ version: 10, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
+    expect(abonne).toHaveBeenCalledTimes(1);
+  });
+});
