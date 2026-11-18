@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -27,11 +28,15 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from campagne import (valider_crise, valider_date_jeu, valider_decision, valider_dernier, valider_direction,
+                      valider_front, valider_journal)
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
 VERSION_SERVEUR = "0.5.0"
 PORT_DEFAUT = 30010
+COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal")
+_INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
 # Mêmes statuts que la Réserve du Conseil de « Rolling in the Deep »
 STATUTS = ("disponible", "engage", "blesse", "perdu", "absent", "vide")
 # Statuts qui ramènent une unité à sa résidence (une unité blessée reste sur place)
@@ -150,6 +155,9 @@ class Magasin:
             d = {}
         d.setdefault("version", 0)
         d.setdefault("unites", {})
+        for c in COLLECTIONS:
+            d.setdefault(c, {})
+        d.setdefault("dernier", None)
         # Ancienne file d'attente de synchronisation : retirée à la lecture, la première écriture la supprime du fichier
         d.pop("seq", None)
         d.pop("en_attente", None)
@@ -203,6 +211,86 @@ class Magasin:
         c = d.get("carte") or {}
         return {"version": c.get("version", 0), "maj": c.get("maj", ""),
                 **{k: c.get(k, {}) for k in ("lieux", "factions", "arrondissements", "quartiers")}}
+
+    def campagne(self) -> dict:
+        """Tout ce qui concerne la campagne : version, date en jeu, dernier événement et les cinq collections."""
+        d = self.lire()
+        return {"version": d["version"], "date_jeu": d.get("date_jeu", ""), "dernier": d["dernier"],
+                **{c: d[c] for c in COLLECTIONS}}
+
+    @staticmethod
+    def _verifier_collection(collection: str):
+        if collection not in COLLECTIONS:
+            raise ValueError(f"collection inconnue : {collection} (parmi {', '.join(COLLECTIONS)})")
+
+    @staticmethod
+    def _valider_document(collection: str, doc: dict, d: dict) -> dict:
+        fronts = set(d["fronts"])
+        if collection == "fronts":
+            return valider_front(doc)
+        if collection == "decisions":
+            return valider_decision(doc, fronts)
+        if collection == "directions":
+            return valider_direction(doc)
+        if collection == "crises":
+            return valider_crise(doc, fronts)
+        return valider_journal(doc)
+
+    def ecrire_document(self, collection: str, doc_id: str, doc: dict) -> dict:
+        """Crée ou remplace un document, après validation ; renvoie campagne()."""
+        self._verifier_collection(collection)
+        doc_id = verifier_id(doc_id)
+        with self._verrouille():
+            d = self._lire()
+            d[collection][doc_id] = self._valider_document(collection, doc, d)
+            d["version"] += 1
+            self._ecrire(d)
+        return self.campagne()
+
+    def creer_decision(self, doc: dict) -> str:
+        """Crée une décision sous un identifiant généré dAAAAMMJJ-xxxxxx (date en jeu) ; n'écrase jamais une existante."""
+        with self._verrouille():
+            d = self._lire()
+            propre = valider_decision(doc, set(d["fronts"]))
+            propre.setdefault("cree", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            prefixe = "d" + propre["date"].replace("-", "")
+            while True:
+                did = f"{prefixe}-" + "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(6))
+                if did not in d["decisions"]:
+                    break
+            d["decisions"][did] = propre
+            d["version"] += 1
+            self._ecrire(d)
+        return did
+
+    def supprimer_document(self, collection: str, doc_id: str) -> dict:
+        """Supprime un document ; un front encore cité par une décision ou une crise est refusé."""
+        self._verifier_collection(collection)
+        with self._verrouille():
+            d = self._lire()
+            if collection == "fronts":
+                citeurs = [f"décision {k}" for k, x in d["decisions"].items() if doc_id in x.get("fronts", [])]
+                citeurs += [f"crise {k}" for k, x in d["crises"].items()
+                            if any(m.get("front") == doc_id for m in x.get("menaces", []))]
+                if citeurs:
+                    raise ValueError(f"front {doc_id} encore cité par : {', '.join(citeurs)}")
+            if d[collection].pop(doc_id, None) is not None:
+                d["version"] += 1
+                self._ecrire(d)
+        return self.campagne()
+
+    def modifier_etat(self, date_jeu: str | None = None, dernier=_INCHANGE) -> dict:
+        """Date en jeu (None : inchangée) et dernier événement (_INCHANGE : inchangé, None : effacé)."""
+        with self._verrouille():
+            d = self._lire()
+            if date_jeu is not None:
+                d["date_jeu"] = valider_date_jeu(date_jeu)
+            if dernier is not _INCHANGE:
+                d["dernier"] = valider_dernier(dernier)
+            if date_jeu is not None or dernier is not _INCHANGE:
+                d["version"] += 1
+                self._ecrire(d)
+        return self.campagne()
 
     def remplacer_carte(self, carte) -> dict:
         """« Paris occulte » est la référence : la carte envoyée remplace entièrement la précédente."""

@@ -1,4 +1,5 @@
 """Validateurs de base partagés par le serveur et les collections de campagne."""
+import math
 import re
 
 ID_UNITE = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -13,6 +14,8 @@ def verifier_id(uid) -> str:
 
 
 def entier(cle: str, v, mini: int, maxi: int) -> int:
+    if isinstance(v, float) and not math.isfinite(v):
+        raise ValueError(f"{cle} : entier de {mini} à {maxi}")
     if isinstance(v, bool) or not isinstance(v, (int, float)) or int(v) != v or not mini <= v <= maxi:
         raise ValueError(f"{cle} : entier de {mini} à {maxi}")
     return int(v)
