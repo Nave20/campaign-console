@@ -1,6 +1,6 @@
 # Campaign Console
 
-Outils pour le MJ d'une campagne de jeu de rôle. Pour l'instant : le serveur central « control-room » et les outils de migration ; l'application de bureau arrive au plan 2. Python 3.10+, bibliothèque standard uniquement.
+Outils pour le MJ d'une campagne de jeu de rôle. Pour l'instant : le serveur central « control-room » et les outils de migration ; l'application de bureau (Tauri) est dans `app/`. Python 3.10+, bibliothèque standard uniquement.
 
 ## Serveur control-room
 
@@ -18,4 +18,16 @@ Le serveur fait foi : il garde dans un seul fichier JSON les unités, la carte d
 
 ```
 PYTHONUTF8=1 python -m unittest discover -s server/tests -v
+```
+
+## Application (Tauri)
+
+Prérequis : Node 24, Rust stable (`x86_64-pc-windows-msvc`), outils de compilation C++ de Visual Studio et Windows SDK.
+
+```
+cd app
+npm install
+npm run tauri dev     # lance l'application en développement
+npm test              # tests de l'interface (Vitest)
+cd src-tauri && cargo test   # tests du cœur Rust
 ```

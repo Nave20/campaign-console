@@ -8,3 +8,4 @@ data.json
 node_modules/
 target/
 dist/
+app/src-tauri/gen/
