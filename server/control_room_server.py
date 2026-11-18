@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
 VERSION_SERVEUR = "0.5.0"
@@ -36,8 +37,6 @@ STATUTS = ("disponible", "engage", "blesse", "perdu", "absent", "vide")
 # Statuts qui ramènent une unité à sa résidence (une unité blessée reste sur place)
 STATUTS_RAPPEL = ("disponible", "perdu", "vide", "absent")
 INSIGNE = re.compile(r"p[1-9]|e(0[1-9]|[12]\d|30)")
-ID_UNITE = re.compile(r"[A-Za-z0-9_-]{1,64}")
-DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # Seules les pages servies depuis la machine elle-même peuvent appeler l'API (Foundry sur localhost)
 ORIGINE_LOCALE = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 # Carte : types de lieux de « Paris occulte », couleurs, bornes de Paris (avec une marge : La Défense en fait partie)
@@ -250,33 +249,7 @@ def attribuer_insignes(unites: dict) -> bool:
     return pose
 
 
-def verifier_id(uid) -> str:
-    uid = str(uid).strip()
-    if not ID_UNITE.fullmatch(uid):
-        raise ValueError("identifiant d'unité invalide (lettres, chiffres, _ et -, 64 caractères au plus)")
-    return uid
-
-
-def entier(cle: str, v, mini: int, maxi: int) -> int:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or int(v) != v or not mini <= v <= maxi:
-        raise ValueError(f"{cle} : entier de {mini} à {maxi}")
-    return int(v)
-
-
 TEXTES = {"groupe": 60, "lieu": 80, "arete": 60, "notes": 600, "mission": 300}
-
-
-def texte(cle: str, v, maxi: int, vide: bool = True) -> str:
-    v = "" if v is None else v
-    if not isinstance(v, str) or len(v.strip()) > maxi or (not vide and not v.strip()):
-        raise ValueError(f"{cle} : texte de {maxi} caractères au plus" + ("" if vide else ", non vide"))
-    return v.strip()
-
-
-def booleen(cle: str, v) -> bool:
-    if not isinstance(v, bool):
-        raise ValueError(f"{cle} : vrai ou faux")
-    return v
 
 
 def faction_id(cle: str, v) -> str:
@@ -284,15 +257,6 @@ def faction_id(cle: str, v) -> str:
     if v and not ID_UNITE.fullmatch(v):
         raise ValueError(f"{cle} : identifiant de faction invalide")
     return v
-
-
-def champs_connus(cle: str, objet, autorises: set) -> dict:
-    if not isinstance(objet, dict):
-        raise ValueError(f"{cle} : objet attendu")
-    inconnus = set(objet) - autorises
-    if inconnus:
-        raise ValueError(f"{cle} : champ inconnu ({', '.join(sorted(inconnus))})")
-    return objet
 
 
 def valider_carte(carte) -> dict:
