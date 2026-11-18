@@ -22,8 +22,11 @@ import tempfile
 import threading
 import time
 import urllib.request
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from verrou import VerrouFichier
 
 VERSION_SERVEUR = "0.5.0"
 PORT_DEFAUT = 30010
@@ -62,18 +65,26 @@ class Magasin:
     def __init__(self, chemin: Path):
         self.chemin = Path(chemin)
         self.verrou = threading.Lock()
-        if not self.chemin.exists():
-            self.chemin.parent.mkdir(parents=True, exist_ok=True)
-            self._ecrire({"version": 0, "unites": {}})
-        else:
-            # Données d'avant les insignes (0.4.0) : attribution au démarrage
-            d = self._lire()
-            if attribuer_insignes(d["unites"]):
-                d["version"] += 1
-                self._ecrire(d)
+        self.chemin.parent.mkdir(parents=True, exist_ok=True)
+        with self._verrouille():
+            if not self.chemin.exists():
+                self._ecrire({"version": 0, "unites": {}})
+            else:
+                # Données d'avant les insignes (0.4.0) : attribution au démarrage
+                d = self._lire()
+                if attribuer_insignes(d["unites"]):
+                    d["version"] += 1
+                    self._ecrire(d)
+
+    @contextmanager
+    def _verrouille(self):
+        """Verrou du processus (fils HTTP) puis verrou de fichier (l'autre mode, HTTP ou MCP, écrit le même fichier).
+        Jamais pris deux fois : les méthodes qui le tiennent n'appellent que les fonctions internes (_lire, _ecrire)."""
+        with self.verrou, VerrouFichier(self.chemin.with_suffix(".lock")):
+            yield
 
     def lire(self) -> dict:
-        with self.verrou:
+        with self._verrouille():
             return self._lire()
 
     def _lire(self) -> dict:
@@ -107,7 +118,7 @@ class Magasin:
     def modifier(self, uid: str, champs: dict) -> dict:
         """Crée ou modifie une unité (depuis Foundry ou la page de liaison) ; renvoie l'état public."""
         uid = verifier_id(uid)
-        with self.verrou:
+        with self._verrouille():
             d = self._lire()
             propre = valider(champs, (d.get("carte") or {}).get("lieux", {}))
             ins = propre.get("insigne", "")
@@ -129,7 +140,7 @@ class Magasin:
         return self.public()
 
     def supprimer(self, uid: str) -> dict:
-        with self.verrou:
+        with self._verrouille():
             d = self._lire()
             if d["unites"].pop(uid, None) is not None:
                 d["version"] += 1
@@ -145,7 +156,7 @@ class Magasin:
         propres = {verifier_id(uid): valider(u) for uid, u in unites.items()}
         if date_jeu and not DATE.fullmatch(str(date_jeu)):
             raise ValueError("date_jeu : AAAA-MM-JJ")
-        with self.verrou:
+        with self._verrouille():
             d = self._lire()
             for c in d["en_attente"]:
                 if c.get("supprime"):
@@ -180,7 +191,7 @@ class Magasin:
     def remplacer_carte(self, carte) -> dict:
         """« Paris occulte » est la référence : la carte envoyée remplace entièrement la précédente."""
         propre = valider_carte(carte)
-        with self.verrou:
+        with self._verrouille():
             d = self._lire()
             avant = d.get("carte") or {}
             change = any(avant.get(k, {}) != propre[k] for k in propre)
@@ -192,13 +203,13 @@ class Magasin:
             return {"version": version, "change": change, "lieux": len(propre["lieux"])}
 
     def changements(self) -> dict:
-        with self.verrou:
+        with self._verrouille():
             return {"en_attente": self._lire()["en_attente"]}
 
     def acquitter(self, jusqua: int) -> dict:
         if isinstance(jusqua, bool) or not isinstance(jusqua, int):
             raise ValueError("jusqua : entier")
-        with self.verrou:
+        with self._verrouille():
             d = self._lire()
             avant = len(d["en_attente"])
             d["en_attente"] = [c for c in d["en_attente"] if c["seq"] > jusqua]
