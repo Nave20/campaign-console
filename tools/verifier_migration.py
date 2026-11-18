@@ -103,15 +103,22 @@ def _comparer(export: Path, donnees: dict, avant: dict | None) -> tuple[list, in
     reserve = campagne("reserve")
     conservees = {}
     if avant is not None:
+        for uid, u in (avant.get("unites") or {}).items():
+            if not isinstance(u, dict):
+                raise ValueError(f"avant : unité {uid} : objet attendu")
         reserve = _rejouer(reserve, avant.get("en_attente"))
-        conservees = {uid: u for uid, u in (avant.get("unites") or {}).items() if uid not in reserve}
-    n += _collection("unites", {**reserve, **conservees}, donnees.get("unites"), sortie, AJOUTES_PAR_LE_SERVEUR)
-    # les unités conservées doivent être identiques à celles d'avant, insigne compris
-    for uid, u in conservees.items():
-        if isinstance(donnees.get("unites"), dict) and isinstance(donnees["unites"].get(uid), dict):
-            _comparer_valeurs("", {k: v for k, v in u.items() if k in AJOUTES_PAR_LE_SERVEUR},
-                              {k: v for k, v in donnees["unites"][uid].items() if k in AJOUTES_PAR_LE_SERVEUR},
-                              sortie, f"unites/{uid}")
+        anciennes = avant.get("unites") or {}
+        conservees = {uid: u for uid, u in anciennes.items() if uid not in reserve}
+        # les champs propres au serveur sont repris de l'ancien fichier : la migration doit les avoir gardés
+        reserve = {uid: {**u, **{k: anciennes[uid][k] for k in AJOUTES_PAR_LE_SERVEUR if k in anciennes[uid]}}
+                   if uid in anciennes else u for uid, u in reserve.items()}
+    attendues = {**reserve, **conservees}
+    presentes = donnees.get("unites")
+    if isinstance(presentes, dict):
+        # un champ propre au serveur que l'ancien fichier n'avait pas (insigne attribué à la migration) est toléré
+        presentes = {uid: {k: v for k, v in u.items() if k not in AJOUTES_PAR_LE_SERVEUR or k in attendues[uid]}
+                     if uid in attendues and isinstance(u, dict) else u for uid, u in presentes.items()}
+    n += _collection("unites", attendues, presentes, sortie)
 
     for nom_serveur, nom_export in (("fronts", "fronts"), ("decisions", "decisions"), ("directions", "directions"),
                                     ("crises", "crises"), ("journal", "journal_pont")):

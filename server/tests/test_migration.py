@@ -300,6 +300,37 @@ class TestVerification(unittest.TestCase):
         self.assertEqual(verifier_migration.comparer(self.export, d, avant),
                          ["unites/fantome : force : export=1, serveur=3"])
 
+    def _avant_local(self, **champs) -> dict:
+        u = dict(EXPORT_MINI["rolling-in-the-deep"]["reserve"]["anarchs"], insigne="e01", **champs)
+        return {"version": 1, "unites": {"anarchs": u}}
+
+    def test_champs_locaux_verifies(self):
+        avant = self._avant_local(repere="tour")
+        ecrire_export(self.export, EXPORT_MINI)
+        d = self._migrer(actuel=avant | {"carte": {"version": 0, "maj": "", "lieux": {
+            "tour": {"nom": "La Tour", "type": "siege", "lon": 2.29, "lat": 48.86}}, "factions": {},
+            "arrondissements": {}, "quartiers": {}}})
+        self.assertEqual(verifier_migration.comparer(self.export, d, avant), [])
+        d["unites"]["anarchs"]["repere"] = "ailleurs"
+        self.assertEqual(verifier_migration.comparer(self.export, d, avant),
+                         ["unites/anarchs : repere : export='tour', serveur='ailleurs'"])
+        del d["unites"]["anarchs"]["repere"]
+        self.assertEqual(verifier_migration.comparer(self.export, d, avant),
+                         ["unites/anarchs : repere : export='tour', serveur=(absent)"])
+
+    def test_champ_du_serveur_retire_ou_en_trop(self):
+        d = self._migrer()
+        titre = d["fronts"]["brume"].pop("titre")
+        d["fronts"]["brume"]["notes_serveur"] = "inconnu"
+        self.assertEqual(verifier_migration.comparer(self.export, d),
+                         ["fronts/brume : notes_serveur : export=(absent), serveur='inconnu'",
+                          f"fronts/brume : titre : export={titre!r}, serveur=(absent)"])
+
+    def test_unite_avant_illisible(self):
+        d = self._migrer()
+        with self.assertRaisesRegex(ValueError, "anarchs"):
+            verifier_migration.comparer(self.export, d, {"unites": {"anarchs": "x"}})
+
     def test_cli(self):
         self._migrer()
         sortie = io.StringIO()
