@@ -1,0 +1,106 @@
+import { describe, expect, it, vi } from "vitest";
+import { ErreurServeur, type Api } from "../api";
+import { campagne, front, presage } from "../domaine/essai";
+import { Magasin } from "../magasin";
+import type { Campagne } from "../types";
+import { ouvrirFronts } from "./fronts";
+
+function monter(c: Campagne) {
+  const m = new Magasin();
+  m.appliquer(c);
+  const api = {
+    ecrireDocument: vi.fn(async () => c),
+    ecrireEtat: vi.fn(async () => c),
+    creerDecision: vi.fn(),
+    supprimerDocument: vi.fn(),
+  };
+  const zone = document.createElement("div");
+  document.body.replaceChildren(zone);
+  const fin = ouvrirFronts(zone, m, api as unknown as Api);
+  return { m, api, zone, fin };
+}
+
+const essai = (c: Partial<Campagne> = {}) =>
+  campagne({
+    date_jeu: "2019-04-20",
+    fronts: {
+      fa: front({ code: "FA", titre: "Front d'essai A", presages: [presage({ t: "Premier", prevu: "2019-04-24" }), presage({ t: "Second", prevu: "2019-05", bloque: true })] }),
+      fb: front({ code: "FB", titre: "Front d'essai B", groupe: "Stratégique", ordre: 1 }),
+    },
+    ...c,
+  });
+
+const bouton = (zone: HTMLElement, texte: string) =>
+  [...zone.querySelectorAll("button")].find((b) => b.textContent?.trim() === texte)!;
+
+const attendre = () => new Promise((r) => setTimeout(r, 0));
+
+describe("plan Fronts", () => {
+  it("déclencher envoie le front complet puis le dernier événement", async () => {
+    const { zone, api } = monter(essai());
+    zone.querySelector<HTMLButtonElement>("[data-sel='fa']")!.click();
+    zone.querySelector<HTMLButtonElement>("[data-declencher='0']")!.click();
+    await attendre();
+    const [col, id, doc] = api.ecrireDocument.mock.calls[0] as unknown as [string, string, { presages: Array<{ fait: boolean; date: string }>; titre: string }];
+    expect([col, id]).toEqual(["fronts", "fa"]);
+    expect(doc.presages[0]).toMatchObject({ fait: true, date: "2019-04-20" });
+    expect(doc.presages[1]).toMatchObject({ bloque: true, fait: false });
+    expect(doc.titre).toBe("Front d'essai A");
+    const etat = api.ecrireEtat.mock.calls[0] as unknown as [{ dernier: { texte: string; front: string } }];
+    expect(etat[0].dernier.texte.startsWith("Présage déclenché : ")).toBe(true);
+    expect(etat[0].dernier.front).toBe("fa");
+  });
+
+  it("un présage bloqué refuse d'être déclenché", async () => {
+    const { zone, api } = monter(essai());
+    zone.querySelector<HTMLButtonElement>("[data-sel='fa']")!.click();
+    zone.querySelector<HTMLButtonElement>("[data-declencher='1']")!.click();
+    await attendre();
+    expect(api.ecrireDocument).not.toHaveBeenCalled();
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("Ce présage est bloqué : débloque-le d'abord.");
+  });
+
+  it("le retard est dit en mots", () => {
+    const { zone } = monter(campagne({ date_jeu: "2019-06-01", fronts: { fa: front({ presages: [presage({ prevu: "2019-05" })] }) } }));
+    const repere = zone.querySelector<HTMLElement>(".repere")!;
+    expect(repere.getAttribute("aria-label")).toContain("en retard");
+  });
+
+  it("+1 semaine reste bornée à la fin de la campagne", async () => {
+    const { zone, api } = monter(essai({ date_jeu: "2020-04-28" }));
+    bouton(zone, "+1 semaine").click();
+    await attendre();
+    expect(api.ecrireEtat).toHaveBeenCalledWith({ date_jeu: "2020-04-30" });
+  });
+
+  it("une erreur du serveur s'affiche", async () => {
+    const { zone, api } = monter(essai());
+    api.ecrireDocument.mockRejectedValueOnce(new ErreurServeur(400, "statut : valeur inconnue"));
+    zone.querySelector<HTMLButtonElement>("[data-sel='fa']")!.click();
+    zone.querySelector<HTMLButtonElement>("[data-declencher='0']")!.click();
+    await attendre();
+    await attendre();
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("statut : valeur inconnue");
+  });
+
+  it("changer le statut", async () => {
+    const { zone, api } = monter(essai());
+    zone.querySelector<HTMLButtonElement>("[data-sel='fa']")!.click();
+    const sel = zone.querySelector<HTMLSelectElement>("select[data-statut]")!;
+    sel.value = "resolu";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    await attendre();
+    const doc = (api.ecrireDocument.mock.calls[0] as unknown as [string, string, { statut: string }])[2];
+    expect(doc.statut).toBe("resolu");
+    await attendre();
+    const etat = api.ecrireEtat.mock.calls[0] as unknown as [{ dernier: { texte: string } }];
+    expect(etat[0].dernier.texte).toBe("Statut : Résolu");
+  });
+
+  it("le nettoyage désabonne la zone", () => {
+    const { zone, m, fin } = monter(essai());
+    fin();
+    m.appliquer(essai({ version: 99 }));
+    expect(zone.childElementCount).toBe(0);
+  });
+});

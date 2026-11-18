@@ -5,6 +5,7 @@ import {
   type Donnees, type ResumePlan,
 } from "./domaine/reduits";
 import type { Magasin } from "./magasin";
+import { ouvrirFronts } from "./plans/fronts";
 
 export interface Plan {
   id: string;
@@ -18,7 +19,7 @@ export interface Plan {
 }
 
 export const PLANS: Plan[] = [
-  { id: "fronts", titre: "Fronts", resume: resumeFronts, arrive: "plan 2" },
+  { id: "fronts", titre: "Fronts", resume: resumeFronts, ouvrir: (zone, m) => ouvrirFronts(zone, m) },
   { id: "decisions", titre: "Décisions", resume: resumeDecisions, arrive: "plan 2" },
   { id: "factions", titre: "Factions", resume: resumeFactions, arrive: "plan 3" },
   { id: "reserve", titre: "Réserve", resume: resumeReserve, arrive: "plan 3" },
