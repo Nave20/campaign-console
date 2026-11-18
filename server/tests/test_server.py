@@ -36,6 +36,30 @@ class TestMagasin(unittest.TestCase):
         d = self.m.modifier("verbenae", {"statut": "engage", "retour": "2019-05-03"})
         self.assertEqual((d["version"], d["unites"]["verbenae"]["force"]), (2, 3))
 
+    def test_ecriture_echouee_ne_laisse_pas_de_temporaire(self):
+        avant = self.m.chemin.read_bytes()
+        with mock.patch.object(control_room_server.os, "replace", side_effect=PermissionError("tenu")),                 mock.patch.object(control_room_server.time, "sleep") as pause:
+            with self.assertRaises(PermissionError):
+                self.m.modifier("a", {"force": 1})
+        self.assertEqual(pause.call_count, 5)  # 5 nouvelles tentatives après la première
+        self.assertEqual(list(self.m.chemin.parent.glob("*.tmp")), [])
+        self.assertEqual(self.m.chemin.read_bytes(), avant)
+
+    def test_ecriture_retentee_si_le_fichier_est_tenu(self):
+        vrai = os.replace
+        appels = []
+
+        def replace(src, dst):
+            appels.append(src)
+            if len(appels) < 3:
+                raise PermissionError("tenu")
+            return vrai(src, dst)
+        with mock.patch.object(control_room_server.os, "replace", side_effect=replace),                 mock.patch.object(control_room_server.time, "sleep"):
+            self.m.modifier("a", {"force": 1})
+        self.assertEqual(len(appels), 3)
+        self.assertEqual(self.m.lire()["unites"]["a"]["force"], 1)
+        self.assertEqual(list(self.m.chemin.parent.glob("*.tmp")), [])
+
     def test_valeurs_refusees(self):
         for champs in ({"force": 5}, {"force": "3"}, {"force": True}, {"statut": "parti"}, {"nom": ""}, {"pirate": 1},
                        {"retour": "demain"}, {"membres": -1}, {"notes": "x" * 601}):
@@ -388,6 +412,18 @@ class TestHTTP(unittest.TestCase):
                 code, corps, _ = self.appel(methode, chemin, {"date_jeu": "2019-06-01"} if methode != "GET" else None)
             self.assertEqual(code, 503, (methode, chemin))
             self.assertIn("erreur", corps)
+
+    def test_disque_en_erreur_ou_donnees_illisibles_503(self):
+        for erreur in (OSError("disque plein"), control_room_server.DonneesIllisibles(Path("d.json"), "JSON invalide")):
+            with mock.patch.object(Magasin, "campagne", side_effect=erreur):
+                code, corps, _ = self.appel("GET", "/campagne")
+            self.assertEqual(code, 503, erreur)
+            self.assertIn("erreur", corps)
+
+    def test_put_etat_refuse_les_cles_inconnues(self):
+        code, corps, _ = self.appel("PUT", "/etat", {"date_jeu": "2019-06-01", "pirate": 1})
+        self.assertEqual(code, 400)
+        self.assertIn("pirate", corps["erreur"])
 
 
 class TestMCP(unittest.TestCase):

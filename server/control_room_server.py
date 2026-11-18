@@ -1,10 +1,11 @@
 """
-Mini-serveur de la salle de contrôle (preuve de concept).
+Serveur central de la salle de contrôle.
 
-Une seule source de vérité pour les unités (nom, force, statut) et pour la carte de Paris (lieux, factions,
-territoires, tirés de l'artefact « Paris occulte »), partagée par :
+Le serveur fait foi : une seule source de vérité pour les unités, la carte de Paris (lieux, factions, territoires) et
+la campagne (fronts, décisions, directions, crises, journal, date en jeu), partagée par ses clients :
 - Foundry : API HTTP sur 127.0.0.1 (le module « Salle de contrôle » la lit et l'écrit) ;
-- un artefact Claude : serveur MCP local (mode « mcp », lancé par l'application Claude).
+- l'application Campaign Console : la même API HTTP ;
+- Claude : serveur MCP local (mode « mcp », lancé par l'application Claude).
 Les deux modes lisent et écrivent le même fichier JSON. Python 3.10+, bibliothèque standard seulement.
 
 Usage :
@@ -37,15 +38,15 @@ VERSION_SERVEUR = "1.0.0"
 PORT_DEFAUT = 30010
 COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal")
 _INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
-# Mêmes statuts que la Réserve du Conseil de « Rolling in the Deep »
+# Statuts d'une unité
 STATUTS = ("disponible", "engage", "blesse", "perdu", "absent", "vide")
 # Statuts qui ramènent une unité à sa résidence (une unité blessée reste sur place)
 STATUTS_RAPPEL = ("disponible", "perdu", "vide", "absent")
 INSIGNE = re.compile(r"p[1-9]|e(0[1-9]|[12]\d|30)")
-# Seules les pages locales (Foundry sur localhost) et l'application Tauri peuvent appeler l'API ; regex ancrée (\Z : pas de saut de ligne final)
+# Seules les pages locales (Foundry sur localhost) et l'application Campaign Console peuvent appeler l'API ; regex ancrée (\Z : pas de saut de ligne final)
 ORIGINE_LOCALE = re.compile(
     r"^(https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?|https?://tauri\.localhost|tauri://localhost)\Z")
-# Carte : types de lieux de « Paris occulte », couleurs, bornes de Paris (avec une marge : La Défense en fait partie)
+# Carte : types de lieux, couleurs, bornes de Paris (avec une marge : La Défense en fait partie)
 TYPES_LIEU = ("siege", "node", "refuge", "acces", "porte", "usine", "evenement", "autre")
 COULEUR = re.compile(r"#[0-9a-fA-F]{6}")
 BORNES = {"lon": (2.15, 2.55), "lat": (48.78, 48.95)}
@@ -119,7 +120,8 @@ def chemin_defaut() -> Path:
 
 class Magasin:
     """
-    Le fichier de données : { version, unites: { id: unité }, date_jeu, carte }.
+    Le fichier de données : { version, unites: { id: unité }, date_jeu, dernier, carte, fronts, decisions, directions,
+    crises, journal }.
 
     Le serveur fait foi : chaque modification (Foundry, application, MCP) est appliquée ici, il n'y a plus de file d'attente.
     """
@@ -166,19 +168,33 @@ class Magasin:
         return d
 
     def public(self) -> dict:
-        """Ce que voient Foundry et les pages : sans la file d'attente interne"""
+        """Ce que voient Foundry et l'application : la version, les unités et la date en jeu"""
         d = self.lire()
         return {"version": d["version"], "unites": d["unites"], "date_jeu": d.get("date_jeu", "")}
 
     def _ecrire(self, d: dict):
         # Écriture atomique : fichier temporaire puis remplacement (l'autre mode ne lit jamais un fichier à moitié écrit)
+        # Sous Windows, un antivirus ou un lecteur peut tenir le fichier un instant : os.replace est retenté
         fd, tmp = tempfile.mkstemp(dir=self.chemin.parent, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, self.chemin)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            for essai in range(6):
+                try:
+                    os.replace(tmp, self.chemin)
+                    return
+                except PermissionError:
+                    if essai == 5:
+                        raise
+                    time.sleep(0.05)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
 
     def modifier(self, uid: str, champs: dict) -> dict:
-        """Crée ou modifie une unité (depuis Foundry ou la page de liaison) ; renvoie l'état public."""
+        """Crée ou modifie une unité (depuis Foundry, l'application ou Claude) ; renvoie l'état public."""
         uid = verifier_id(uid)
         with self._verrouille():
             d = self._lire()
@@ -295,7 +311,7 @@ class Magasin:
         return self.campagne()
 
     def remplacer_carte(self, carte) -> dict:
-        """« Paris occulte » est la référence : la carte envoyée remplace entièrement la précédente."""
+        """La carte envoyée remplace entièrement la précédente (le serveur fait foi une fois la carte reçue)."""
         propre = valider_carte(carte)
         with self._verrouille():
             d = self._lire()
@@ -414,7 +430,7 @@ def valider_carte(carte) -> dict:
 
 
 def valider(champs: dict, lieux: dict | None = None) -> dict:
-    """Champs d'unité propres. Avec `lieux` (saisie depuis Foundry ou MCP), `repere` doit être un lieu révélé et
+    """Champs d'unité propres. Avec `lieux` (saisie depuis Foundry, l'application ou Claude), `repere` doit être un lieu révélé et
     `residence` un lieu existant ; sans (synchronisation), seul le format est vérifié."""
     if not isinstance(champs, dict):
         raise ValueError("objet attendu")
@@ -475,12 +491,16 @@ class CorpsTropGrand(Exception):
 
 def fabriquer_gestionnaire(magasin: Magasin):
     def gardien(methode):
-        """Verrou du fichier non obtenu à temps : 503 plutôt qu'une erreur 500 brute."""
+        """Verrou non obtenu, disque en erreur ou données illisibles : 503 plutôt qu'une connexion coupée sans réponse."""
         def enveloppe(self):
             try:
                 methode(self)
             except TimeoutError:
                 self._repondre(503, {"erreur": "données occupées, réessayer dans un instant"})
+            except DonneesIllisibles as e:
+                self._repondre(503, {"erreur": str(e)})
+            except OSError as e:
+                self._repondre(503, {"erreur": f"données inaccessibles : {e}"})
         return enveloppe
 
     class Gestionnaire(BaseHTTPRequestHandler):
@@ -535,8 +555,10 @@ def fabriquer_gestionnaire(magasin: Magasin):
             """Routes /campagne/... et /etat ; renvoie False si le chemin n'en est pas une."""
             m = re.fullmatch(r"/campagne/([^/]+)(?:/([^/]+))?", self.path)
             if self.path == "/etat" and methode == "PUT":
-                action = lambda corps: (200, magasin.modifier_etat(  # noqa: E731
-                    corps.get("date_jeu"), corps["dernier"] if "dernier" in corps else _INCHANGE))
+                def action(corps):
+                    corps = champs_connus("etat", corps, {"date_jeu", "dernier"})
+                    return 200, magasin.modifier_etat(corps.get("date_jeu"),
+                                                      corps["dernier"] if "dernier" in corps else _INCHANGE)
             elif m and m.group(1) in COLLECTIONS and methode == "PUT" and m.group(2):
                 action = lambda corps: (200, magasin.ecrire_document(m.group(1), m.group(2), corps))  # noqa: E731
             elif m and m.group(1) == "decisions" and methode == "POST" and not m.group(2):
@@ -664,7 +686,7 @@ def demarrer_http(port: int = PORT_DEFAUT) -> dict:
     return {"en_ligne": False, "deja_lance": False, "port": port}
 
 
-# ---------------------------------------------------------------- MCP (artefact Claude)
+# ---------------------------------------------------------------- MCP (Claude)
 
 OUTILS = [
     {"name": "lister_unites", "description": "Liste les unités de la salle de contrôle (nom, force, statut) et la version des données.",
@@ -690,10 +712,10 @@ OUTILS = [
     {"name": "lancer_serveur_foundry", "description": "Lance le serveur pour Foundry dans sa propre fenêtre, s'il ne tourne pas déjà.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Lancer le serveur pour Foundry"}},
-    {"name": "lire_carte", "description": "Carte de Paris de la table de contrôle : lieux, factions, arrondissements, quartiers (tirés de « Paris occulte »).",
+    {"name": "lire_carte", "description": "Carte de Paris de la table de contrôle : lieux, factions, arrondissements, quartiers.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire la carte"}},
-    {"name": "synchroniser_carte", "description": "Remplace la carte de Paris par celle de « Paris occulte » : lieux { id: { nom, type, faction, lon, lat, arr, texte, texte_joueurs, pj } }, factions { id: { nom, couleur, groupe, motif, ordre } }, arrondissements { n: { controle, pj, titre, resume } }, quartiers { code: { ar, nom, controle, pj } }.",
+    {"name": "synchroniser_carte", "description": "Remplace entièrement la carte de Paris par la carte envoyée : lieux { id: { nom, type, faction, lon, lat, arr, texte, texte_joueurs, pj } }, factions { id: { nom, couleur, groupe, motif, ordre } }, arrondissements { n: { controle, pj, titre, resume } }, quartiers { code: { ar, nom, controle, pj } }.",
      "inputSchema": {"type": "object", "required": ["lieux"], "additionalProperties": False, "properties": {
          "lieux": {"type": "object"}, "factions": {"type": "object"}, "arrondissements": {"type": "object"}, "quartiers": {"type": "object"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Synchroniser la carte"}},
