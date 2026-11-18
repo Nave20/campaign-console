@@ -1,0 +1,174 @@
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(RACINE / "server"))
+sys.path.insert(0, str(RACINE / "tools"))
+from campagne import valider_front  # noqa: E402
+from migrer_artefacts import construire_donnees, main, migrer  # noqa: E402
+
+FRONT = {"titre": "La Brume", "code": "F1", "groupe": "Urgent", "statut": "actif", "ordre": 2.5,
+         "resume": "Une brume monte.", "echec": "", "missions": ["Veiller"], "voies": [],
+         "presages": [{"t": "Premier signe", "prevu": "2019-05", "fait": False, "date": ""}]}
+
+EXPORT_MINI = {
+    "rolling-in-the-deep": {
+        "reserve": {"anarchs": {"nom": "Anarchs", "groupe": "Vampires", "membres": 4, "arete": "", "force": 2,
+                                "statut": "disponible", "notes": "", "mission": "", "retour": "", "ordre": 3,
+                                "affectation": None}},
+        "fronts": {"brume": FRONT},
+        "decisions": {"d1": {"date": "2019-05-02", "titre": "Fermer le pont", "detail": "", "analyse": "",
+                             "fronts": ["brume"], "cree": "2026-11-01T10:00:00Z"}},
+        "directions": {"verbena": {"nom": "Verbena", "groupe": "Traditions", "tendance": "repli", "attitude": 1,
+                                   "representant": "", "levier": "", "signes": "", "resume": "", "notes": "",
+                                   "ordre": 1}},
+        "crises": {"c1": {"titre": "Crue", "date": "2019-05-03", "resume": "", "ordre": 0,
+                          "menaces": [{"t": "La Seine monte", "front": "brume", "force": 2}]}},
+        "journal_pont": {"j1": {"seq": 1, "quand": "2026-11-01T10:00:00Z", "date_jeu": "2019-05-02",
+                                "texte": "Le pont est fermé."}},
+        "etat": {"global": {"date": "2019-05-04",
+                            "dernier": {"date": "2019-05-03", "front": "brume", "texte": "Crue"}}},
+    },
+    "paris-occulte": {
+        "lieux": {"tour": {"nom": "La Tour", "type": "siege", "faction": "verbena", "lon": 2.29, "lat": 48.86,
+                           "arr": 7, "description": "Texte du MJ", "texte_joueurs": "Ce que voient les joueurs",
+                           "pj": True}},
+        "factions": {"verbena": {"nom": "Verbena", "couleur": "#1D4A2E", "groupe": "Traditions", "ordre": 1}},
+        "arrondissements": {"a7": {"n": 7, "controle": "verbena", "pj": True, "titre": "Le 7e", "resume": "",
+                                   "notes": "", "statut": "", "lieux": "La Tour"}},
+        "quartiers": {"q27": {"code": 27, "ar": 7, "nom": "Gros-Caillou", "controle": "", "titre": "",
+                              "resume": "", "notes": "", "statut": ""}},
+    },
+}
+
+
+def ecrire_export(racine: Path, export: dict, envelopper: bool = False):
+    for projet, collections in export.items():
+        for collection, docs in collections.items():
+            dossier = racine / projet / collection
+            dossier.mkdir(parents=True, exist_ok=True)
+            for did, doc in docs.items():
+                contenu = {"data": doc} if envelopper else doc
+                (dossier / f"{did}.json").write_text(json.dumps(contenu, ensure_ascii=False), encoding="utf-8")
+
+
+class TestMigration(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.racine = Path(self.tmp.name)
+        self.export = self.racine / "export"
+        self.donnees = self.racine / "donnees" / "data.json"
+        self.donnees.parent.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _actuel(self, d: dict):
+        self.donnees.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+    def _relire(self) -> dict:
+        return json.loads(self.donnees.read_text(encoding="utf-8"))
+
+    def test_migration_mini(self):
+        ecrire_export(self.export, EXPORT_MINI, envelopper=True)
+        self._actuel({"version": 4, "unites": {}})
+        comptes = migrer(self.export, self.donnees)
+        self.assertEqual(comptes, {"unites": 1, "fronts": 1, "decisions": 1, "directions": 1, "crises": 1,
+                                   "journal": 1, "lieux": 1, "quartiers": 1, "arrondissements": 1, "factions": 1,
+                                   "conservees": []})
+        d = self._relire()
+        self.assertEqual(d["version"], 5)
+        self.assertEqual(d["fronts"]["brume"], valider_front(FRONT))
+        self.assertEqual(d["fronts"]["brume"]["ordre"], 2.5)
+        self.assertEqual(d["carte"]["lieux"]["tour"]["texte"], "Texte du MJ")
+        self.assertEqual(d["carte"]["arrondissements"]["7"]["lieux"], "La Tour")
+        self.assertEqual(d["carte"]["quartiers"]["27"]["nom"], "Gros-Caillou")
+        self.assertEqual(d["carte"]["factions"]["verbena"]["couleur"], "#1d4a2e")
+        self.assertEqual(d["carte"]["version"], 1)
+        self.assertEqual(d["journal"]["j1"]["texte"], "Le pont est fermé.")
+        self.assertEqual(d["date_jeu"], "2019-05-04")
+        self.assertEqual(d["dernier"]["front"], "brume")
+        self.assertTrue(d["unites"]["anarchs"]["insigne"])
+        self.assertEqual(len(list((self.donnees.parent / "sauvegardes").iterdir())), 1)
+
+    def test_fichier_absent_cree(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        migrer(self.export, self.donnees)
+        self.assertEqual(self._relire()["version"], 1)
+
+    def test_champs_locaux_conserves(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        actuel = {"version": 9, "unites": {
+            "anarchs": {"nom": "Anarchs", "force": 1, "statut": "engage", "repere": "tour", "residence": "tour",
+                        "insigne": "e07"},
+            "fantome": {"nom": "Unité locale", "force": 1, "statut": "disponible", "insigne": "e02"}},
+            "carte": {"version": 6, "maj": "2026-11-01T10:00:00", "lieux": {}, "factions": {},
+                      "arrondissements": {}, "quartiers": {}}}
+        self._actuel(actuel)
+        comptes = migrer(self.export, self.donnees)
+        u = self._relire()["unites"]
+        self.assertEqual((u["anarchs"]["repere"], u["anarchs"]["residence"], u["anarchs"]["insigne"]),
+                         ("tour", "tour", "e07"))
+        self.assertEqual(u["anarchs"]["force"], 2)  # l'export fait foi pour le reste
+        self.assertEqual(u["fantome"], actuel["unites"]["fantome"])
+        self.assertEqual(comptes["conservees"], ["fantome"])
+        self.assertEqual(self._relire()["carte"]["version"], 7)
+
+    def test_erreur_annule_tout(self):
+        export = json.loads(json.dumps(EXPORT_MINI))
+        export["rolling-in-the-deep"]["fronts"]["brume"]["groupe"] = "Inconnu"
+        ecrire_export(self.export, export)
+        self._actuel({"version": 3, "unites": {}})
+        avant = self.donnees.read_bytes()
+        with self.assertRaises(ValueError):
+            migrer(self.export, self.donnees)
+        self.assertEqual(self.donnees.read_bytes(), avant)
+
+    def test_champ_inconnu_refuse(self):
+        export = json.loads(json.dumps(EXPORT_MINI))
+        export["paris-occulte"]["lieux"]["tour"]["secret"] = "à ne pas perdre"
+        ecrire_export(self.export, export)
+        with self.assertRaisesRegex(ValueError, "secret"):
+            construire_donnees(self.export, {})
+
+    def test_cle_en_double_refusee(self):
+        export = json.loads(json.dumps(EXPORT_MINI))
+        export["paris-occulte"]["quartiers"]["autre"] = dict(export["paris-occulte"]["quartiers"]["q27"])
+        ecrire_export(self.export, export)
+        with self.assertRaisesRegex(ValueError, "27"):
+            construire_donnees(self.export, {})
+
+    def test_essai_n_ecrit_rien(self):
+        ecrire_export(self.export, EXPORT_MINI)
+        self._actuel({"version": 3, "unites": {}})
+        avant = self.donnees.read_bytes()
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            main([str(self.export), "--donnees", str(self.donnees), "--essai"])
+        self.assertIn("1 front", sortie.getvalue())
+        self.assertEqual(self.donnees.read_bytes(), avant)
+        self.assertFalse((self.donnees.parent / "sauvegardes").exists())
+
+    def test_export_reel(self):
+        chemin = os.environ.get("CC_EXPORT_REEL")
+        if not chemin or not Path(chemin).is_dir():
+            self.skipTest("CC_EXPORT_REEL : dossier d'export réel non fourni")
+        d = construire_donnees(Path(chemin), {})
+        carte = d["carte"]
+        self.assertEqual(
+            {"unites": len(d["unites"]), "fronts": len(d["fronts"]), "decisions": len(d["decisions"]),
+             "directions": len(d["directions"]), "crises": len(d["crises"]), "journal": len(d["journal"]),
+             "lieux": len(carte["lieux"]), "quartiers": len(carte["quartiers"]),
+             "arrondissements": len(carte["arrondissements"]), "factions": len(carte["factions"])},
+            {"unites": 31, "fronts": 17, "decisions": 11, "directions": 24, "crises": 5, "journal": 37,
+             "lieux": 65, "quartiers": 67, "arrondissements": 20, "factions": 24})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,219 @@
+"""
+Migration des artefacts claude.ai (« Rolling in the Deep », « Paris occulte ») vers le fichier de données du serveur.
+
+    python tools/migrer_artefacts.py <export> [--donnees CHEMIN] [--essai]
+
+<export> : dossier exporté, un fichier JSON par document (le document brut ou { data: document }, l'identifiant est
+le nom du fichier) : rolling-in-the-deep/{reserve,fronts,decisions,directions,crises,journal_pont,etat}/ et
+paris-occulte/{lieux,factions,arrondissements,quartiers}/.
+Tout ou rien : le fichier de données est d'abord sauvegardé, puis chaque document est validé par les validateurs du
+serveur ; la moindre erreur annule tout sans rien écrire. Aucun champ n'est écarté : un champ que le serveur ne
+connaît pas fait échouer la migration. --essai valide et affiche les comptes sans rien écrire (pas même une sauvegarde).
+Bibliothèque standard seulement.
+"""
+import argparse
+import copy
+import json
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
+from campagne import (valider_crise, valider_date_jeu, valider_decision, valider_dernier,  # noqa: E402
+                      valider_direction, valider_front, valider_journal)
+from control_room_server import (DonneesIllisibles, attribuer_insignes, chemin_defaut, lire_donnees,  # noqa: E402
+                                 sauvegarder, valider, valider_carte)
+from validation import champs_connus, verifier_id  # noqa: E402
+from verrou import VerrouFichier  # noqa: E402
+
+CAMPAGNE = "rolling-in-the-deep"
+PARIS = "paris-occulte"
+CHAMPS_LOCAUX = ("repere", "residence", "insigne")  # connus du serveur seulement : l'artefact ne les avait pas
+ORDRE_COMPTES = ("unites", "fronts", "decisions", "directions", "crises", "journal",
+                 "lieux", "quartiers", "arrondissements", "factions")
+NOMS = {"unites": "unités", "fronts": "fronts", "decisions": "décisions", "directions": "directions",
+        "crises": "crises", "journal": "entrées de journal", "lieux": "lieux", "quartiers": "quartiers",
+        "arrondissements": "arrondissements", "factions": "factions"}
+
+
+def lire_collection(export: Path, projet: str, nom: str) -> dict:
+    """{ id du document: document } ; un fichier { data: document } (seule clé) est déballé."""
+    docs = {}
+    for f in sorted((export / projet / nom).glob("*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise ValueError(f"{projet}/{nom}/{f.name} : JSON illisible ({e})") from e
+        if isinstance(d, dict) and set(d) == {"data"}:
+            d = d["data"]
+        if not isinstance(d, dict):
+            raise ValueError(f"{projet}/{nom}/{f.name} : objet attendu")
+        docs[f.stem] = d
+    return docs
+
+
+def _avec_contexte(nom: str, fonction, *args):
+    """Préfixe l'erreur du validateur par le document en cause."""
+    try:
+        return fonction(*args)
+    except ValueError as e:
+        raise ValueError(f"{nom} : {e}") from e
+
+
+def _valider_collection(nom: str, docs: dict, fonction, *args) -> dict:
+    return {verifier_id(did): _avec_contexte(f"{nom} {did}", fonction, doc, *args) for did, doc in docs.items()}
+
+
+def _par_cle(nom: str, docs: dict, champ: str, prefixe: str) -> dict:
+    """Arrondissements (clé `n`) et quartiers (clé `code`) : le champ devient la clé, à défaut le nom du fichier sans
+    son préfixe (a7 → 7). Deux documents de même clé : erreur."""
+    propre = {}
+    for did, doc in docs.items():
+        doc = dict(doc)
+        cle = doc.pop(champ, None)
+        cle = str(cle) if cle is not None else did.removeprefix(prefixe)
+        if cle in propre:
+            raise ValueError(f"{nom} {cle} : présent deux fois (dont {did})")
+        propre[cle] = doc
+    return propre
+
+
+def construire_carte(export: Path) -> dict:
+    """Base de « Paris occulte » → carte du serveur (repris de wod-control-room/tools/envoyer_carte.py, étendu aux
+    champs de la tâche 7). Tous les champs passent : valider_carte refuse ceux qu'il ne connaît pas."""
+    lieux = {}
+    for lid, l in lire_collection(export, PARIS, "lieux").items():
+        l = dict(l)
+        if "description" in l:
+            if "texte" in l:
+                raise ValueError(f"lieu {lid} : description et texte à la fois")
+            l["texte"] = l.pop("description")
+        lieux[lid] = l
+    return {"lieux": lieux,
+            "factions": lire_collection(export, PARIS, "factions"),
+            "arrondissements": _par_cle("arrondissement", lire_collection(export, PARIS, "arrondissements"), "n", "a"),
+            "quartiers": _par_cle("quartier", lire_collection(export, PARIS, "quartiers"), "code", "q")}
+
+
+def _unites(reserve: dict, actuelles: dict) -> tuple[dict, list]:
+    """L'export fait foi pour les unités qui existent ; une unité connue du seul serveur est gardée telle quelle."""
+    unites = {}
+    for uid, doc in reserve.items():
+        uid = verifier_id(uid)
+        champs = dict(doc)
+        avant = actuelles.get(uid, {})
+        for cle in CHAMPS_LOCAUX:
+            if cle in avant:
+                champs[cle] = avant[cle]
+        unites[uid] = {"nom": uid, "force": 0, "statut": "disponible",
+                       **_avec_contexte(f"unité {uid}", valider, champs, None)}
+    conservees = sorted(set(actuelles) - set(unites))
+    for uid in conservees:
+        unites[uid] = copy.deepcopy(actuelles[uid])
+    attribuer_insignes(unites)
+    return unites, conservees
+
+
+def construire_donnees(export: Path, actuel: dict) -> dict:
+    """Le contenu complet du fichier de données (sans `version`), validé ; lève ValueError à la moindre erreur.
+    Les clés de `actuel` que la migration ne remplace pas sont gardées."""
+    return _assembler(_lire_export(Path(export)), actuel)[0]
+
+
+def _lire_export(export: Path) -> dict:
+    if not (export / CAMPAGNE).is_dir() or not (export / PARIS).is_dir():
+        raise ValueError(f"{export} : dossiers {CAMPAGNE}/ et {PARIS}/ attendus")
+    brut = {nom: lire_collection(export, CAMPAGNE, nom)
+            for nom in ("reserve", "fronts", "decisions", "directions", "crises", "journal_pont", "etat")}
+    brut["carte"] = construire_carte(export)
+    return brut
+
+
+def _assembler(brut: dict, actuel: dict) -> tuple[dict, list]:
+    """(données, identifiants des unités gardées parce qu'absentes de l'export)"""
+    d = {k: copy.deepcopy(v) for k, v in actuel.items() if k not in ("version", "seq", "en_attente")}
+    d["unites"], conservees = _unites(brut["reserve"], actuel.get("unites") or {})
+    d["fronts"] = _valider_collection("front", brut["fronts"], valider_front)
+    fronts = set(d["fronts"])
+    d["decisions"] = _valider_collection("décision", brut["decisions"], valider_decision, fronts)
+    d["directions"] = _valider_collection("direction", brut["directions"], valider_direction)
+    d["crises"] = _valider_collection("crise", brut["crises"], valider_crise, fronts)
+    d["journal"] = _valider_collection("journal", brut["journal_pont"], valider_journal)
+    etat = brut["etat"]
+    if set(etat) - {"global"}:
+        raise ValueError(f"etat : document inconnu ({', '.join(sorted(set(etat) - {'global'}))})")
+    if "global" in etat:
+        g = champs_connus("etat global", etat["global"], {"date", "dernier"})
+        d["date_jeu"] = _avec_contexte("etat global", valider_date_jeu, g.get("date"))
+        d["dernier"] = _avec_contexte("etat global", valider_dernier, g.get("dernier"))
+    d.setdefault("dernier", None)
+    avant = actuel.get("carte") or {}
+    d["carte"] = {"version": avant.get("version", 0) + 1, "maj": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  **_avec_contexte("carte", valider_carte, brut["carte"])}
+    return d, conservees
+
+
+def _comptes(d: dict, conservees: list) -> dict:
+    carte = d["carte"]
+    comptes = {k: len(carte[k] if k in ("lieux", "quartiers", "arrondissements", "factions") else d[k])
+               for k in ORDRE_COMPTES}
+    comptes["conservees"] = conservees
+    return comptes
+
+
+def _ecrire(chemin: Path, d: dict):
+    """Écriture atomique, comme Magasin._ecrire : fichier temporaire puis remplacement."""
+    fd, tmp = tempfile.mkstemp(dir=chemin.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, chemin)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def migrer(export: Path, donnees: Path) -> dict:
+    """Sauvegarde, construit et valide tout, puis écrit sous le verrou du serveur ; renvoie les comptes."""
+    donnees = Path(donnees)
+    sauvegarder(donnees)
+    brut = _lire_export(Path(export))
+    _assembler(brut, lire_donnees(donnees) or {})  # validation complète avant de prendre le verrou
+    donnees.parent.mkdir(parents=True, exist_ok=True)
+    with VerrouFichier(donnees.with_suffix(".lock")):
+        actuel = lire_donnees(donnees) or {}  # relu sous le verrou : les champs locaux les plus récents
+        d, conservees = _assembler(brut, actuel)
+        _ecrire(donnees, {"version": actuel.get("version", 0) + 1, **d})
+    return _comptes(d, conservees)
+
+
+def afficher(comptes: dict):
+    print(", ".join(f"{comptes[k]} {NOMS[k]}" for k in ORDRE_COMPTES))
+    if comptes["conservees"]:
+        print(f"unités absentes de l'export, gardées telles quelles : {', '.join(comptes['conservees'])}")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Migre les artefacts exportés vers le fichier de données du serveur")
+    p.add_argument("export", type=Path)
+    p.add_argument("--donnees", type=Path, default=None)
+    p.add_argument("--essai", action="store_true", help="valide et affiche les comptes sans rien écrire")
+    a = p.parse_args(argv)
+    donnees = a.donnees or chemin_defaut()
+    try:
+        if a.essai:
+            afficher(_comptes(*_assembler(_lire_export(a.export), lire_donnees(donnees) or {})))
+            print("essai : rien n'a été écrit")
+            return
+        comptes = migrer(a.export, donnees)
+    except (ValueError, DonneesIllisibles) as e:
+        sys.exit(f"migration refusée, fichier de données inchangé : {e}")
+    afficher(comptes)
+    print("→", donnees)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    main()
