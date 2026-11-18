@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,64 @@ BORNES = {"lon": (2.15, 2.55), "lat": (48.78, 48.95)}
 TAILLE_CARTE = 600_000  # octets au plus pour PUT /carte
 
 
+SAUVEGARDE = re.compile(r"data-(\d{8}-\d{6})(?:-(\d+))?\.json")
+
+
+class DonneesIllisibles(Exception):
+    """Le fichier de données existe mais n'est pas un objet JSON : on refuse de démarrer plutôt que de l'écraser."""
+
+    def __init__(self, chemin: Path, cause: str):
+        self.chemin = chemin
+        super().__init__(f"{chemin} : {cause}")
+
+
+def lire_donnees(chemin: Path) -> dict | None:
+    """Le contenu du fichier de données ; None seulement s'il n'existe pas. Tout autre problème lève DonneesIllisibles."""
+    try:
+        texte = chemin.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:  # ValueError : UnicodeDecodeError
+        raise DonneesIllisibles(chemin, f"lecture impossible ({e})") from e
+    try:
+        d = json.loads(texte)
+    except ValueError as e:
+        raise DonneesIllisibles(chemin, "le fichier est vide" if not texte.strip() else f"JSON invalide ({e})") from e
+    if not isinstance(d, dict):
+        raise DonneesIllisibles(chemin, "le fichier ne contient pas un objet JSON")
+    return d
+
+
+def rang_sauvegarde(f: Path) -> tuple:
+    """Ordre des copies : horodatage puis numéro (data-…-2.json vient après data-….json)."""
+    m = SAUVEGARDE.fullmatch(f.name)
+    return (m.group(1), int(m.group(2) or 1))
+
+
+def sauvegarder(chemin: Path, garder: int = 10) -> Path | None:
+    """
+    Copie le fichier de données dans sauvegardes/data-AAAAMMJJ-HHMMSS.json (même dossier) et ne garde que les
+    `garder` plus récentes. Renvoie la copie créée, None si le fichier n'existe pas. Un fichier illisible lève
+    DonneesIllisibles sans rien copier : il ne doit pas chasser les bonnes sauvegardes.
+    """
+    chemin = Path(chemin)
+    dossier = chemin.parent / "sauvegardes"
+    with VerrouFichier(chemin.with_suffix(".lock")):
+        if lire_donnees(chemin) is None:
+            return None
+        dossier.mkdir(exist_ok=True)
+        horodatage = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        copies = sorted((rang_sauvegarde(f), f) for f in dossier.iterdir() if SAUVEGARDE.fullmatch(f.name))
+        # Plusieurs démarrages dans la même seconde : numéro après le plus grand déjà pris (jamais un nom libéré)
+        n = max((r[1] for r, _ in copies if r[0] == horodatage), default=0) + 1
+        cible = dossier / (f"data-{horodatage}.json" if n == 1 else f"data-{horodatage}-{n}.json")
+        shutil.copy2(chemin, cible)
+        copies = [f for _, f in copies] + [cible]
+    for ancienne in copies[:-garder]:
+        ancienne.unlink()
+    return cible
+
+
 def chemin_defaut() -> Path:
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return Path(base) / "wod-control-room" / "data.json"
@@ -67,7 +126,8 @@ class Magasin:
         self.verrou = threading.Lock()
         self.chemin.parent.mkdir(parents=True, exist_ok=True)
         with self._verrouille():
-            if not self.chemin.exists():
+            # Fichier absent : on le crée. Fichier illisible : DonneesIllisibles, sans rien écrire
+            if lire_donnees(self.chemin) is None:
                 self._ecrire({"version": 0, "unites": {}})
             else:
                 # Données d'avant les insignes (0.4.0) : attribution au démarrage
@@ -88,9 +148,9 @@ class Magasin:
             return self._lire()
 
     def _lire(self) -> dict:
-        try:
-            d = json.loads(self.chemin.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        # Seul un fichier absent vaut magasin vide ; un fichier illisible lève DonneesIllisibles (jamais écrasé)
+        d = lire_donnees(self.chemin)
+        if d is None:
             d = {}
         d.setdefault("version", 0)
         d.setdefault("unites", {})
@@ -641,7 +701,15 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=PORT_DEFAUT)
     p.add_argument("--donnees", type=Path, default=None)
     a = p.parse_args(argv)
-    magasin = Magasin(a.donnees or chemin_defaut())
+    chemin = a.donnees or chemin_defaut()
+    try:
+        sauvegarder(chemin)  # avant tout le reste, à chaque démarrage (http comme mcp)
+        magasin = Magasin(chemin)
+    except DonneesIllisibles as e:
+        print(f"Fichier de données illisible : {e}\n"
+              "Le serveur refuse de démarrer pour ne pas l'écraser. Réparez-le ou remettez une copie "
+              f"du dossier {Path(chemin).parent / 'sauvegardes'}.", file=sys.stderr, flush=True)
+        sys.exit(2)
     if a.mode == "http":
         lancer_http(magasin, a.port)
     else:
