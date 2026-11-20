@@ -10,6 +10,7 @@ import { ouvrirDecisions } from "./plans/decisions";
 import { ouvrirFactions } from "./plans/factions";
 import { ouvrirFronts } from "./plans/fronts";
 import { ouvrirReserve } from "./plans/reserve";
+import { ouvrirVault } from "./plans/vault";
 
 export interface Plan {
   id: string;
@@ -18,6 +19,8 @@ export interface Plan {
   resume: (d: Donnees) => ResumePlan;
   /** Remplit la zone du plan ouvert ; renvoie la fonction de nettoyage. */
   ouvrir?: (zone: HTMLElement, m: Magasin) => () => void;
+  /** Sélecteur de l'élément qui reçoit le focus quand le plan s'ouvre. */
+  focus?: string;
   /** Plan pas encore construit : « Ce plan arrive au <arrive> ». */
   arrive?: string;
 }
@@ -28,5 +31,5 @@ export const PLANS: Plan[] = [
   { id: "factions", titre: "Factions", resume: resumeFactions, ouvrir: (zone, m) => ouvrirFactions(zone, m) },
   { id: "reserve", titre: "Réserve", resume: resumeReserve, ouvrir: (zone, m) => ouvrirReserve(zone, m) },
   { id: "carte", titre: "Carte", resume: resumeCarte, ouvrir: (zone, m) => ouvrirCarte(zone, m) },
-  { id: "vault", titre: "Vault", resume: resumeVault, arrive: "plan 4" },
+  { id: "vault", titre: "Vault", resume: resumeVault, ouvrir: (zone, m) => ouvrirVault(zone, m), focus: "#recherche-vault" },
 ];

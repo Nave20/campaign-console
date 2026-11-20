@@ -1,0 +1,51 @@
+/* Plan Vault : la zone ouverte prend la hauteur de la carte ; la liste et la note défilent chacune de leur côté. */
+.carte-plan.actif .ouvert:has(> .vault) { flex: 1; min-height: 0; }
+.vault { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.barre-vault { display: flex; gap: 8px; align-items: center; }
+#recherche-vault { flex: 1; min-width: 0; font-size: 1.05rem; padding: 8px 10px; }
+.message-vault:empty { display: none; }
+.message-vault { font-family: var(--police-mono); font-size: 0.85rem; color: var(--texte-doux); }
+
+.corps-vault { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 12px; }
+.resultats-vault, .note-vault { min-height: 0; overflow: auto; border: 1px solid var(--liseré); }
+
+.resultats-vault { list-style: none; margin: 0; padding: 4px 0; }
+.resultats-vault [role="option"] { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 5px 10px; cursor: pointer; border-left: 3px solid transparent; }
+.resultats-vault [role="option"]:hover { background: rgba(255, 255, 255, 0.04); }
+/* Le choix au clavier se voit par la bordure et le fond, et par aria-selected. */
+.resultats-vault [role="option"].choisi { border-left-color: var(--accent); background: rgba(255, 255, 255, 0.08); }
+.resultats-vault [role="option"].choisi .titre-res::before { content: "▸ "; }
+.resultats-vault [role="option"].ouverte .titre-res { color: var(--accent); }
+.resultats-vault .titre-res { font-weight: 600; }
+.resultats-vault .sous-titre { flex-basis: 100%; font-size: 0.85em; }
+.resultats-vault .vide { padding: 6px 10px; }
+.puce.campagne { font-family: var(--police-mono); font-size: 0.72rem; border: 1px solid var(--accent); color: var(--accent); padding: 0 5px; }
+
+.note-vault { padding: 10px 14px; }
+.tete-note { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.portrait { flex: none; width: 180px; display: flex; flex-direction: column; gap: 6px; }
+.portrait img { width: 100%; max-height: 240px; object-fit: contain; border: 1px solid var(--liseré); background: var(--fond-2); }
+.portrait .actions { display: flex; flex-direction: column; gap: 4px; }
+.portrait button[aria-busy="true"] { cursor: progress; opacity: 0.7; }
+.sans-portrait { border: 1px dashed var(--liseré); padding: 30px 8px; text-align: center; margin: 0; }
+.identite { flex: 1; min-width: 200px; }
+.identite h3 { font: 1.4rem var(--police-titre); color: var(--accent); margin: 0 0 6px; }
+.yaml-illisible { color: var(--alerte); border-left: 3px solid var(--alerte); padding-left: 8px; }
+
+.fiche { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 16px; margin: 12px 0; }
+.bloc-fiche h4 { font: 1rem var(--police-titre); color: var(--accent-2); margin: 0 0 4px; border-bottom: 1px solid var(--liseré); }
+.note-vault dl { margin: 0; }
+.ligne-fiche { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.ligne-fiche dt { color: var(--texte-doux); }
+.ligne-fiche dd { margin: 0; text-align: right; }
+.ligne-fiche .points { letter-spacing: 1px; color: var(--accent); }
+.ligne-fiche .chiffre { font-family: var(--police-mono); }
+
+.texte-note { border-top: 1px solid var(--liseré); padding-top: 8px; }
+.texte-note h3, .texte-note h4, .texte-note h5 { font-family: var(--police-titre); color: var(--accent); margin: 10px 0 4px; }
+.lien-note { border: 0; border-bottom: 1px dotted var(--accent); border-radius: 0; padding: 0; color: var(--accent); }
+.lien-note:hover { box-shadow: none; border-bottom-style: solid; }
+
+@media (max-width: 800px) {
+  .corps-vault { grid-template-columns: 1fr; grid-template-rows: minmax(120px, 30%) 1fr; }
+}

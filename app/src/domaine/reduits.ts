@@ -6,7 +6,8 @@ import { statutEffectif } from "./reserve";
 
 export { statutEffectif };
 
-export interface Donnees { c: Campagne | null; u: Unites | null; k: Carte | null }
+/** `v` : nombre de notes de la vault, une fois la vault relue. */
+export interface Donnees { c: Campagne | null; u: Unites | null; k: Carte | null; v?: number | null }
 export interface ResumePlan { lignes: string[]; chiffres: string }
 
 const ATTENTE: ResumePlan = { lignes: ["En attente du serveur"], chiffres: "" };
@@ -74,6 +75,6 @@ export function resumeCarte({ k }: Donnees): ResumePlan {
   return { lignes: [`${pluriel(reveles, "lieu révélé", "lieux révélés")} sur ${lieux.length}`], chiffres: "" };
 }
 
-export function resumeVault(_: Donnees): ResumePlan {
-  return { lignes: ["Recherche au plan 4"], chiffres: "" };
+export function resumeVault({ v }: Donnees): ResumePlan {
+  return { lignes: ["Recherche dans la vault"], chiffres: v == null ? "" : pluriel(v, "note", "notes") };
 }

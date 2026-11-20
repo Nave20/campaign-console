@@ -93,6 +93,7 @@ export class Orbite {
     const zone = this.cartes.get(id)!.querySelector<HTMLElement>(".ouvert")!;
     if (plan.ouvrir) {
       this.nettoyer = plan.ouvrir(zone, this.magasin);
+      if (plan.focus) zone.querySelector<HTMLElement>(plan.focus)?.focus();
     } else {
       const r = plan.resume(this.donnees());
       zone.innerHTML = `<div class="a-venir">${r.lignes.map((l) => `<p class="grand">${esc(l)}</p>`).join("")}
@@ -126,7 +127,7 @@ export class Orbite {
   }
 
   private donnees() {
-    return { c: this.magasin.campagne, u: this.magasin.unites, k: this.magasin.carte };
+    return { c: this.magasin.campagne, u: this.magasin.unites, k: this.magasin.carte, v: this.magasin.notesVault };
   }
 
   private touche(e: KeyboardEvent) {

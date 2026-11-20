@@ -8,6 +8,8 @@ export class Magasin {
   carte: Carte | null = null;
   derniereSynchro: Date | null = null;
   erreur: string | null = null;
+  /** Nombre de notes de la vault, connu après une relecture. */
+  notesVault: number | null = null;
 
   private abonnes = new Set<() => void>();
   private minuterie: ReturnType<typeof setTimeout> | null = null;
@@ -61,6 +63,13 @@ export class Magasin {
     const change = k.version !== this.carte?.version;
     this.carte = k;
     this.derniereSynchro = new Date();
+    if (change) this.prevenir();
+  }
+
+  /** Retient le nombre de notes de la vault (pour la forme réduite du plan). */
+  appliquerNotesVault(n: number): void {
+    const change = n !== this.notesVault;
+    this.notesVault = n;
     if (change) this.prevenir();
   }
 
