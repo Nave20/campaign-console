@@ -353,7 +353,7 @@ export function ouvrirReserve(
   const finirGlisse = () => {
     const g = glisse;
     glisse = null;
-    document.querySelectorAll(".fantome").forEach((f) => f.remove());
+    g?.fantome?.remove();
     document.body.classList.remove("glisse-en-cours");
     effacerDepot();
     zone.querySelectorAll(".glisse").forEach((c) => c.classList.remove("glisse"));
@@ -428,7 +428,7 @@ export function ouvrirReserve(
     if (g?.fantome && g.cible) void bouger(g.uid, g.cible.groupe, g.cible.avant);
   };
 
-  const surAnnulation = () => void finirGlisse();
+  const surAnnulation = () => void (glisse && finirGlisse());
 
   const surEchap = (e: KeyboardEvent) => {
     if (e.key === "Escape" && glisse) finirGlisse();
