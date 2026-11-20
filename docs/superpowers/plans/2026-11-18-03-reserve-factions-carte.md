@@ -2,7 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal :** les plans Réserve, Factions et Carte deviennent utilisables en séance dans l'application. La carte de Paris se modifie en 2D, un « Aperçu joueurs » montre exactement ce que Foundry leur transmet, et « Montrer aux joueurs » ouvre l'hologramme chez eux dans Foundry.
+**Goal :** les plans Réserve, Factions et Carte deviennent utilisables en séance dans l'application. La carte de Paris s'affiche en 2D, un lieu existant se révèle, se cache ou se modifie, un « Aperçu joueurs » montre exactement ce que Foundry leur transmet, et « Montrer aux joueurs » ouvre l'hologramme chez eux dans Foundry.
+
+> **Version 3a (20/11/2026), après l'[[Avis de direction - Fable]] (rédigé par Opus 5.5) et les décisions du MJ :**
+> - **Périmètre réduit pour la séance de décembre.** Reportés au plan 3b, après la séance : poser un lieu à la souris, éditer les territoires et les factions, supprimer un lieu ou une faction côté interface, glisser-déposer des unités au pointeur, bouton « Révéler la zone ».
+> - **Notes et missions des unités : restent visibles des joueurs** (décision du MJ, 20/11). La Réserve le dit clairement à côté de ces champs.
+> - **La tâche 1 arrive dans `main` dès qu'elle est relue**, sans attendre la fin du plan. Elle n'atteint Claude qu'après un redémarrage de l'application Claude.
+> - **Pas de pause pour une répétition** : elle se fait à la tâche 11, sur une copie des données.
+> - **Aucun nom propre à la campagne dans le code** (amendement A7) : les groupes d'unités viennent des données.
+> - **Test croisé de l'aperçu** (A3) : `vueJoueurs` est comparée au vrai `filtrer` du module.
 
 **Architecture :**
 - **Serveur Python** : deux ajouts.
@@ -44,7 +52,7 @@ Module Foundry : `%LOCALAPPDATA%\FoundryVTT\Data\modules\wod-control-room`, en p
 3. **La diffusion n'est pas écrite dans `data.json`.** Elle vit en mémoire du serveur HTTP, avec un numéro qui augmente.
    - Un redémarrage la remet à zéro, et Foundry ne rejoue jamais une ancienne diffusion en ouvrant le monde.
    - Elle ne change pas la `version` des données, pour ne pas refaire tous les rendus.
-4. **Les unités se rangent à la souris et au clavier.** La souris glisse une carte d'unité d'un groupe à l'autre ; au clavier, les boutons « ← » et « → » changent sa place et la liste « Groupe » change son groupe, comme dans l'artefact.
+4. **Les unités se rangent par boutons et listes.** Les boutons « ← » et « → » changent sa place et la liste « Groupe » change son groupe, comme dans l'artefact. Le glisser-déposer au pointeur attend le plan 3b.
 5. **Pas de lien vers la note de la vault dans Factions avant le plan 4.** Il faut le lecteur de vault et un moyen d'ouvrir Obsidian, que le plan 2 a retiré (plugin « opener »).
 6. **« Montrer aux joueurs » vit dans le plan Carte ouvert, pas sur sa carte réduite.** La carte réduite est déjà elle-même un bouton, et un bouton dans un bouton n'est pas valide. Elle garde « N lieux révélés sur M », et la touche 5 ouvre le plan.
    - *Coût si c'est faux :* un clic de plus.
@@ -60,7 +68,8 @@ Module Foundry : `%LOCALAPPDATA%\FoundryVTT\Data\modules\wod-control-room`, en p
 - **Secret des joueurs** : ce que voient l'aperçu et Foundry ne contient pour chaque lieu révélé (`pj: true`) que `nom`, `type`, `faction`, `lon`, `lat`, `arr` et `texte` (pris dans `texte_joueurs`). Un lieu caché et le champ `texte` du MJ n'y figurent jamais.
 - **Unités** : les statuts valent `disponible`, `engage`, `blesse`, `perdu`, `absent` et `vide`. Les mots affichés sont les mêmes que dans l'artefact : « Disponible », « Engagée », « Indisponible », « Perdue », « À gagner » et « Vide ».
   - Puissance de 0 à 4, affichée en ronds pleins et vides, avec `aria-label="Puissance N"`.
-  - Groupes de base : « Rédempteurs », « Alliés du Conseil », « À gagner ». Sans groupe, une unité va dans « Alliés du Conseil ».
+  - Groupes : ils viennent uniquement des données (champ `groupe` des unités), dans l'ordre où ils apparaissent quand les unités sont triées par `ordre`. Une unité sans groupe va dans « Sans groupe », toujours en dernier. Aucun nom de groupe propre à la campagne n'est écrit dans le code ni dans les tests (A7).
+  - Les joueurs voient dans Foundry toute la fiche d'une unité, notes et mission comprises (décision du MJ du 20/11/2026). Seuls `repere` et `residence` sont filtrés.
 - **Factions** :
   - attitudes de −2 à +2, affichées « Hostile », « Méfiant », « Neutre », « Favorable », « Allié » ;
   - tendances affichées « Repli », « Division », « Avancée », « Neutre », « Offensive », « Observation », « Infiltration », « Opportunisme » ;
@@ -78,7 +87,8 @@ Module Foundry : `%LOCALAPPDATA%\FoundryVTT\Data\modules\wod-control-room`, en p
   - `cd app && npm test` (58 tests au départ) ;
   - `cd app/src-tauri && cargo test` (18, inchangé) ;
   - `PYTHONUTF8=1 python -m unittest discover -s server/tests` (115 au départ) ;
-  - dans le module, `node --test tests/`.
+  - dans le module, `node --test tests/*.test.mjs` (`node --test tests/` échoue sous Node 24).
+- **Données réelles et outils MCP** : un sous-agent n'appelle **jamais** les outils MCP `control-room` (ils écrivent dans le vrai `data.json`), ne lance jamais l'application ni le serveur sur les vraies données. Les tests Python travaillent dans des dossiers temporaires. Toute vérification dans l'application se fait à la tâche 11, par le coordinateur, sur une copie (`--donnees`).
 
 ## Review Focus
 
@@ -87,6 +97,7 @@ Module Foundry : `%LOCALAPPDATA%\FoundryVTT\Data\modules\wod-control-room`, en p
 3. **Supprimer un lieu où une unité est déployée ou réside, ou une faction encore citée** : refus, avec un message qui nomme ce qui le cite. Test `suppression_refusee_si_cite` dans la tâche 1.
 4. **Rafraîchissement pendant la frappe d'une note** (notes de faction, mission d'une unité, texte d'un lieu) : le texte tapé et le focus restent. Tests `note_en_cours_preservee` dans les tâches 6, 7 et 10.
 5. **Foundry rejoue une vieille diffusion** à l'ouverture du monde ou au retour du MJ : la première lecture ne fait que mémoriser le numéro. Test `premiere_lecture_sans_effet` dans la tâche 3.
+6. **L'aperçu diverge de ce que Foundry envoie** : `vueJoueurs` et `filtrer` du module donnent le même résultat sur la même carte. Test `vue_joueurs_identique_au_module` dans la tâche 8.
 
 ---
 
@@ -112,7 +123,8 @@ Module Foundry : `%LOCALAPPDATA%\FoundryVTT\Data\modules\wod-control-room`, en p
 - `supprimer_element` refuse, avec `ValueError`, de supprimer :
   - un lieu cité par une unité (`repere` ou `residence`), avec le message `lieu <id> encore cité par : unité <nom>, …` ;
   - une faction citée par un lieu, un arrondissement ou un quartier (`faction` ou `controle`), avec le message `faction <id> encore citée par : lieu <nom>, arrondissement <n>, quartier <code>, …`.
-- `remplacer_carte` garde tout bloc absent de la requête. Les clés `version` et `maj` envoyées restent ignorées. La description de `synchroniser_carte` dit : « Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel. »
+- `remplacer_carte` garde tout bloc absent de la requête. Les clés `version` et `maj` envoyées restent ignorées. La description de `synchroniser_carte` dit : « Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel. Attention : un bloc envoyé remplace tout ce bloc (envoyer `lieux` remplace tous les lieux). » Son annotation passe à `destructiveHint: True`, et `lieux` n'est plus obligatoire (au moins un bloc est exigé, sinon `ValueError` « aucun bloc de carte envoyé »).
+- **Livraison** : dès que la tâche est relue, `main` avance jusqu'à son dernier commit (avance rapide locale, rien n'est poussé).
 - La limite de corps des routes élément est `TAILLE_DOCUMENT`, avec un `413` au-delà.
 
 - [ ] **Step 1 : tests**
@@ -125,7 +137,7 @@ Module Foundry : `%LOCALAPPDATA%\FoundryVTT\Data\modules\wod-control-room`, en p
     - la suppression d'un lieu non cité réussit.
   - `synchro_par_blocs` : `remplacer_carte({"lieux": {}})` après `CARTE` → `lieux` vide, `factions` et `quartiers` inchangés.
   - HTTP : `PUT /carte/lieux/lieu-neuf` → `200`, et le corps contient le lieu ; `PUT /carte/inconnu/x` → `404` ; `DELETE /carte/arrondissements/18` → `404` ; un corps de plus de 100 000 octets → `413` ; l'origine `https://site-pirate.example` → `403`.
-  - MCP : `synchroniser_carte` avec les seuls `lieux` garde les factions.
+  - MCP : `synchroniser_carte` avec les seuls `lieux` garde les factions ; son annotation a `destructiveHint: True` ; un appel sans aucun bloc est refusé.
 - [ ] **Step 2 : lancer** les tests Python → FAIL sur les nouveaux tests.
 - [ ] **Step 3 : écrire** les deux méthodes, les routes et la nouvelle règle de `remplacer_carte`. Mettre à jour la ligne des routes dans le README.
 - [ ] **Step 4 : lancer** les tests Python → PASS, avec 115 tests plus les nouveaux.
@@ -180,7 +192,7 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
 - Un message de socket mal formé, ou envoyé par un utilisateur qui n'est pas MJ, est ignoré. L'expéditeur est contrôlé par `game.users.get(expediteur)?.isGM`.
 - Un serveur ancien qui répond `404` à `/diffusion` ne gêne rien.
 
-- [ ] **Step 1 : tests** (`node --test tests/`)
+- [ ] **Step 1 : tests** (`node --test tests/*.test.mjs`)
   - `premiere_lecture_sans_effet` : `aDiffuser(null, {seq: 7, quoi: "carte"})` → `{action: "rien", vu: 7}`.
   - `nouvelle_diffusion` : `aDiffuser(7, {seq: 8, quoi: "carte"})` → `"montrer"`.
   - `serveur_redemarre` : `aDiffuser(8, {seq: 1, quoi: "carte"})` → `{action: "rien", vu: 1}`, puis `aDiffuser(1, {seq: 2, …})` → `"montrer"`.
@@ -237,9 +249,9 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
 **Interfaces :**
 - Produces (`reserve.ts`) :
   - `STATUTS_UNITE: Record<StatutUnite, string>` (mots des Global Constraints) ;
-  - `GROUPES_BASE = ["Rédempteurs", "Alliés du Conseil", "À gagner"]` ;
-  - `groupeDe(u) -> string` ;
-  - `groupes(unites) -> string[]` : les groupes de base, puis les autres dans l'ordre d'apparition ;
+  - `SANS_GROUPE = "Sans groupe"` ;
+  - `groupeDe(u) -> string` : `u.groupe` sans espaces autour, sinon `SANS_GROUPE` ;
+  - `groupes(unites) -> string[]` : les groupes dans l'ordre de leur première unité selon `unitesTriees`, et `SANS_GROUPE` en dernier s'il sert. Aucun nom de groupe n'est écrit en dur (Global Constraints, A7) ;
   - `unitesTriees(unites) -> [id, Unite][]` : par `ordre` (99 sans ordre), puis par nom ;
   - `deplacer(unites, uid, groupe, avant: string | null) -> [id, Partial<Unite>][]` : renumérote `ordre` de 1 à n sur toute la Réserve. Il renvoie seulement les unités dont l'`ordre` ou le `groupe` change. `avant` à `null` place l'unité à la fin du groupe ;
   - `patchStatut(u, statut, date) -> Partial<Unite>` :
@@ -259,8 +271,9 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
 - Produces (`ids.ts`) : `nouvelId(nom, existants: string[], repli: string) -> string`. Il enlève les accents, passe en minuscules et remplace tout le reste par des `-`, sur 34 caractères au plus, puis ajoute `-2`, `-3`… si l'identifiant est pris. Si rien ne reste, il prend `repli`.
 
 - [ ] **Step 1 : tests**
-  - `deplacer_dans_le_groupe` : sur les unités `a`, `b` et `c` (ordres 1, 2 et 3, même groupe), `deplacer(u, "c", "Alliés du Conseil", "a")` → `[["c", {ordre: 1}], ["a", {ordre: 2}], ["b", {ordre: 3}]]`.
-  - `deplacer_vers_autre_groupe` : `deplacer(u, "a", "Rédempteurs", null)` → le patch de `a` contient `groupe: "Rédempteurs"`, et `a` passe après la dernière unité de ce groupe.
+  - `groupes_depuis_les_donnees` : des unités des groupes « Groupe B » (ordre 1), « Groupe A » (ordre 2) et une sans groupe (ordre 0) → `["Groupe B", "Groupe A", "Sans groupe"]`.
+  - `deplacer_dans_le_groupe` : sur les unités `a`, `b` et `c` (ordres 1, 2 et 3, groupe « Groupe A »), `deplacer(u, "c", "Groupe A", "a")` → `[["c", {ordre: 1}], ["a", {ordre: 2}], ["b", {ordre: 3}]]`.
+  - `deplacer_vers_autre_groupe` : `deplacer(u, "a", "Groupe B", null)` → le patch de `a` contient `groupe: "Groupe B"`, et `a` passe après la dernière unité de ce groupe.
   - `deplacer_sans_effet` : déplacer `a` à sa propre place → `[]`.
   - `patch_statut` :
     - `vide` → `{statut: "vide", affectation: null, mission: "", retour: "", membres: 0, force: 0}` ;
@@ -308,6 +321,7 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
 3. **Unités par groupe** (`groupes`). Chaque carte montre :
    - le nom, le statut en mots, les membres, l'arété et la puissance ;
    - les notes ;
+   - sous le titre du bloc, une ligne fixe : « Les joueurs voient ces fiches dans Foundry, notes et mission comprises. » (décision du MJ du 20/11/2026) ;
    - « Sur la carte : <lieu> » et « Résidence : <lieu> », avec le nom du lieu tiré de la carte ;
    - pour une unité engagée ou indisponible, le champ « Où ils sont engagés » (`mission`, écrit au `change`) et la date « Retour » ;
    - « Revenue le <date> » quand `statutEffectif` diffère du statut.
@@ -317,13 +331,7 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
    - les boutons « ← » et « → » (`deplacer`), avec `aria-label="Avancer <nom> d'une place"` ou « Reculer… » ;
    - « Déployer à… » : la liste des lieux **révélés** triés par nom. Elle n'apparaît que si `deployable(u).ok`, et elle envoie `{repere: id}` (le serveur engage l'unité). Le bouton « Rappeler » envoie `{repere: "", statut: "disponible"}` ;
    - « Modifier » et « Supprimer », la suppression avec « Confirmer la suppression » sur place.
-4. **Glisser-déposer au pointeur**, repris de `wireDrag` et `dropTarget` de l'artefact :
-   - le geste démarre au-delà de 6 px ;
-   - une carte fantôme suit le pointeur ;
-   - les classes `drop-before`, `drop-after` et `drop-end` marquent l'endroit où la carte va tomber ;
-   - Échap annule ;
-   - à la fin, `deplacer`, puis un `modifierUnite` par patch.
-5. **Formulaire « + Unité »**, en haut, au-dessus des groupes :
+4. **Formulaire « + Unité »**, en haut, au-dessus des groupes :
    - champs : nom, groupe (liste `groupes` ou texte libre), membres, arété, puissance de 0 à 4, statut, notes ;
    - un nom vide → « Donne un nom à l'unité. » ;
    - une nouvelle unité reçoit `nouvelId(nom, ids, "unite")` et `ordre` = le maximum + 1.
@@ -349,11 +357,10 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
   - `supprimer_confirme` : un premier clic ne fait aucun appel ; la confirmation donne `supprimerUnite(id)`.
   - `note_en_cours_preservee` : le MJ tape « en route » dans « Où ils sont engagés » (focus et événement `input`), puis le magasin notifie une nouvelle version → la valeur et le focus restent. Après un `focusout`, le rendu a lieu.
   - `echec_affiche` : `modifierUnite` rejette `ErreurServeur(400, "statut : …")` → le message apparaît dans `[role=alert]`.
+  - `visibilite_annoncee` : le bloc des unités contient « Les joueurs voient ces fiches dans Foundry, notes et mission comprises. »
 - [ ] **Step 2 : lancer** `npm test` → FAIL.
 - [ ] **Step 3 : écrire** le plan.
-- [ ] **Step 4 : vérifier**
-  - `npm test` → PASS ;
-  - dans l'application, sur les vraies données, en lecture seule, comme au plan 2 : compteurs, crises, groupes, et une carte glissée puis relâchée avec Échap (aucune écriture).
+- [ ] **Step 4 : vérifier** `npm test` → PASS. (La vérification dans l'application se fait à la tâche 11.)
 - [ ] **Step 5 : commit** `feat(app): plan Réserve (unités, nuits de crise, rangement, déploiement)`
 
 ### Task 7 : plan Factions ouvert
@@ -369,7 +376,7 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
 
 **Contenu :**
 1. **Équilibre du Conseil** :
-   - la phrase « Sur N Traditions, S soutiennent la régence. » ;
+   - la phrase « Sur N Traditions, S soutiennent le Conseil. » (pas de mot propre à l'intrigue, A7) ;
    - une barre segmentée par tendance, avec `role="img"` et un `aria-label` qui liste « Tendance : nombre » ;
    - une légende en mots.
 2. **Groupes** (`GROUPES_DIRECTION`), puis des cartes triées par `ordre`. Chaque carte montre :
@@ -383,14 +390,14 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
 **Rendu :** même règle que la tâche 6 (version, focus, rendu reporté pendant la frappe d'une note).
 
 - [ ] **Step 1 : tests**
-  - `equilibre_affiche` : avec les données du test `equilibre` (tâche 5) → le texte contient « Sur 3 Traditions, 2 soutiennent la régence », et l'`aria-label` de la barre contient « Avancée : 2 ».
+  - `equilibre_affiche` : avec les données du test `equilibre` (tâche 5) → le texte contient « Sur 3 Traditions, 2 soutiennent le Conseil », et l'`aria-label` de la barre contient « Avancée : 2 ».
   - `changer_attitude` : la liste « Attitude » sur « Allié » → `ecrireDocument("directions", id, {...d, attitude: 2})`, puis `ecrireEtat` avec le texte « <nom> : attitude allié ».
   - `notes_sans_dernier` : un changement des notes donne un `ecrireDocument` et aucun `ecrireEtat`.
   - `note_en_cours_preservee` : même scénario que dans la tâche 6, sur « Notes du MJ ».
   - `ecriture_part_de_la_copie_recente` : le magasin reçoit une direction modifiée (le représentant change), puis le MJ change la tendance → l'objet envoyé contient le nouveau représentant.
 - [ ] **Step 2 : lancer** `npm test` → FAIL.
 - [ ] **Step 3 : écrire** le plan.
-- [ ] **Step 4 : vérifier** `npm test` → PASS, et un affichage en lecture seule sur les vraies données.
+- [ ] **Step 4 : vérifier** `npm test` → PASS. (La vérification dans l'application se fait à la tâche 11.)
 - [ ] **Step 5 : commit** `feat(app): plan Factions (équilibre, tendances, attitudes, notes)`
 
 ### Task 8 : tracés de Paris et domaine Carte
@@ -408,8 +415,7 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
   - `python tools/extraire_geo.py <page.html> <sortie.json>` : il lit la ligne `const GEO = {…};` et écrit seulement les clés `W`, `H`, `lon0`, `lat1`, `k`, `s`, `seine`, `arr` (`d`, `nom`) et `qu` (`d`, `nom`, `ar`, `cx`, `cy`). Il sort avec le code 1 et le message « GEO introuvable » si la constante manque ;
   - `carte.ts` :
     - `GEO` (le JSON typé) ;
-    - `versXY(lon, lat) -> [x, y]` et `versLonLat(x, y) -> [lon, lat]`, avec les mêmes formules que `toXY` et `toLonLat` de l'artefact ;
-    - `quartierEn(x, y, geo = GEO) -> string | null` : le test point-dans-polygone sur les tracés `M…L…Z` des quartiers (plusieurs sous-tracés possibles) ;
+    - `versXY(lon, lat) -> [x, y]`, avec la même formule que `toXY` de l'artefact (`versLonLat` et `quartierEn`, qui ne servent qu'à poser un lieu, attendent le plan 3b) ;
     - `controleQuartier(k: Carte, code) -> string` : le `controle` du quartier, sinon celui de son arrondissement, sinon `""` ;
     - `vueJoueurs(k: Carte) -> Carte`, le même filtre que `filtrer` de `carte.mjs` (Global Constraints, secret des joueurs) : seuls les lieux révélés restent, avec `texte` = `texte_joueurs` et sans `texte_joueurs`. Les arrondissements gardent `{controle, titre}`, les quartiers `{ar, nom, controle}`, et les factions restent entières ;
     - `TYPES_LIEU: Record<TypeLieu, [mot: string, lettre: string]>` ;
@@ -417,10 +423,9 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
 
 - [ ] **Step 1 : tests**
   - Python : `extrait_les_cles` (une page d'essai avec `GEO` et une clé de plus, `old`, absente de la sortie) et `sans_geo_code_1`.
-  - `aller_retour` : `versLonLat(...versXY(2.35, 48.86))` donne de nouveau `(2.35, 48.86)` à 1e-9 près.
-  - `quartier_en` : un tracé d'essai carré `M0,0L10,0L10,10L0,10Z` sous le code `"99"` → `quartierEn(5, 5) === "99"` et `quartierEn(15, 5) === null`. La fonction prend un paramètre `geo` facultatif, pour les tests.
-  - `vrai_paris` : `quartierEn(...versXY(2.3376, 48.8606))` (Louvre) vaut un quartier de l'arrondissement 1.
+  - `projection` : `versXY(GEO.lon0, GEO.lat1)` → `[0, 0]`, et `versXY(2.35, 48.86)` tombe dans `[0, GEO.W] × [0, GEO.H]`.
   - `vue_joueurs_filtre` : un lieu révélé avec `texte: "secret MJ"` et un lieu caché → la vue n'a qu'un lieu, et son `JSON.stringify` ne contient ni « secret MJ » ni l'identifiant du lieu caché.
+  - `vue_joueurs_identique_au_module` (A3) : le test lit le chemin du module dans la variable d'environnement `CC_MODULE_FOUNDRY` (dossier racine du module) ; **aucun chemin personnel n'est écrit dans le dépôt**. Si la variable manque, le test est sauté avec `it.skipIf` et un nom qui le dit (« … (sauté : CC_MODULE_FOUNDRY absent) »). Sinon il importe `scripts/carte.mjs` par `pathToFileURL` et `import(/* @vite-ignore */ …)`, passe la carte d'essai (un lieu révélé, un lieu caché, une faction, un arrondissement, un quartier) dans `filtrer` et dans `vueJoueurs`, et compare les clés `lieux`, `factions`, `arrondissements` et `quartiers` à l'identique. La clé `territoires` de `filtrer` est exclue : `territoires.mjs` la calcule à partir des seuls `controle` des zones et des factions, que l'aperçu affiche déjà ; elle ne contient aucun lieu.
   - `controle_herite` : un quartier sans `controle` dans un arrondissement contrôlé par `cercle` → `"cercle"`.
   - `recherche` : « eglise neuve » trouve « Église Neuve d'essai », et « eglise vieille » ne trouve rien.
 - [ ] **Step 2 : lancer** les tests → FAIL.
@@ -429,7 +434,7 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
   - Contrôler la sortie : 20 arrondissements, 80 quartiers, aucun nom de lieu ni de faction de la campagne.
   - Écrire `carte.ts`.
 - [ ] **Step 4 : lancer** les tests → PASS, Python et Vitest.
-- [ ] **Step 5 : commit** `feat(app): tracés de Paris et règles de la carte (projection, quartiers, vue joueurs)`
+- [ ] **Step 5 : commit** `feat(app): tracés de Paris et règles de la carte (projection, contrôle, vue joueurs)`
 
 ### Task 9 : plan Carte, affichage, aperçu joueurs et « Montrer aux joueurs »
 
@@ -498,64 +503,48 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
   - `echap_vide_selection` : avec une sélection, `Échap` la vide et l'événement ne remonte pas. Sans sélection, il remonte.
 - [ ] **Step 2 : lancer** `npm test` → FAIL.
 - [ ] **Step 3 : écrire** le plan.
-- [ ] **Step 4 : vérifier**
-  - `npm test` → PASS ;
-  - dans l'application, sur les vraies données : 39 lieux révélés sur 65 dans l'aperçu, couleurs des territoires, zoom et déplacement à la souris.
-  - « Montrer aux joueurs » se vérifie à la tâche 11, avec Foundry.
+- [ ] **Step 4 : vérifier** `npm test` → PASS. (L'affichage sur une copie des vraies données et « Montrer aux joueurs » avec Foundry se vérifient à la tâche 11.)
 - [ ] **Step 5 : commit** `feat(app): plan Carte (carte 2D, aperçu joueurs, montrer aux joueurs)`
 
-### Task 10 : plan Carte, édition
+### Task 10 : plan Carte, modifier un lieu existant
+
+Version 3a : seuls la révélation et les textes d'un lieu **existant** sont modifiables. Poser un lieu, supprimer un lieu, éditer arrondissements, quartiers et factions, et « Révéler la zone » attendent le plan 3b.
 
 **Files :**
-- Create : `app/src/plans/carte-edition.ts`, qui contient les formulaires du panneau.
-- Modify : `app/src/plans/carte.ts` (le panneau délègue à l'édition hors aperçu) et `carte.css`.
+- Create : `app/src/plans/carte-edition.ts`, qui contient le formulaire du lieu.
+- Modify : `app/src/plans/carte.ts` (le panneau d'un lieu délègue à l'édition hors aperçu) et `carte.css`.
 - Test : `app/src/plans/carte-edition.test.ts`.
 
 **Interfaces :**
-- Consumes : `ecrireElementCarte`, `supprimerElementCarte` et `appliquerCarte` (tâche 4) ; `quartierEn`, `versLonLat` et `nouvelId` (tâches 5 et 8).
-- Produces : `panneauEdition(el, sel, k, ctx): void`, où `ctx` donne `api`, `appliquer`, `selectionner` et `message`.
+- Consumes : `ecrireElementCarte` et `appliquerCarte` (tâche 4) ; `TYPES_LIEU` (tâche 8).
+- Produces : `panneauLieu(el, id, k, ctx): void`, où `ctx` donne `api`, `appliquer` et `message`.
 
 **Contenu :**
-1. **Lieu** :
-   - champs : nom, type (`TYPES_LIEU`), faction (« Aucune », puis la liste) et les deux textes (« Description (MJ) », « Texte pour les joueurs ») ;
-   - le bouton « Révéler aux joueurs » ou « Cacher aux joueurs » écrit `pj` tout de suite, avec le texte pour les joueurs en cours ;
-   - « Enregistrer » écrit le lieu complet, à partir de la copie la plus récente, avec les champs du formulaire ;
-   - « Supprimer » demande une confirmation sur place (« Oui, supprimer ») et affiche le refus du serveur s'il cite une unité.
-2. **Ajouter un lieu** :
-   - le bouton « + Lieu » passe en mode pose (curseur en croix, bandeau « Clique sur la carte pour poser le lieu, Échap pour annuler ») ;
-   - un clic dans Paris crée un brouillon à `versLonLat` du point, avec `arr` = l'arrondissement de `quartierEn` ;
-   - un clic hors des quartiers → « Clique dans Paris pour poser le lieu. » ;
-   - le brouillon s'enregistre sous `nouvelId(nom, ids, "lieu")`, `pj: false` ;
-   - « Annuler » l'abandonne.
-3. **Arrondissement** :
-   - champs : contrôle (« À définir », puis les factions), statut, titre, situation (`resume`), lieux et repères (`lieux`), notes du MJ ;
-   - bouton « Révéler la zone aux joueurs » ou « Cacher la zone ».
-4. **Quartier** :
-   - champs : contrôle (« Comme l'arrondissement (<nom>) », puis les factions), statut, titre, situation, notes ;
-   - bouton de révélation ;
-   - `ar` et `nom` sont repris de `GEO`.
-5. **Factions** :
-   - une ligne par faction, avec la couleur (`input type=color`), le nom et le bouton « OK » ;
-   - « Nouvelle faction » (couleur, nom, « Ajouter ») avec `nouvelId(nom, ids, "faction")` et `ordre` = le nombre de factions + 1 ;
-   - « Supprimer » avec confirmation, et le refus du serveur affiché s'il cite la faction.
-6. Après chaque écriture, la carte renvoyée passe par `m.appliquerCarte`, et un message de statut s'affiche : « Lieu enregistré. », « Lieu révélé aux joueurs. », etc.
+1. **Lieu sélectionné** (hors aperçu) :
+   - champs : nom, type (`TYPES_LIEU`), faction (« Aucune », puis la liste des factions existantes) et les deux textes (« Description (MJ) », « Texte pour les joueurs ») ;
+   - le bouton « Révéler aux joueurs » ou « Cacher aux joueurs » écrit `pj` tout de suite, à partir de la copie la plus récente du lieu, avec le texte pour les joueurs en cours de saisie ;
+   - « Enregistrer » écrit le lieu complet, à partir de la copie la plus récente, avec les champs du formulaire ; `lon`, `lat` et `arr` ne changent jamais ;
+   - le panneau d'un arrondissement, d'un quartier ou des factions reste en lecture (tâche 9).
+2. Après chaque écriture, la carte renvoyée passe par `m.appliquerCarte`, et `[role=status]` affiche « Lieu enregistré. », « Lieu révélé aux joueurs. » ou « Lieu caché aux joueurs. ». Un refus du serveur va dans `[role=alert]`, et le formulaire garde sa saisie.
 
 **Rendu :** même règle que la tâche 6 pour les champs en cours de frappe.
 
 - [ ] **Step 1 : tests**
-  - `poser_lieu` : en mode pose, un clic simulé au point `versXY(2.3376, 48.8606)` (avec `getScreenCTM` simulé, puisque jsdom ne le calcule pas), le nom « Lieu posé » puis « Enregistrer » → `ecrireElementCarte("lieux", "lieu-pose", {nom: "Lieu posé", type: "autre", faction: "", lon: ≈2.3376, lat: ≈48.8606, arr: 1, texte: "", texte_joueurs: "", pj: false})`.
-  - `poser_hors_paris` : un clic hors des quartiers → le message « Clique dans Paris pour poser le lieu. » et aucun brouillon.
-  - `reveler_lieu` : « Révéler aux joueurs » → un `ecrireElementCarte` avec `pj: true`, puis `appliquerCarte` avec la réponse.
-  - `refus_suppression_affiche` : `supprimerElementCarte` rejette « lieu x encore cité par : unité U » → ce texte apparaît dans `[role=alert]`.
-  - `quartier_herite` : la première option du contrôle d'un quartier est « Comme l'arrondissement (Cercle fictif) ».
-  - `nouvelle_faction` : « Ajouter » avec « Nouvelle Faction » et `#123456` → `ecrireElementCarte("factions", "nouvelle-faction", {nom: "Nouvelle Faction", couleur: "#123456", groupe: "", motif: "", ordre: 2})`.
+  - `reveler_lieu` : « Révéler aux joueurs » sur un lieu caché → `ecrireElementCarte("lieux", id, {...lieu, pj: true, texte_joueurs: <saisie>})`, puis `appliquerCarte` avec la réponse et le message « Lieu révélé aux joueurs. ».
+  - `cacher_lieu` : sur un lieu révélé → `pj: false` et « Lieu caché aux joueurs. ».
+  - `enregistrer_garde_la_position` : le nom change en « Nom changé », puis « Enregistrer » → l'objet envoyé a le nouveau nom et les mêmes `lon`, `lat` et `arr`.
+  - `ecriture_part_de_la_copie_recente` : le magasin reçoit une version du lieu dont le `texte` a changé, puis le MJ clique « Révéler » → l'objet envoyé contient ce nouveau `texte`.
+  - `refus_affiche` : `ecrireElementCarte` rejette `ErreurServeur(400, "lieux.x.nom : …")` → le texte apparaît dans `[role=alert]` et la saisie reste.
+  - `pas_d_edition_en_apercu` : en mode aperçu, le panneau d'un lieu n'a aucun champ ni bouton « Révéler ».
   - `note_en_cours_preservee` : une frappe dans « Description (MJ) », puis une nouvelle version de la carte → le texte et le focus restent.
 - [ ] **Step 2 : lancer** `npm test` → FAIL.
 - [ ] **Step 3 : écrire** l'édition.
 - [ ] **Step 4 : lancer** `npm test` → PASS.
-- [ ] **Step 5 : commit** `feat(app): édition de la carte (lieux, territoires, factions, révélation)`
+- [ ] **Step 5 : commit** `feat(app): modifier, révéler et cacher un lieu existant`
 
 ### Task 11 : branchement, vérification de bout en bout et vault
+
+Tâche du coordinateur (pas d'un sous-agent) : elle lance l'application et touche à la vault.
 
 **Files :**
 - Modify : `app/src/plans.ts` (plus aucun `arrive: "plan 3"`) et `README.md`.
@@ -563,20 +552,23 @@ Le skill `foundry-v14-system` est chargé avant cette tâche.
   - `Projets/Dev/Campaign Console/Visite guidée - plan 3.md` ;
   - `Accueil Campaign Console.md` (journal) ;
   - `.milestone/timeline.json`.
-- Feuille de route : lien vers ce plan dans `2026-11-18-00-feuille-de-route.md`.
+- Feuille de route : lien vers ce plan et ligne « 3b » dans `2026-11-18-00-feuille-de-route.md`.
 
 - [ ] **Step 1 : construire** avec `cd app && npm run tauri build`. Attendu : l'installateur NSIS, qui embarque toujours seulement les 4 `.py` du serveur.
-- [ ] **Step 2 : vérifier de bout en bout**, et noter le résultat de chaque ligne en ✅ ou ❌ dans la visite guidée.
-  - Toute écriture sur les vraies données se fait **uniquement avec l'accord du MJ**, ou sur une copie (`--donnees` vers une copie de `data.json`).
-  - Lignes :
-    - touches 3, 4 et 5 : Factions, Réserve et Carte s'ouvrent, et les formes réduites restent justes ;
-    - Réserve : une unité glissée d'un groupe à l'autre, puis la même chose au clavier ; une unité engagée sur une menace, avec la couverture qui passe à « Couverte » ;
-    - Carte : un lieu posé, révélé puis caché ; Foundry ouvert, il apparaît chez un joueur en moins de 5 s, puis disparaît ;
-    - « Aperçu joueurs » : les mêmes lieux que dans l'hologramme d'un joueur ;
-    - « Montrer aux joueurs » : l'hologramme s'ouvre chez un joueur connecté, et un rechargement de Foundry ne le rouvre pas ;
-    - une synchronisation par Claude (`synchroniser_carte` avec les seuls `lieux`) garde les factions.
-- [ ] **Step 3 : lancer les quatre suites de tests** (Global Constraints). Attendu : toutes au vert.
-- [ ] **Step 4 : mettre à jour la vault**
+- [ ] **Step 2 : vérifier de bout en bout**, sur une **copie** de `data.json` (`--donnees`), et noter le résultat de chaque ligne en ✅ ou ❌ dans la visite guidée. Les vraies données ne s'écrivent qu'avec l'accord du MJ.
+  - touches 3, 4 et 5 : Factions, Réserve et Carte s'ouvrent, et les formes réduites restent justes ;
+  - Réserve : compteurs, crises et groupes justes ; une unité changée de place et de groupe au clavier ; une unité engagée sur une menace, avec la couverture qui passe à « Couverte » ;
+  - Factions : équilibre et cartes justes, une attitude changée ;
+  - Carte : couleurs des territoires, zoom et déplacement ; un lieu existant révélé puis caché ;
+  - `vue_joueurs_identique_au_module` lancé **avec** `CC_MODULE_FOUNDRY` pointé sur le module, donc non sauté ;
+  - une synchronisation de la carte avec les seuls `lieux`, par le serveur de la copie (pas par les outils MCP de Claude), garde les factions.
+- [ ] **Step 3 : étapes du MJ** (notées ⏳ dans la visite guidée tant qu'il ne les a pas faites) :
+  - Foundry ouvert : un lieu révélé apparaît chez un joueur en moins de 5 s, puis disparaît quand on le cache ;
+  - « Aperçu joueurs » : les mêmes lieux que dans l'hologramme du joueur ;
+  - « Montrer aux joueurs » : l'hologramme s'ouvre chez un joueur connecté, et un rechargement de Foundry ne le rouvre pas ;
+  - répétition (A8) avec un « joueur » dans un second navigateur : dans sa console, `game.settings.get("wod-control-room", "copie")` et `game.settings.get("wod-control-room", "carteJoueurs")` ne contiennent aucun lieu caché ; noter l'usage processeur et mémoire du portable.
+- [ ] **Step 4 : lancer les quatre suites de tests** (Global Constraints). Attendu : toutes au vert.
+- [ ] **Step 5 : mettre à jour la vault**
   - visite guidée en langage simple : comment un clic sur « Révéler » va de l'application à l'écran d'un joueur, avec le filtre au passage ;
   - journal et jalon.
-- [ ] **Step 5 : commit** `docs: plan 3 vérifié, visite guidée et README`
+- [ ] **Step 6 : commit** `docs: plan 3a vérifié, visite guidée et README`
