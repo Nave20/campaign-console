@@ -15,6 +15,52 @@ export function versXY(lon: number, lat: number): [number, number] {
   return [(lon - GEO.lon0) * GEO.k * GEO.s, (GEO.lat1 - lat) * GEO.s];
 }
 
+/** Position sur le plan → longitude et latitude (inverse exact de `versXY`). */
+export function versLonLat(x: number, y: number): [lon: number, lat: number] {
+  return [GEO.lon0 + x / (GEO.k * GEO.s), GEO.lat1 - y / GEO.s];
+}
+
+/** Le point est-il dans les bornes acceptées par le serveur (bornes incluses) ? */
+export function dansBornes(lon: number, lat: number): boolean {
+  return lon >= 2.15 && lon <= 2.55 && lat >= 48.78 && lat <= 48.95;
+}
+
+type Anneau = [number, number][];
+let anneauxQuartiers: [string, Anneau[]][] | null = null;
+
+/** Découpe un tracé (commandes absolues M, L, Z) en anneaux de points. */
+function anneaux(d: string): Anneau[] {
+  const res: Anneau[] = [];
+  let cur: Anneau = [];
+  for (const [, cmd, args] of d.matchAll(/([MLZ])([^MLZ]*)/gi)) {
+    if (cmd.toUpperCase() === "Z") { if (cur.length) res.push(cur); cur = []; continue; }
+    const nombres = args.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.map(Number) ?? [];
+    if (cmd.toUpperCase() === "M") { if (cur.length) res.push(cur); cur = []; }
+    for (let i = 0; i + 1 < nombres.length; i += 2) cur.push([nombres[i], nombres[i + 1]]);
+  }
+  if (cur.length) res.push(cur);
+  return res;
+}
+
+/** Test du rayon, règle pair-impair sur tous les anneaux. */
+function contient(rings: Anneau[], x: number, y: number): boolean {
+  let dedans = false;
+  for (const r of rings) {
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dedans = !dedans;
+    }
+  }
+  return dedans;
+}
+
+/** Code du quartier dont le tracé contient le point (coordonnées du plan), sinon null. */
+export function quartierEn(x: number, y: number): string | null {
+  anneauxQuartiers ??= Object.entries(GEO.qu).map(([code, q]) => [code, anneaux(q.d)]);
+  for (const [code, rings] of anneauxQuartiers) if (contient(rings, x, y)) return code;
+  return null;
+}
+
 /** Contrôle du quartier, sinon celui de son arrondissement, sinon "". */
 export function controleQuartier(k: Carte, code: string | number): string {
   const q = k.quartiers[String(code)];

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // Pas de @types/node dans le projet : on déclare le peu qu'on utilise.
 // @ts-expect-error type error without @types/node package
 import { pathToFileURL } from "node:url";
-import { chercherLieux, controleQuartier, GEO, versXY, vueJoueurs } from "./carte";
+import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, versLonLat, versXY, vueJoueurs } from "./carte";
 import { arrondissement as arr, carte, lieu, quartier } from "./essai";
 import type { Faction } from "../types";
 
@@ -69,5 +69,28 @@ describe("carte", () => {
     const k = carte({ lieux: { a: lieu({ nom: "Église Neuve d'essai" }) } });
     expect(chercherLieux(k, "eglise neuve").map(([id]) => id)).toEqual(["a"]);
     expect(chercherLieux(k, "eglise vieille")).toEqual([]);
+  });
+});
+
+describe("projection inverse et quartier sous un point", () => {
+  it("aller_retour_projection", () => {
+    const [lon, lat] = versLonLat(...versXY(2.35, 48.86));
+    expect(lon).toBeCloseTo(2.35, 9);
+    expect(lat).toBeCloseTo(48.86, 9);
+  });
+  it("quartier_au_centre", () => {
+    const surs = Object.entries(GEO.qu).filter(([code, q]) => quartierEn(q.cx, q.cy) === code).slice(0, 3);
+    expect(surs).toHaveLength(3);
+    for (const [code, q] of surs) expect(quartierEn(q.cx, q.cy)).toBe(code);
+  });
+  it("hors_de_paris", () => {
+    expect(quartierEn(-1000, -1000)).toBeNull();
+  });
+  it("bornes", () => {
+    expect(dansBornes(2.35, 48.86)).toBe(true);
+    expect(dansBornes(2.15, 48.78)).toBe(true);
+    expect(dansBornes(2.55, 48.95)).toBe(true);
+    expect(dansBornes(2.6, 48.86)).toBe(false);
+    expect(dansBornes(2.35, 48.7)).toBe(false);
   });
 });
