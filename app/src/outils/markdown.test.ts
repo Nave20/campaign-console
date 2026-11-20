@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { rendreMarkdown } from "./markdown";
+
+describe("rendreMarkdown", () => {
+  it("échappe le HTML", () => {
+    const h = rendreMarkdown("<script>alert(1)</script>");
+    expect(h).not.toContain("<script>");
+    expect(h).toContain("&lt;script&gt;");
+  });
+  it("gras, italique, titres, listes", () => {
+    expect(rendreMarkdown("**a**")).toContain("<strong>a</strong>");
+    expect(rendreMarkdown("*b*")).toContain("<em>b</em>");
+    expect(rendreMarkdown("# T")).toBe("<h3>T</h3>");
+    expect(rendreMarkdown("### T")).toBe("<h5>T</h5>");
+    expect(rendreMarkdown("- x\n* y")).toBe("<ul><li>x</li><li>y</li></ul>");
+  });
+  it("paragraphes séparés par une ligne vide", () => {
+    expect(rendreMarkdown("a\n\nb")).toBe("<p>a</p>\n<p>b</p>");
+  });
+  it("lien de note en bouton", () => {
+    expect(rendreMarkdown("[[Jean Essai|Jean]]")).toContain('<button class="lien-note" data-note="Jean Essai">Jean</button>');
+    expect(rendreMarkdown("[[Seul]]")).toContain('data-note="Seul">Seul</button>');
+  });
+  it("échappe l'attribut du lien", () => {
+    const h = rendreMarkdown('[[a"b]]');
+    expect(h).toContain('data-note="a&quot;b"');
+    expect(h).not.toContain('a"b');
+  });
+  it("image remplacée par du texte", () => {
+    expect(rendreMarkdown("![[photo.png]]")).toContain("(image : photo.png)");
+    expect(rendreMarkdown("![[photo.png]]")).not.toContain("<img");
+  });
+});

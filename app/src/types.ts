@@ -154,3 +154,29 @@ export interface Carte {
 }
 
 export type BlocCarte = "lieux" | "factions" | "arrondissements" | "quartiers";
+
+// --- Vault (reflète src-tauri/src/vault) ---
+
+/** Valeur d'une propriété de note (JSON sans étiquette). */
+export type Valeur = string | number | boolean | string[] | null;
+
+export interface Resultat {
+  chemin: string;
+  titre: string;
+  sous_titre: string;
+  prioritaire: boolean;
+}
+
+export interface NoteVault {
+  titre: string;
+  /** paires ordonnées [clé, valeur] */
+  proprietes: [string, Valeur][];
+  corps: string;
+  yaml_illisible: boolean;
+}
+
+export interface NoteComplete {
+  chemin: string;
+  note: NoteVault;
+  portrait: string | null;
+}
