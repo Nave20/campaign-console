@@ -120,7 +120,8 @@ select {
   background-repeat: no-repeat;
 }
 select option { background: var(--fond-2); color: var(--texte); }
-input:focus-visible, select:focus-visible, textarea:focus-visible {
+/* Les cases à cocher et boutons radio gardent le contour de focus global : la lueur seule y serait trop faible. */
+input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 0;
   border-color: var(--accent);
   box-shadow: var(--lueur);
@@ -296,6 +297,6 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 /* En fin de fichier : doit venir après les déclarations de transition qu'il coupe. */
 @media (prefers-reduced-motion: reduce) {
   .carte-plan::before, .carte-plan::after, .carte-plan .touche,
-  .scene.anime .carte-plan { transition: none; }
+  .scene.anime .carte-plan, .coeur.cliquable .coeur-relief { transition: none; }
   input, select, textarea { transition: none; }
 }
