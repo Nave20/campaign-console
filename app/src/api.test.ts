@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { creerDecision, ErreurServeur, lireCampagne } from "./api";
+import {
+  creerDecision, defautApi, ecrireElementCarte, ErreurServeur, lireCampagne, modifierUnite, montrer,
+  supprimerElementCarte, supprimerUnite,
+} from "./api";
 
 function reponse(statut: number, corps: unknown) {
   return Promise.resolve(new Response(JSON.stringify(corps), { status: statut }));
@@ -33,5 +36,25 @@ describe("api", () => {
     expect(init?.method).toBe("POST");
     expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
     expect(JSON.parse(String(init?.body))).toEqual({ titre: "Essai" });
+  });
+
+  it("api_unites_et_carte", async () => {
+    const f = vi.fn((_url: string, _init?: RequestInit) => reponse(200, { version: 1 }));
+    vi.stubGlobal("fetch", f);
+    await modifierUnite("u 1", { statut: "engage", force: 3 });
+    await supprimerUnite("u 1");
+    await ecrireElementCarte("lieux", "l1", { nom: "Essai" });
+    await supprimerElementCarte("lieux", "l1");
+    await montrer("carte");
+    const appels = f.mock.calls.map(([u, i]) => [u, i?.method, i?.body === undefined ? undefined : JSON.parse(String(i.body))]);
+    expect(appels).toEqual([
+      ["http://127.0.0.1:30010/unites/u%201", "PUT", { statut: "engage", force: 3 }],
+      ["http://127.0.0.1:30010/unites/u%201", "DELETE", undefined],
+      ["http://127.0.0.1:30010/carte/lieux/l1", "PUT", { nom: "Essai" }],
+      ["http://127.0.0.1:30010/carte/lieux/l1", "DELETE", undefined],
+      ["http://127.0.0.1:30010/diffusion", "POST", { quoi: "carte" }],
+    ]);
+    for (const k of ["modifierUnite", "supprimerUnite", "ecrireElementCarte", "supprimerElementCarte", "montrer"])
+      expect(defautApi).toHaveProperty(k);
   });
 });

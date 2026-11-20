@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Magasin } from "./magasin";
 
-function fauxServeur(version: () => number, echoue: () => boolean = () => false) {
+function fauxServeur(version: () => number, echoue: () => boolean = () => false, versionCarte = 1) {
   return vi.fn((url: string) => {
     if (echoue()) return Promise.reject(new TypeError("Failed to fetch"));
     const v = version();
     const corps = url.endsWith("/campagne")
       ? { version: v, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} }
-      : url.endsWith("/unites") ? { version: v, unites: {}, date_jeu: "2019-04-20" } : { version: 1, maj: "", lieux: {} };
+      : url.endsWith("/unites") ? { version: v, unites: {}, date_jeu: "2019-04-20" } : { version: versionCarte, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
     return Promise.resolve(new Response(JSON.stringify(corps), { status: 200 }));
   });
 }
@@ -82,5 +82,32 @@ describe("Magasin", () => {
     m.appliquer({ version: 6, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
     await m.interroger();
     expect(m.campagne?.version).toBe(6);
+  });
+
+  it("unites_ne_reculent_pas", async () => {
+    vi.stubGlobal("fetch", fauxServeur(() => 4));
+    const m = new Magasin();
+    m.appliquerUnites({ version: 5, unites: {}, date_jeu: "2019-04-20" });
+    await m.interroger();
+    expect(m.unites?.version).toBe(5);
+  });
+
+  it("carte_ne_recule_pas", async () => {
+    vi.stubGlobal("fetch", fauxServeur(() => 4, () => false, 4));
+    const m = new Magasin();
+    m.appliquerCarte({ version: 5, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} });
+    await m.interroger();
+    expect(m.carte?.version).toBe(5);
+  });
+
+  it("appliquerUnites et appliquerCarte préviennent seulement si la version change", () => {
+    const m = new Magasin();
+    const abonne = vi.fn();
+    m.abonner(abonne);
+    const u = { version: 2, unites: {}, date_jeu: "2019-04-20" };
+    const k = { version: 2, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
+    m.appliquerUnites(u); m.appliquerUnites(u);
+    m.appliquerCarte(k); m.appliquerCarte(k);
+    expect(abonne).toHaveBeenCalledTimes(2);
   });
 });

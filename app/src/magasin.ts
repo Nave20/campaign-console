@@ -45,6 +45,22 @@ export class Magasin {
     if (change) this.prevenir();
   }
 
+  /** Applique les unités renvoyées par une écriture. */
+  appliquerUnites(u: Unites): void {
+    const change = u.version !== this.unites?.version;
+    this.unites = u;
+    this.derniereSynchro = new Date();
+    if (change) this.prevenir();
+  }
+
+  /** Applique la carte renvoyée par une écriture. */
+  appliquerCarte(k: Carte): void {
+    const change = k.version !== this.carte?.version;
+    this.carte = k;
+    this.derniereSynchro = new Date();
+    if (change) this.prevenir();
+  }
+
   /** Une interrogation du serveur (exposée pour les tests). */
   async interroger(): Promise<void> {
     const avant = [this.campagne?.version, this.unites?.version, this.carte?.version, this.erreur];
@@ -52,8 +68,8 @@ export class Magasin {
       const [c, u, k] = await Promise.all([lireCampagne(), lireUnites(), lireCarte()]);
       // Une réponse partie avant une écriture peut revenir après elle : on ne recule jamais de version.
       if (!this.campagne || c.version >= this.campagne.version) this.campagne = c;
-      this.unites = u;
-      this.carte = k;
+      if (!this.unites || u.version >= this.unites.version) this.unites = u;
+      if (!this.carte || k.version >= this.carte.version) this.carte = k;
       this.erreur = null;
       this.derniereSynchro = new Date();
     } catch (e) {

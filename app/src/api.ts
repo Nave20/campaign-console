@@ -1,5 +1,5 @@
 // Client HTTP du serveur control-room (127.0.0.1:30010).
-import type { Campagne, Carte, Dernier, Unites } from "./types";
+import type { BlocCarte, Campagne, Carte, Dernier, Unite, Unites } from "./types";
 
 export const BASE = "http://127.0.0.1:30010";
 
@@ -52,6 +52,23 @@ export const supprimerDocument = (col: string, id: string) =>
 export const ecrireEtat = (champs: { date_jeu?: string; dernier?: Dernier | null }) =>
   appeler<Campagne>("PUT", "/etat", champs);
 
+export const modifierUnite = (id: string, champs: Partial<Unite>) =>
+  appeler<Unites>("PUT", `/unites/${encodeURIComponent(id)}`, champs);
+
+export const supprimerUnite = (id: string) =>
+  appeler<Unites>("DELETE", `/unites/${encodeURIComponent(id)}`);
+
+export const ecrireElementCarte = (bloc: BlocCarte, id: string, doc: object) =>
+  appeler<Carte>("PUT", `/carte/${bloc}/${encodeURIComponent(id)}`, doc);
+
+export const supprimerElementCarte = (bloc: BlocCarte, id: string) =>
+  appeler<Carte>("DELETE", `/carte/${bloc}/${encodeURIComponent(id)}`);
+
+export const montrer = (quoi: "carte") => appeler<{ seq: number }>("POST", "/diffusion", { quoi });
+
 /** Les écritures, regroupées pour pouvoir les remplacer dans les tests des plans. */
-export const defautApi = { ecrireDocument, creerDecision, supprimerDocument, ecrireEtat };
+export const defautApi = {
+  ecrireDocument, creerDecision, supprimerDocument, ecrireEtat,
+  modifierUnite, supprimerUnite, ecrireElementCarte, supprimerElementCarte, montrer,
+};
 export type Api = typeof defautApi;

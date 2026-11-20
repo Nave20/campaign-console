@@ -74,24 +74,79 @@ export type StatutUnite = "disponible" | "engage" | "blesse" | "perdu" | "absent
 export interface Unite {
   nom: string;
   statut: StatutUnite;
+  /** puissance de 0 à 4 */
   force?: number;
   groupe?: string;
+  membres?: string;
+  arete?: string;
+  notes?: string;
+  mission?: string;
   retour?: string;
-  [champ: string]: unknown;
+  ordre?: number;
+  affectation?: { crise: string; menace: number } | null;
+  /** filtrés pour les joueurs */
+  repere?: string;
+  residence?: string;
+  insigne?: string;
+  composition?: string[];
 }
 
 export interface Unites { version: number; unites: Record<string, Unite>; date_jeu: string }
 
+export type TypeLieu = "node" | "siege" | "refuge" | "usine" | "acces" | "porte" | "evenement" | "autre";
+
 export interface Lieu {
   nom: string;
+  type: TypeLieu;
+  faction: string;
+  lon: number;
+  lat: number;
+  arr: number;
+  /** texte du MJ, jamais montré aux joueurs */
+  texte: string;
+  texte_joueurs: string;
   /** révélé aux joueurs */
   pj: boolean;
-  [champ: string]: unknown;
+}
+
+export interface Faction {
+  nom: string;
+  couleur: string;
+  groupe: string;
+  motif: string;
+  ordre: number;
+}
+
+export type StatutTerritoire = "a_definir" | "en_discussion" | "valide";
+
+export interface Arrondissement {
+  controle: string;
+  pj: boolean;
+  titre: string;
+  resume: string;
+  notes: string;
+  statut: StatutTerritoire;
+  lieux: string[];
+}
+
+export interface Quartier {
+  ar: number;
+  nom: string;
+  controle: string;
+  pj: boolean;
+  titre: string;
+  resume: string;
+  notes: string;
+  statut: StatutTerritoire;
 }
 
 export interface Carte {
   version: number;
   maj: string;
   lieux: Record<string, Lieu>;
-  [champ: string]: unknown;
+  factions: Record<string, Faction>;
+  arrondissements: Record<string, Arrondissement>;
+  quartiers: Record<string, Quartier>;
 }
+
+export type BlocCarte = "lieux" | "factions" | "arrondissements" | "quartiers";

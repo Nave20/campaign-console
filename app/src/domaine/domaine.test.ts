@@ -116,7 +116,11 @@ describe("formes réduites", () => {
   });
 
   it("carte : lieux révélés", () => {
-    const k = { version: 1, maj: "", lieux: { a: { nom: "A", pj: true }, b: { nom: "B", pj: false } } };
+    const lieu = { type: "autre" as const, faction: "", lon: 2.3, lat: 48.85, arr: 1, texte: "", texte_joueurs: "" };
+    const k = {
+      version: 1, maj: "", factions: {}, arrondissements: {}, quartiers: {},
+      lieux: { a: { ...lieu, nom: "A", pj: true }, b: { ...lieu, nom: "B", pj: false } },
+    };
     expect(resumeCarte({ c: null, u: null, k }).lignes[0]).toBe("1 lieu révélé sur 2");
   });
 
