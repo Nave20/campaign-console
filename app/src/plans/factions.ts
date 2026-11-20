@@ -90,7 +90,7 @@ export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautA
       q("#fac-groupes").innerHTML = "";
       return;
     }
-    const defile = zone.parentElement?.scrollTop ?? 0;
+    const defile = zone.scrollTop;
     const focus = cleFocus(zone);
     const toutes = Object.entries(c.directions).sort((x, y) => (x[1].ordre ?? 99) - (y[1].ordre ?? 99));
     rendreEquilibre(toutes.map(([, d]) => d));
@@ -102,7 +102,7 @@ export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautA
     for (const id of [...saisies.keys()]) if (!presentes.has(id)) saisies.delete(id);
     for (const id of [...repliees]) if (!c.directions[id]) repliees.delete(id);
     rendreFocus(zone, focus);
-    if (zone.parentElement) zone.parentElement.scrollTop = defile;
+    zone.scrollTop = defile;
   };
 
   /** Une note qu'on est en train de modifier : on attend sa sortie avant de refaire le plan. */

@@ -175,7 +175,7 @@ export function ouvrirReserve(
       return;
     }
     if (aConfirmer && !unites[aConfirmer]) aConfirmer = null;
-    const defile = zone.parentElement?.scrollTop ?? 0;
+    const defile = zone.scrollTop;
     const focus = cleFocus(zone);
     const us = unitesTriees(unites);
     rendreCompteurs(us, c.date_jeu);
@@ -184,7 +184,7 @@ export function ouvrirReserve(
     const presents = new Set([...zone.querySelectorAll<HTMLElement>("textarea[data-mission]")].map((t) => "mission:" + t.dataset.mission));
     for (const cle of [...saisies.keys()]) if (!presents.has(cle)) saisies.delete(cle);
     rendreFocus(zone, focus);
-    if (zone.parentElement) zone.parentElement.scrollTop = defile;
+    zone.scrollTop = defile;
   };
 
   /** Un champ de texte rendu qu'on est en train de modifier : on attend sa sortie avant de refaire le plan. */

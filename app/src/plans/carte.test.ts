@@ -761,6 +761,49 @@ describe("plan Carte, aperçu 3D", () => {
       expect(etat.vue.x).toBeCloseTo(dep.x - 100 / echelle(svg, dep), 6);
     });
 
+    it("molette_zoome_sous_le_curseur_avec_bandes_laterales", () => {
+      const { zone, svg } = monterSvg();
+      svg.getBoundingClientRect = rect(3000, 500);
+      const etat = etatsCarte.get(zone)!;
+      const [cx, cy] = [1500 + 100, 300];
+      const avant = pointCarte(svg, etat.vue, cx, cy);
+      svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, clientX: cx, clientY: cy }));
+      expect(etat.vue.w).toBeLessThan(GEO.W);
+      const apres = pointCarte(svg, etat.vue, cx, cy);
+      expect(Math.abs(apres[0] - avant[0])).toBeLessThan(0.5);
+      expect(Math.abs(apres[1] - avant[1])).toBeLessThan(0.5);
+    });
+
+    it("glisser_suit_la_souris_avec_bandes_laterales", () => {
+      const { zone, svg } = monterSvg();
+      svg.getBoundingClientRect = rect(3000, 500);
+      const etat = etatsCarte.get(zone)!;
+      Object.assign(etat.vue, { x: GEO.W / 4, y: GEO.H / 4, w: GEO.W / 2, h: GEO.H / 2 });
+      const dep = { ...etat.vue };
+      svg.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 1500, clientY: 250 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX: 1560, clientY: 250 }));
+      window.dispatchEvent(new PointerEvent("pointerup"));
+      expect(etat.vue.x).toBeCloseTo(dep.x - 60 / echelle(svg, dep), 6);
+    });
+
+    it("observateur_deconnecte_au_nettoyage", () => {
+      const original = globalThis.ResizeObserver;
+      let coupes = 0;
+      globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() { coupes++; }
+      } as unknown as typeof ResizeObserver;
+      try {
+        const { fin } = monter();
+        expect(coupes).toBe(0);
+        fin();
+        expect(coupes).toBe(1);
+      } finally {
+        globalThis.ResizeObserver = original;
+      }
+    });
+
     it("repères_suivent_la_taille_du_panneau", () => {
       const original = globalThis.ResizeObserver;
       let rappel: (() => void) | null = null;

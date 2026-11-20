@@ -52,11 +52,11 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
       return;
     }
     if (choisi && !c.fronts[choisi]) choisi = null;
-    const defile = zone.parentElement?.scrollTop ?? 0;
+    const defile = zone.scrollTop;
     const focus = cleFocus(zone);
     zone.innerHTML = `<div class="fronts">${bandeau(c)}<div role="alert" class="erreur">${esc(erreur)}</div>${maintenant(c)}${frise(c)}</div>`;
     rendreFocus(zone, focus);
-    if (zone.parentElement) zone.parentElement.scrollTop = defile;
+    zone.scrollTop = defile;
   };
 
   /** Notification du magasin : rien à refaire si la campagne n'a pas changé (une unité ou la carte a bougé). */
