@@ -1,5 +1,6 @@
 //! Copie d'un portrait dans le dossier `Data` de Foundry, seule écriture du lecteur de vault.
 
+use crate::serveur::ErreurDiffusion;
 use std::fs;
 use std::path::Path;
 
@@ -24,9 +25,39 @@ pub fn copier_vers_foundry(image: &Path, foundry_data: &Path) -> Result<String, 
     let dossier = foundry_data.join("campaign-console").join("portraits");
     fs::create_dir_all(&dossier)
         .map_err(|e| format!("Impossible de créer le dossier des portraits dans Foundry : {e}"))?;
-    fs::copy(image, dossier.join(&nom))
-        .map_err(|e| format!("Copie du portrait vers Foundry impossible : {e}"))?;
+    let cible = dossier.join(&nom);
+    // Sous Windows, `fs::copy` reporte l'attribut lecture seule : une copie précédente
+    // d'une source en lecture seule bloquerait la suivante.
+    rendre_modifiable(&cible);
+    fs::copy(image, &cible).map_err(|e| format!("Copie du portrait vers Foundry impossible : {e}"))?;
+    rendre_modifiable(&cible);
     Ok(format!("{DOSSIER_PORTRAITS}/{nom}"))
+}
+
+#[allow(clippy::permissions_set_readonly_false)]
+fn rendre_modifiable(fichier: &Path) {
+    if let Ok(meta) = fs::metadata(fichier) {
+        let mut droits = meta.permissions();
+        if droits.readonly() {
+            droits.set_readonly(false);
+            let _ = fs::set_permissions(fichier, droits);
+        }
+    }
+}
+
+/// « Montrer dans Foundry » : copie le portrait (déjà confiné) puis demande sa diffusion.
+/// Rien n'est diffusé si la copie échoue ; jamais de copie dans la vault (`racine`).
+pub fn montrer(image: &Path, foundry_data: &Path, racine: &Path, port: u16) -> Result<(), String> {
+    if let (Ok(data), Ok(vault)) = (fs::canonicalize(foundry_data), fs::canonicalize(racine)) {
+        if data.starts_with(&vault) {
+            return Err("Dossier Data de Foundry refusé : il est dans la vault, qui n'est jamais écrite.".to_string());
+        }
+    }
+    let relatif = copier_vers_foundry(image, foundry_data)?;
+    crate::serveur::poster_diffusion(port, &relatif).map_err(|e| match e {
+        ErreurDiffusion::Eteint => "Serveur éteint : image copiée mais pas montrée.".to_string(),
+        ErreurDiffusion::Refus(m) => format!("Le serveur a refusé l'image : {m}"),
+    })
 }
 
 fn fnv1a_64(octets: &[u8]) -> u64 {
@@ -36,6 +67,7 @@ fn fnv1a_64(octets: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::TcpListener;
     use std::path::PathBuf;
 
     struct Temp(PathBuf);
@@ -127,5 +159,55 @@ mod tests {
         // Valeurs de référence de FNV-1a 64 bits.
         assert_eq!(fnv1a_64(b""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(fnv1a_64(b"a"), 0xaf63_dc4c_8601_ec8c);
+    }
+
+    #[test]
+    fn source_en_lecture_seule_recopiee() {
+        let t = Temp::nouveau("lecture-seule");
+        let img = t.image("Jean Essai.webp");
+        let mut droits = fs::metadata(&img).unwrap().permissions();
+        droits.set_readonly(true);
+        fs::set_permissions(&img, droits.clone()).unwrap();
+        let a = copier_vers_foundry(&img, &t.data());
+        let b = copier_vers_foundry(&img, &t.data());
+        droits.set_readonly(false);
+        fs::set_permissions(&img, droits).unwrap();
+        assert_eq!(a.unwrap(), b.unwrap());
+    }
+
+    fn port_ferme() -> u16 {
+        TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    #[test]
+    fn montrer_serveur_eteint() {
+        let t = Temp::nouveau("eteint");
+        let img = t.image("Jean Essai.png");
+        let e = montrer(&img, &t.data(), &t.0.join("Vault"), port_ferme()).unwrap_err();
+        assert_eq!(e, "Serveur éteint : image copiée mais pas montrée.");
+        let copies = fs::read_dir(t.data().join("campaign-console").join("portraits")).unwrap().count();
+        assert_eq!(copies, 1);
+    }
+
+    #[test]
+    fn montrer_sans_data_ne_diffuse_rien() {
+        let t = Temp::nouveau("sans-data");
+        let img = t.image("Jean Essai.png");
+        let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
+        ecoute.set_nonblocking(true).unwrap();
+        let port = ecoute.local_addr().unwrap().port();
+        let e = montrer(&img, &t.0.join("Pas de Data"), &t.0.join("Vault"), port).unwrap_err();
+        assert!(e.contains("introuvable"), "{e}");
+        assert!(ecoute.accept().is_err(), "une diffusion a été demandée");
+    }
+
+    #[test]
+    fn montrer_refuse_data_dans_la_vault() {
+        let t = Temp::nouveau("data-vault");
+        let img = t.image("Jean Essai.png");
+        // La « vault » est le dossier temporaire entier : Data est dedans.
+        let e = montrer(&img, &t.data(), &t.0, port_ferme()).unwrap_err();
+        assert!(e.contains("vault"), "{e}");
+        assert!(!t.data().join("campaign-console").exists());
     }
 }

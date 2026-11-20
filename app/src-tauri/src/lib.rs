@@ -4,7 +4,7 @@ mod vault;
 
 use gardien::{EtatServeur, Gardien};
 use serde::Serialize;
-use serveur::{ConfigServeur, ErreurDiffusion, LanceurPython, SondeHttp, PORT_SERVEUR};
+use serveur::{ConfigServeur, LanceurPython, SondeHttp, PORT_SERVEUR};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use vault::{Index, NoteComplete, Reglages, Resultat};
@@ -64,19 +64,16 @@ async fn vault_note(chemin: String, v: State<'_, IndexPartage>) -> Result<NoteCo
 #[tauri::command]
 async fn vault_montrer(chemin: String, v: State<'_, IndexPartage>, p: State<'_, Arc<Partage>>) -> Result<(), String> {
     // Verrou court : seulement la résolution du portrait.
-    let (image, data) =
-        avec_index(&v, move |i| i.portrait_a_copier(&chemin).map(|img| (img, i.reglages().foundry_data.clone())))
-            .await??;
-    let port = p.port;
-    tauri::async_runtime::spawn_blocking(move || {
-        let relatif = vault::foundry::copier_vers_foundry(&image, &data)?;
-        serveur::poster_diffusion(port, &relatif).map_err(|e| match e {
-            ErreurDiffusion::Eteint => "Serveur éteint : image copiée mais pas montrée.".to_string(),
-            ErreurDiffusion::Refus(m) => format!("Le serveur a refusé l'image : {m}"),
-        })
+    let (image, data, racine) = avec_index(&v, move |i| {
+        let r = i.reglages();
+        let (data, racine) = (r.foundry_data.clone(), r.racine.clone());
+        i.portrait_a_copier(&chemin).map(|img| (img, data, racine))
     })
-    .await
-    .map_err(|e| format!("Erreur interne du lecteur de vault : {e}"))?
+    .await??;
+    let port = p.port;
+    tauri::async_runtime::spawn_blocking(move || vault::foundry::montrer(&image, &data, &racine, port))
+        .await
+        .map_err(|e| format!("Erreur interne du lecteur de vault : {e}"))?
 }
 
 impl Partage {
