@@ -6,6 +6,7 @@
 import { ErreurServeur, type Api } from "../api";
 import { TYPES_LIEU } from "../domaine/carte";
 import { cleFocus, esc, rendreFocus } from "../outils";
+import { creerReport, type Report } from "../outils/report";
 import type { Carte, Lieu, TypeLieu } from "../types";
 
 export interface ContexteEdition {
@@ -34,7 +35,7 @@ interface Etat {
   rendu: Partial<Champs>; // valeurs écrites dans le formulaire affiché
   rendId: string | null; // lieu du formulaire affiché
   occupes: Set<string>; // lieux dont une écriture est en cours
-  reporte: boolean; // un rendu attend la sortie du champ en cours de frappe
+  report: Report; // rendu reporté pendant la frappe
   ferme: boolean;
   ecouteurs: [string, EventListener][];
 }
@@ -110,7 +111,7 @@ function dessiner(st: Etat, k: Carte) {
   const { el } = st;
   capter(st);
   const l = st.id ? k.lieux?.[st.id] : undefined;
-  st.reporte = false;
+  st.report.oublier();
   if (!st.id || !l) {
     st.rendId = null;
     el.innerHTML = '<p class="doux">Ce lieu n\'existe plus.</p>';
@@ -123,13 +124,18 @@ function dessiner(st: Etat, k: Carte) {
 
 /** Refait le panneau, sauf si une saisie est en cours ou si le lieu n'est plus affiché en mode MJ. */
 function rerendre(st: Etat) {
+  if (affichable(st)) st.report.demander();
+}
+
+/** La carte à dessiner, ou null si le panneau est fermé ou n'affiche plus ce lieu en mode MJ. */
+function affichable(st: Etat): Carte | null {
   const k = st.ctx.courante();
-  if (st.ferme || !st.id || !k || !st.ctx.actif(st.id)) return;
-  if (saisieEnCours(st)) {
-    st.reporte = true;
-    return;
-  }
-  dessiner(st, k);
+  return st.ferme || !st.id || !k || !st.ctx.actif(st.id) ? null : k;
+}
+
+function rendreMaintenant(st: Etat) {
+  const k = affichable(st);
+  if (k) dessiner(st, k);
 }
 
 /** Écrit le lieu complet (ce que le MJ voit) à partir de la copie la plus récente du magasin. */
@@ -184,7 +190,8 @@ const enregistrer = (st: Etat) => ecrire(st, null, "Lieu enregistré.");
 const reveler = (st: Etat, v: boolean) => ecrire(st, v, v ? "Lieu révélé aux joueurs." : "Lieu caché aux joueurs.");
 
 function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
-  const st: Etat = { el, ctx, id: null, brouillons: new Map(), rendu: {}, rendId: null, occupes: new Set(), reporte: false, ferme: false, ecouteurs: [] };
+  const st: Etat = { el, ctx, id: null, brouillons: new Map(), rendu: {}, rendId: null, occupes: new Set(),
+    report: creerReport(el, () => rendreMaintenant(st), () => saisieEnCours(st)), ferme: false, ecouteurs: [] };
   const sur = (type: string, f: (e: never) => void) => {
     el.addEventListener(type, f as EventListener);
     st.ecouteurs.push([type, f as EventListener]);
@@ -194,7 +201,7 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
     const b = (e.target as Element).closest<HTMLElement>("button[data-action]");
     if (!b || !el.contains(b)) return;
     // le rendu reporté se fait après l'action, jamais entre mousedown et mouseup
-    if (st.reporte) queueMicrotask(() => { if (st.reporte) rerendre(st); });
+    st.report.apresClic();
     const a = b.dataset.action;
     if (a === "enregistrer") void enregistrer(st);
     else if (a === "reveler" || a === "cacher") void reveler(st, a === "reveler");
@@ -222,9 +229,7 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
   });
 
   sur("focusout", (e: FocusEvent) => {
-    const vers = e.relatedTarget;
-    if (vers instanceof Node && el.contains(vers)) return; // un clic en cours dans le panneau : rendu après l'action
-    if (st.reporte) rerendre(st);
+    st.report.sortie(e); // un clic en cours dans le panneau : rendu après l'action (apresClic)
   });
 
   etats.set(el, st);
@@ -238,9 +243,9 @@ export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: Contexte
   if (st.id !== id) {
     capter(st);
     st.id = id;
-    st.reporte = false;
+    st.report.oublier();
   } else if (saisieEnCours(st)) {
-    st.reporte = true;
+    st.report.demander();
     return;
   }
   dessiner(st, k);
@@ -253,7 +258,7 @@ export function libererLieu(el: HTMLElement): void {
   capter(st);
   st.id = null;
   st.rendId = null;
-  st.reporte = false;
+  st.report.oublier();
 }
 
 /** Retire les écouteurs du panneau (fermeture du plan). */

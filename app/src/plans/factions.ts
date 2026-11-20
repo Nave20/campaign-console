@@ -6,6 +6,7 @@ import { DATE_MIN } from "../domaine/dates";
 import { equilibre, GROUPES_DIRECTION, motAttitude, TENDANCES } from "../domaine/factions";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
+import { creerReport } from "../outils/report";
 import type { Direction, Tendance } from "../types";
 import "./factions.css";
 
@@ -21,7 +22,6 @@ const borne = (a: number | undefined) => Math.max(-2, Math.min(2, Math.round(a ?
 export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
   const repliees = new Set<string>(); // cartes repliées à leur en-tête
   let modifie = false; // une note a été modifiée depuis le dernier rendu
-  let reporte = false; // un rendu attend la sortie de cette note
   const saisies = new Map<string, string>(); // notes tapées pas encore enregistrées, par direction
   const enVol = new Set<string>(); // écritures de notes en cours
   const echecs = new Set<string>(); // dernières écritures de notes refusées : le texte tapé reste
@@ -84,7 +84,7 @@ export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautA
     const c = m.campagne;
     vu = [c?.version ?? null, m.erreur];
     modifie = false;
-    reporte = false;
+    report.oublier();
     if (!c) {
       q("#fac-equilibre").innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
       q("#fac-groupes").innerHTML = "";
@@ -111,14 +111,12 @@ export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautA
     return modifie && a instanceof HTMLTextAreaElement && zone.contains(a);
   };
 
+  const report = creerReport(zone, () => rendre(), saisieEnCours);
+
   const surMagasin = () => {
     const maintenant = [m.campagne?.version ?? null, m.erreur];
     if (maintenant.every((v, i) => v === vu[i])) return;
-    if (saisieEnCours()) {
-      reporte = true;
-      return;
-    }
-    rendre();
+    report.demander();
   };
 
   // ---------- écritures ----------
@@ -164,7 +162,7 @@ export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautA
   const surClic = (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b || !zone.contains(b)) return;
-    if (reporte) queueMicrotask(() => { if (reporte) rendre(); });
+    report.apresClic();
     const d = b.dataset;
     if (d.plier) {
       if (repliees.has(d.plier)) repliees.delete(d.plier);
@@ -218,8 +216,7 @@ export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautA
       const id = sorti.dataset.fid;
       if (!enVol.has(id) && !echecs.has(id)) saisies.delete(id); // saisie abandonnée : le serveur reprend la main
     }
-    const vers = e.relatedTarget;
-    if (reporte && !(vers instanceof Node && zone.contains(vers))) rendre();
+    report.sortie(e);
   };
 
   zone.addEventListener("click", surClic);

@@ -9,6 +9,7 @@ import {
 } from "../domaine/reserve";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
+import { creerReport } from "../outils/report";
 import type { Campagne, Carte, StatutUnite, Unite } from "../types";
 import "./reserve.css";
 
@@ -28,7 +29,6 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
   let aConfirmer: string | null = null;
   let editee: string | null = null;
   let modifie = false; // un champ de texte rendu a été modifié depuis le dernier rendu
-  let reporte = false; // un rendu attend la sortie de ce champ
   const saisies = new Map<string, string>(); // texte tapé pas encore enregistré, par champ
   const enVol = new Set<string>(); // écritures de champ en cours
   const echecs = new Set<string>(); // dernières écritures refusées : le texte tapé reste
@@ -149,7 +149,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     const unites = m.unites?.unites;
     vu = [c?.version ?? null, m.unites?.version ?? null, m.carte?.version ?? null, m.erreur];
     modifie = false;
-    reporte = false;
+    report.oublier();
     if (!c || !unites) {
       for (const id of ["res-compteurs", "res-crises", "res-unites"]) q("#" + id).innerHTML = "";
       q("#res-compteurs").innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
@@ -175,14 +175,12 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
       && (a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && a.type === "text"));
   };
 
+  const report = creerReport(zone, () => rendre(), saisieEnCours);
+
   const surMagasin = () => {
     const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.carte?.version ?? null, m.erreur];
     if (maintenant.every((v, i) => v === vu[i])) return;
-    if (saisieEnCours()) {
-      reporte = true;
-      return;
-    }
-    rendre();
+    report.demander();
   };
 
   // ---------- écritures ----------
@@ -332,7 +330,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b || !zone.contains(b)) return;
     const d = b.dataset;
-    if (reporte) queueMicrotask(() => { if (reporte) rendre(); });
+    report.apresClic();
     if (d.retirer) return void changerStatut(d.retirer, "disponible");
     if (d.bouger && d.uid) return decaler(d.uid, Number(d.bouger));
     if (d.rappeler) {
@@ -405,8 +403,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
       const cle = "mission:" + sorti.dataset.mission;
       if (!enVol.has(cle) && !echecs.has(cle)) saisies.delete(cle); // saisie abandonnée : le serveur reprend la main
     }
-    const vers = e.relatedTarget;
-    if (reporte && !(vers instanceof Node && zone.contains(vers))) rendre();
+    report.sortie(e);
   };
 
   zone.addEventListener("click", surClic);
