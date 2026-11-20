@@ -3,6 +3,7 @@
 // En aperçu, tout (repères, couleurs, panneau, recherche) est rendu à partir de vueJoueurs(k) : un lieu caché
 // et les textes du MJ n'atteignent jamais le DOM.
 import { panneauElement, libererPanneau, fermerEdition, NOUVEAU, type Cible, type ContexteEdition } from "./carte-edition";
+import { panneauFactions, libererFactions, fermerFactions } from "./carte-factions";
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
 import type { Magasin } from "../magasin";
@@ -263,6 +264,12 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       return;
     }
     libererPanneau(panneau);
+    if (etat.selection?.type === "factions" && !etat.apercu) {
+      panneauFactions(panneau, ka, ctxEdition);
+      marquer();
+      return;
+    }
+    libererFactions(panneau);
     const focus = cleFocus(zone);
     panneau.innerHTML = contenu(k);
     marquer();
@@ -525,6 +532,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     zone.removeEventListener("click", surClic);
     zone.removeEventListener("keydown", surTouche);
     fermerEdition(panneau);
+    fermerFactions(panneau);
     desabonner();
     clearTimeout(minuteur);
     finGlisse?.();

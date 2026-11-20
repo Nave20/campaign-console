@@ -39,3 +39,6 @@
 .carte-plan-svg .reperes g.provisoire.sel circle { stroke-width: 3; }
 .carte-outils button[data-poser][aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .carte-panneau button.danger { color: var(--declenche); border-color: var(--declenche); }
+.carte-panneau .factions-edition li, .carte-panneau .faction-nouvelle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.carte-panneau .factions-edition input[type=text], .carte-panneau .faction-nouvelle input[type=text] { flex: 1 1 8rem; min-width: 0; }
+.carte-panneau :is(.factions-edition, .faction-nouvelle) input[type=color] { width: 2.2rem; height: 1.8rem; padding: 0; }
