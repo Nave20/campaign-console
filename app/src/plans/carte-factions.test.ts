@@ -174,6 +174,23 @@ describe("plan Carte, factions de la carte", () => {
     expect(apres.selectionStart).toBe(3);
   });
 
+  it("frappe_pendant_l_envoi_preservee", async () => {
+    const d = differe();
+    const { zone } = monter(() => d.p);
+    const c = sel<HTMLInputElement>(zone, "[data-faction=alpha][data-f=nom]");
+    c.focus();
+    saisir(c, "Nom envoyé");
+    c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    saisir(c, "Nom envoyé, suite");
+    c.setSelectionRange(4, 4);
+    d.fin(carteEssai());
+    await attendre();
+    const apres = sel<HTMLInputElement>(zone, "[data-faction=alpha][data-f=nom]");
+    expect(apres).toBe(c);
+    expect(apres.value).toBe("Nom envoyé, suite");
+    expect(apres.selectionStart).toBe(4);
+  });
+
   it("double_clic_une_seule_ecriture", async () => {
     const d = differe();
     const { zone, ecrireElementCarte } = monter(() => d.p);

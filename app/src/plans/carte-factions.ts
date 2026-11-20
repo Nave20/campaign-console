@@ -73,14 +73,18 @@ function rendreMaintenant(st: Etat) {
 }
 
 /** Après une écriture réussie : retire du brouillon ce qui vient d'être enregistré, et les champs affichés ne sont plus « en cours ». */
-function solder(st: Etat, cle: string, envoye: Brouillon) {
+function solder(st: Etat, cle: string, envoye: Brouillon, affiche: Record<string, string | undefined>) {
   const zone = cle === NOUVELLE ? "[data-nouvelle]" : `[data-faction="${cle.replace(/["\\]/g, "\\$&")}"]`;
   const b = st.brouillons.get(cle);
   if (b) {
     for (const c of Object.keys(envoye) as (keyof Brouillon)[]) if (b[c] === envoye[c]) delete b[c];
     if (!Object.keys(b).length) st.brouillons.delete(cle);
   }
-  for (const i of st.el.querySelectorAll<HTMLInputElement>(`input[type=text]${zone}, input[type=color]${zone}`)) i.defaultValue = i.value;
+  // seuls les champs dont la valeur affichée est celle qui est partie : une frappe arrivée pendant l'envoi reste « en cours »
+  for (const i of st.el.querySelectorAll<HTMLInputElement>(`input[type=text]${zone}, input[type=color]${zone}`)) {
+    const c = i.dataset.f ?? i.dataset.nouvelle ?? "";
+    if (i.value === affiche[c]) i.defaultValue = i.value;
+  }
 }
 
 const valeur = (st: Etat, id: string, f: Faction, c: "nom" | "couleur") => st.brouillons.get(id)?.[c] ?? f[c];
@@ -92,14 +96,15 @@ async function enregistrer(st: Etat, id: string) {
   ctx.message("");
   const f = ctx.courante()?.factions?.[id];
   if (!f) return ctx.erreur("Cette faction n'existe plus.");
-  const nom = valeur(st, id, f, "nom").trim() || f.nom; // un nom vide garde l'ancien
+  const nomAffiche = valeur(st, id, f, "nom");
+  const nom = nomAffiche.trim() || f.nom; // un nom vide garde l'ancien
   const couleur = valeur(st, id, f, "couleur");
   const envoye: Brouillon = { nom: st.brouillons.get(id)?.nom, couleur: st.brouillons.get(id)?.couleur };
   st.occupes.add(id);
   try {
     const r = await ctx.api.ecrireElementCarte("factions", id, { ...f, nom, couleur });
     if (r) ctx.appliquer(r);
-    solder(st, id, envoye);
+    solder(st, id, envoye, { nom: nomAffiche, couleur });
     ctx.message("Faction enregistrée.");
   } catch (err) {
     ctx.erreur(message(err));
@@ -127,7 +132,7 @@ async function ajouter(st: Etat) {
   try {
     const r = await ctx.api.ecrireElementCarte("factions", id, doc);
     if (r) ctx.appliquer(r);
-    solder(st, NOUVELLE, b);
+    solder(st, NOUVELLE, b, { nom: b.nom, couleur: b.couleur ?? COULEUR_DEFAUT });
     ctx.message("Faction ajoutée.");
   } catch (err) {
     ctx.erreur(message(err));
