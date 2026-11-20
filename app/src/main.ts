@@ -1,4 +1,6 @@
 // Point d'entrée de l'interface : en-tête (titre, voyant, thème) et orbite des plans.
+import "@fontsource/im-fell-english-sc";
+import "@fontsource/noto-sans-runic";
 import "./theme.css";
 import { Magasin } from "./magasin";
 import { Orbite } from "./orbite/orbite";
@@ -54,6 +56,7 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
 
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
+  zone.insertAdjacentHTML("beforeend", '<div class="cadre-visee" aria-hidden="true"><i></i><i></i><i></i><i></i></div>');
   racine.append(zone);
   new Orbite(zone, PLANS, magasin, { centre: "carte" });
 

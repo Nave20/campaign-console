@@ -28,11 +28,14 @@
   --attitude-allie: #2f5aa8;
   --police-titre: "IM Fell English SC", Georgia, serif;
   --police-texte: "Segoe UI", system-ui, sans-serif;
+  --police-runes: "Noto Sans Runic", serif;
   --police-mono: "Cascadia Mono", Consolas, monospace;
   --taille-base: 15px;
   --lueur: 0 0 14px rgba(138, 92, 246, 0.35);
   --coin: 12px;
   --duree: 0.5s;
+  --balayage: 0.28;
+  --taille-coeur: min(470px, 52vh, 40vw);
 }
 
 :root[data-theme="holographique"] {
@@ -48,6 +51,9 @@
   --lueur: 0 0 14px rgba(56, 225, 255, 0.35);
 }
 
+:root[data-theme="holographique"] .runes { display: none; }
+.runes { font-family: var(--police-runes); }
+
 @media (prefers-reduced-motion: reduce) {
   :root { --duree: 0s; }
 }
@@ -60,6 +66,17 @@ html, body {
   background: radial-gradient(ellipse at center, var(--fond-2), var(--fond) 70%);
   color: var(--texte);
   font: var(--taille-base) / 1.4 var(--police-texte);
+}
+
+/* Lignes de balayage : décor pur, au-dessus de tout mais sans jamais capter la souris. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--balayage);
+  z-index: 30;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent) 7%, transparent) 3px 4px);
 }
 
 #app { display: flex; flex-direction: column; height: 100vh; }
@@ -117,6 +134,39 @@ input, select, textarea {
   box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35);
 }
 
+/* Liseré lumineux et petit coin : décor sous le texte, sans pointeur. */
+.panneau::before {
+  content: "";
+  position: absolute;
+  left: var(--coin);
+  top: 0;
+  width: 38%;
+  height: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  pointer-events: none;
+}
+.panneau::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 10px;
+  height: 10px;
+  border-right: 1px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Cadre de visée : quatre coins, décor pur. */
+.cadre-visee { position: absolute; inset: 6px; pointer-events: none; z-index: 1; }
+.cadre-visee i { position: absolute; width: 26px; height: 26px; border: 2px solid var(--accent); opacity: 0.65; }
+.cadre-visee i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+.cadre-visee i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+.cadre-visee i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+.cadre-visee i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+
 .carte-plan {
   position: absolute;
   padding: 10px 14px;
@@ -134,6 +184,8 @@ input, select, textarea {
   display: flex;
   justify-content: space-between;
 }
+:root[data-theme="holographique"] .carte-plan h2,
+:root[data-theme="holographique"] .entete h1 { text-transform: uppercase; letter-spacing: 0.1em; }
 .carte-plan .touche { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
 .carte-plan .ligne-forte { font-weight: 600; }
 .carte-plan .ligne { color: var(--texte-doux); font-size: 0.9em; }
