@@ -55,6 +55,8 @@ describe("reserve", () => {
   });
   it("deployable_regles", () => {
     expect(deployable(unite({ statut: "disponible" }))).toEqual({ ok: true, raison: "" });
+    expect(deployable(unite({ groupe: "À gagner", statut: "disponible" }))).toEqual({ ok: false, raison: "À gagner" });
+    expect(deployable(unite({ groupe: " À gagner ", statut: "blesse" })).raison).toBe("À gagner");
     expect(deployable(unite({ statut: "engage" })).ok).toBe(true);
     expect(deployable(unite({ statut: "blesse" }))).toEqual({ ok: false, raison: "Indisponible" });
     expect(deployable(unite({ statut: "absent" }))).toEqual({ ok: false, raison: "Absente" });
@@ -69,5 +71,9 @@ describe("reserve", () => {
     expect(nouvelId("Cercle d'Été", [], "unite")).toBe("cercle-d-ete");
     expect(nouvelId("Cercle d'Été", ["cercle-d-ete"], "unite")).toBe("cercle-d-ete-2");
     expect(nouvelId("!!!", [], "lieu")).toBe("lieu");
+    expect(nouvelId("Cercle", ["cercle", "cercle-2"], "unite")).toBe("cercle-3");
+    const long = nouvelId("a".repeat(50), [], "unite");
+    expect(long).toBe("a".repeat(34));
+    expect(nouvelId("a".repeat(33) + " b", [], "unite")).toBe("a".repeat(33));
   });
 });

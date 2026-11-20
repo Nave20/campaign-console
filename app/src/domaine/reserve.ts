@@ -91,6 +91,7 @@ const REFUS: Partial<Record<StatutUnite, string>> = { absent: "Absente", blesse:
 
 /** Une unité peut-elle être glissée sur un lieu ? (règles de `deploiement.mjs` du module Foundry) */
 export function deployable(u: Unite): { ok: boolean; raison: string } {
+  if (groupeDe(u) === STATUTS_UNITE.absent) return { ok: false, raison: STATUTS_UNITE.absent };
   const raison = REFUS[u.statut];
   return raison ? { ok: false, raison } : { ok: true, raison: "" };
 }
