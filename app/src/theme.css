@@ -252,6 +252,8 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
   height: 52%;
   pointer-events: none;
 }
+.coeur.cliquable .coeur-relief { pointer-events: auto; cursor: pointer; transition: filter 0.2s; }
+.coeur.cliquable .coeur-relief:hover { filter: brightness(1.35) drop-shadow(0 0 6px var(--accent)); }
 
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }

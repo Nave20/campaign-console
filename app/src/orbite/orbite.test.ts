@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { GEO } from "../domaine/carte";
-import { carte, quartier } from "../domaine/essai";
+import { carte, lieu, quartier } from "../domaine/essai";
 import type { Relief, FabriqueRelief, OptionsRelief } from "../holo/relief";
 import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
@@ -143,6 +143,34 @@ describe("Orbite : relief du centre", () => {
     expect(document.querySelector(".coeur")!.getAttribute("aria-hidden")).toBe("true");
     expect(document.querySelector(".coeur .runes")).not.toBeNull();
     expect(document.querySelector(".coeur")!.nextElementSibling).toBe(document.querySelector(".centre"));
+    o.detruire();
+  });
+
+  it("relief_du_centre_sans_lieux", () => {
+    const { j, fabrique } = fauxRelief();
+    const m = new Magasin();
+    m.appliquerCarte(carte({ version: 2, lieux: { l1: lieu({ lon: 2.35, lat: 48.86, pj: true }) } }));
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
+    expect(j.maj[j.maj.length - 1].lieux).toEqual([]);
+    o.detruire();
+  });
+
+  it("clic_sur_le_relief_ouvre_la_carte", () => {
+    const { fabrique } = fauxRelief();
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
+    const boite = document.querySelector<HTMLElement>(".coeur-relief")!;
+    expect(document.querySelector(".coeur")!.classList.contains("cliquable")).toBe(true);
+    boite.click();
+    expect(o.actif).toBe("carte");
+    o.detruire();
+  });
+
+  it("relief_inerte_sans_plan_du_centre", () => {
+    const { fabrique } = fauxRelief();
+    const o = monter(plansCarte(), { relief: fabrique });
+    expect(document.querySelector(".coeur")!.classList.contains("cliquable")).toBe(false);
+    document.querySelector<HTMLElement>(".coeur-relief")!.click();
+    expect(o.actif).toBeNull();
     o.detruire();
   });
 
