@@ -218,6 +218,12 @@ class TestCarte(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             self.m.supprimer_element("lieux", "siege-essai")
         self.assertIn("unité Garde d'essai", str(e.exception))
+        self.m.modifier("garde", {"residence": ""})
+        self.m.modifier("sentinelle", {"nom": "Sentinelle d'essai", "repere": "siege-essai"})
+        with self.assertRaises(ValueError) as e:
+            self.m.supprimer_element("lieux", "siege-essai")
+        self.assertIn("unité Sentinelle d'essai", str(e.exception))
+        self.assertNotIn("Garde d'essai", str(e.exception))
         with self.assertRaises(ValueError) as e:
             self.m.supprimer_element("factions", "cercle")
         self.assertIn("lieu Lieu fictif", str(e.exception))
@@ -229,13 +235,15 @@ class TestCarte(unittest.TestCase):
             self.m.supprimer_element("arrondissements", "18")
 
     def test_synchro_par_blocs(self):
+        import copy
         self.m.remplacer_carte(CARTE)
+        avant = copy.deepcopy(self.m.carte())
+        self.assertTrue(avant["factions"] and avant["quartiers"] and avant["arrondissements"])
         self.m.remplacer_carte({"lieux": {}})
         c = self.m.carte()
         self.assertEqual(c["lieux"], {})
-        self.assertEqual(c["factions"], self.m.carte()["factions"])
-        self.assertIn("cercle", c["factions"])
-        self.assertIn("72", c["quartiers"])
+        for k in ("factions", "arrondissements", "quartiers"):
+            self.assertEqual(c[k], avant[k], k)
         with self.assertRaises(ValueError) as e:
             self.m.remplacer_carte({"version": 9})
         self.assertIn("aucun bloc de carte envoyé", str(e.exception))
