@@ -43,6 +43,7 @@
   --liseré-lueur: 8px;
   --coin-deco: 10px;
   --coin-deco-opacite: 0.7;
+  /* Valeur de repli : à l'accueil, l'orbite la remplace sur .scene selon la place laissée par les cartes. */
   --taille-coeur: min(470px, 52vh, 40vw);
 }
 

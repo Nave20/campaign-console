@@ -6,7 +6,7 @@ import { dateLongue } from "../domaine/dates";
 import type { Magasin } from "../magasin";
 import { esc, estChamp } from "../outils";
 import type { Plan } from "../plans";
-import { dispositionAccueil, dispositionOuverte, type Rect } from "./disposition";
+import { dispositionAccueil, dispositionOuverte, tailleCoeur, type Rect } from "./disposition";
 
 /** Touches 1 à 9 : les neuf premiers plans de la liste. */
 const TOUCHES_MAX = 9;
@@ -267,6 +267,7 @@ export class Orbite {
     const n = this.plans.length;
     const i = this.plans.findIndex((p) => p.id === this.actif);
     const rects: Rect[] = i < 0 ? dispositionAccueil(n, L, H) : dispositionOuverte(n, i, L, H);
+    if (i < 0) this.scene.style.setProperty("--taille-coeur", `${tailleCoeur(rects, L, H)}px`);
     this.plans.forEach((p, k) => {
       const r = rects[k], s = this.cartes.get(p.id)!.style;
       s.left = `${r.x}px`;

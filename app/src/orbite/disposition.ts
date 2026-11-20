@@ -7,8 +7,12 @@ const CARTE = { l: 250, h: 135 };
 /** Au-delà de ce nombre de plans, les cartes de l'accueil rétrécissent. */
 const PLANS_PLEINE_TAILLE = 8;
 const CARTE_MIN = { l: 150, h: 90 };
-/** Rayons maximaux de l'ellipse de l'accueil. */
-const RAYON_MAX = { x: 420, y: 250 };
+/** Rayon horizontal maximal de l'ellipse de l'accueil (pas de plafond vertical : les cartes vont jusqu'aux bords). */
+const RAYON_MAX = { x: 440 };
+/** Anneau du centre : taille maximale, minimale, et écart laissé jusqu'aux cartes. */
+const COEUR_MAX = 470;
+const COEUR_MIN = 260;
+const ECART_COEUR = 26;
 const MARGE = 10;
 /** Vue ouverte : largeur des bords, écart, hauteur des cartes réduites et haut du plan actif. */
 const BORD = { min: 180, part: 0.17, max: 260 };
@@ -25,11 +29,21 @@ export function tailleCarte(n: number): { l: number; h: number } {
 export function dispositionAccueil(n: number, L: number, H: number): Rect[] {
   const { l, h } = tailleCarte(n);
   const rx = Math.max(0, Math.min(L / 2 - l / 2 - MARGE, RAYON_MAX.x));
-  const ry = Math.max(0, Math.min(H / 2 - h / 2 - MARGE, RAYON_MAX.y));
+  const ry = Math.max(0, H / 2 - h / 2 - MARGE);
   return Array.from({ length: n }, (_, i) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
     return { x: L / 2 + rx * Math.cos(a) - l / 2, y: H / 2 + ry * Math.sin(a) - h / 2, l, h };
   });
+}
+
+/** Taille de l'anneau du centre : il reste à ECART_COEUR de la carte la plus proche, entre COEUR_MIN et COEUR_MAX. */
+export function tailleCoeur(rects: Rect[], L: number, H: number): number {
+  const cx = L / 2, cy = H / 2;
+  let d = Infinity;
+  for (const r of rects) {
+    d = Math.min(d, Math.hypot(Math.max(r.x - cx, 0, cx - (r.x + r.l)), Math.max(r.y - cy, 0, cy - (r.y + r.h))));
+  }
+  return Math.max(COEUR_MIN, Math.min(COEUR_MAX, 2 * d - ECART_COEUR));
 }
 
 export function largeurBord(L: number): number {

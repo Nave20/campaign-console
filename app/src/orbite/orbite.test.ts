@@ -111,6 +111,15 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("taille_du_coeur_posee_sur_la_scene", () => {
+    const o = monter(plansFactices(3));
+    const scene = document.querySelector<HTMLElement>(".scene")!;
+    expect(scene.style.getPropertyValue("--taille-coeur")).toBe("260px");
+    touche("2");
+    expect(scene.style.getPropertyValue("--taille-coeur")).toBe("260px");
+    o.detruire();
+  });
+
   it("centre_inerte_sans_option", () => {
     const o = monter([{ id: "carte", titre: "Carte", resume, ouvrir: () => () => {} }]);
     const centre = document.querySelector<HTMLElement>(".centre")!;
