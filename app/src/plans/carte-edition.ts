@@ -38,6 +38,8 @@ export interface ContexteEdition {
   nouveauAnnule(): void;
   /** Le lieu `id` vient d'être supprimé. */
   lieuSupprime(id: string): void;
+  /** La création du lieu brouillon commence (true) ou se termine (false), réussie ou non. */
+  creationEnCours(actif: boolean): void;
 }
 
 type Valeurs = Record<string, string>;
@@ -376,6 +378,7 @@ async function creer(st: Etat) {
   const id = nouvelId(nom, Object.keys(k.lieux).filter((i) => i !== NOUVEAU), "lieu");
   const doc: Lieu = { nom, type: v.type as TypeLieu, faction: v.faction, lon: e.lon, lat: e.lat, arr: e.arr, texte: v.texte, texte_joueurs: v.texte_joueurs, pj: false };
   st.occupes.add(cle);
+  ctx.creationEnCours(true);
   try {
     const r = await ctx.api.ecrireElementCarte("lieux", id, doc);
     // le formulaire du brouillon est encore affiché : on le détache avant tout rendu pour qu'il ne recrée pas le brouillon
@@ -387,6 +390,7 @@ async function creer(st: Etat) {
     ctx.erreur(message(err));
   } finally {
     st.occupes.delete(cle);
+    if (!st.ferme) ctx.creationEnCours(false);
   }
 }
 

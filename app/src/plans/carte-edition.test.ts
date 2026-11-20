@@ -527,6 +527,17 @@ describe("plan Carte, supprimer un lieu", () => {
     expect(champ(zone, "nom").value).toBe("Cave cachée");
   });
 
+  it("focus_sur_la_carte_apres_suppression", async () => {
+    const { zone } = monterSuppr(async () => sansCache());
+    choisir(zone, "cache");
+    clic(bouton(zone, "Supprimer le lieu"));
+    const confirmer = bouton(zone, "Confirmer la suppression")!;
+    confirmer.focus();
+    clic(confirmer);
+    await attendre();
+    expect(document.activeElement).toBe(zone.querySelector(".carte-plan-svg"));
+  });
+
   it("confirmation_disparait_au_changement_de_selection", () => {
     const { zone } = monterSuppr(async () => sansCache());
     choisir(zone, "cache");

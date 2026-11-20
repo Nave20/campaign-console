@@ -305,6 +305,74 @@ describe("plan Carte, poser un lieu", () => {
     expect(zone.querySelector(".reperes g.provisoire")).not.toBeNull();
   });
 
+  it("focus_sur_le_nom_apres_pose", () => {
+    const [, g] = quartierSur();
+    const { zone, svg } = monterPose();
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    expect(document.activeElement).toBe(champ(zone, "nom"));
+    // reposer : le focus revient au nom
+    zone.querySelector<HTMLElement>(".carte-plan-svg")!.focus();
+    clic(btnPose(zone));
+    zone.querySelector(".carte-plan-svg")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(document.activeElement).toBe(champ(zone, "nom"));
+  });
+
+  it("pose_desactivee_pendant_la_creation", async () => {
+    const [, g] = quartierSur();
+    let fin!: (k: Carte) => void;
+    const { zone, svg } = monterPose(() => new Promise<Carte>((r) => { fin = r; }));
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Lieu d'essai");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    expect(btnPose(zone)!.disabled).toBe(true);
+    clic(btnPose(zone));
+    expect(btnPose(zone)!.getAttribute("aria-pressed")).toBe("false");
+    fin({ ...carteEssai(), version: 2 });
+    await attendre();
+    expect(btnPose(zone)!.disabled).toBe(false);
+  });
+
+  it("double_clic_creer_une_seule_ecriture", async () => {
+    const [, g] = quartierSur();
+    let fin!: (k: Carte) => void;
+    const { zone, svg, ecrireElementCarte } = monterPose(() => new Promise<Carte>((r) => { fin = r; }));
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Lieu d'essai");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    expect(ecrireElementCarte).toHaveBeenCalledTimes(1);
+    fin({ ...carteEssai(), version: 2 });
+    await attendre();
+  });
+
+  it("alerte_gardee_en_entrant_en_pose", async () => {
+    const [, g] = quartierSur();
+    const { zone, svg } = monterPose(async () => { throw new ErreurServeur(400, "refus d'essai"); });
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Nom refusé");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    clic(btnPose(zone));
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("refus d'essai");
+    // le message « Hors de Paris » posé par la pose est effacé par une pose réussie
+    clicEn(svg, 1400, 100);
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("Hors de Paris : pose impossible ici.");
+    clicEn(svg, g.cx, g.cy);
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("");
+  });
+
+  it("pose_avec_bandes", () => {
+    const { svg } = monterPose();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: GEO.W * 2, height: GEO.H, right: GEO.W * 2, bottom: GEO.H, toJSON: () => ({}) });
+    const [x, y] = pointCarte(svg, { x: 0, y: 0, w: GEO.W, h: GEO.H }, GEO.W / 2, 0);
+    expect(x).toBeCloseTo(0, 6);
+    expect(y).toBeCloseTo(0, 6);
+  });
+
   it("pose_hors_paris_refusee", () => {
     const { zone, svg } = monterPose();
     expect(versLonLat(1400, 100)[0]).toBeGreaterThan(2.55);

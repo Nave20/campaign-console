@@ -24,6 +24,7 @@ const ZOOM_MAX = 12;
 const SEUIL_GLISSE = 4;
 const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
 
+const HORS_PARIS = "Hors de Paris : pose impossible ici.";
 const MSG_POSE = "Clique sur la carte pour poser le lieu (Entrée : au centre de la vue, Échap : annuler).";
 
 /**
@@ -78,6 +79,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   let finGlisse: (() => void) | null = null;
   let glisse = false;
   let ferme = false;
+  let creation = false; // une création de lieu est en cours d'envoi
   let pose = false; // mode pose : le prochain clic sur le plan (ou Entrée) pose un lieu
   let nouveau: { lieu: Lieu; x: number; y: number } | null = null; // lieu brouillon posé, pas encore créé
 
@@ -230,6 +232,13 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     lieuSupprime: (id) => {
       if (etat.selection?.type === "lieu" && etat.selection.id === id) etat.selection = null;
       rendre();
+      plan.focus(); // le bouton du formulaire a disparu : le focus revient à la carte
+    },
+    creationEnCours: (actif) => {
+      // pas de second brouillon pendant l'envoi : il serait effacé au succès du premier
+      creation = actif;
+      btnPoser.disabled = actif;
+      if (actif && pose) modePose(false);
     },
   };
 
@@ -323,8 +332,9 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   };
 
   const modePose = (actif: boolean) => {
-    pose = actif && !etat.apercu;
-    alerte.textContent = "";
+    pose = actif && !etat.apercu && !creation;
+    // en entrant, une erreur précédente (refus d'une création) reste visible ; seul « Hors de Paris » est effacé
+    if (!pose || alerte.textContent === HORS_PARIS) alerte.textContent = "";
     if (pose) statut.textContent = MSG_POSE;
     else if (statut.textContent === MSG_POSE) statut.textContent = "";
     marquerPose();
@@ -334,7 +344,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const poser = (x: number, y: number) => {
     const [lon, lat] = versLonLat(x, y);
     if (!dansBornes(lon, lat)) {
-      alerte.textContent = "Hors de Paris : pose impossible ici.";
+      alerte.textContent = HORS_PARIS;
       return;
     }
     const code = quartierEn(x, y);
@@ -343,6 +353,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     modePose(false);
     etat.selection = { type: "lieu", id: NOUVEAU };
     rendre();
+    panneau.querySelector<HTMLInputElement>("[data-champ=nom]")?.focus();
   };
 
   // ---------- zoom et déplacement ----------
