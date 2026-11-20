@@ -403,7 +403,8 @@ function moteurThree(boite: HTMLElement, perte: () => void): MoteurMinimal | nul
       anneauGeo.dispose();
       anneauMat.dispose();
       rendu.dispose();
-      rendu.forceContextLoss();
+      // Rend le contexte au navigateur tout de suite ; déjà perdu, l'extension n'est plus disponible.
+      if (!rendu.getContext().isContextLost()) rendu.forceContextLoss();
       canvas.remove();
     },
   };

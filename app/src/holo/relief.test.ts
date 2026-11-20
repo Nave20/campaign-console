@@ -187,6 +187,28 @@ describe("creerRelief", () => {
     r.detruire();
   });
 
+  it("taille_suit_la_boite", () => {
+    let rappel: ResizeObserverCallback = () => {};
+    let observee: Element | null = null;
+    let debranche = 0;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: ResizeObserverCallback) { rappel = cb; }
+      observe(e: Element) { observee = e; }
+      unobserve() {}
+      disconnect() { debranche++; }
+    });
+    const f = fauxMoteur();
+    const r = creerRelief(boite, { mode: "centre" }, f.fabrique)!;
+    expect(observee).toBe(boite);
+    const taille = (width: number, height: number) =>
+      rappel([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver);
+    taille(420, 250);
+    taille(0, 0);
+    expect(f.appels.tailles).toEqual([[420, 250]]);
+    r.detruire();
+    expect(debranche).toBe(1);
+  });
+
   it("perte_de_contexte", () => {
     const f = fauxMoteur();
     const surPerte = vi.fn();
