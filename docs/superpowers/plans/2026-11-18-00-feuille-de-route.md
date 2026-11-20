@@ -11,6 +11,6 @@ La conception couvre quatre sous-systèmes indépendants. Chacun a son propre pl
 | 3a | [Réserve, Factions, Carte](2026-11-18-03-reserve-factions-carte.md) | Plans Réserve et Factions, carte 2D (lire, révéler, cacher, modifier un lieu existant), « Aperçu joueurs », « Montrer aux joueurs » (Foundry) | Plans 1 et 2 | Oui |
 | 3b | [Édition de la carte](2026-11-20-03b-edition-carte.md) | Poser un lieu à la souris, supprimer un lieu, éditer arrondissements, quartiers et factions de la carte, glisser-déposer des unités au pointeur, clic sur le centre pour ouvrir la carte. Coupés par le MJ (20/11) : « Révéler la zone » et le filtre unique côté serveur | Plan 3a | Réalisé le 20/11 (branche `plan-3b/edition-carte`), avant le plan 4, à la demande du MJ |
 | 4a | [Vault](2026-11-20-04a-vault.md) | Lecteur de vault en Rust (lecture seule), plan Vault : recherche, fiche de PNJ, portrait avec « Copier » et « Montrer dans Foundry » (serveur et module touchés) | Plans 2 et 3 | Réalisé le 20/11 (branche `plan-4a/vault` ; module sur `plan-4a/montrer-image`) |
-| 4b | Hologramme et habillage | Hologramme au centre, thème arcanique complet, après maquettes validées par le MJ | Plan 4a | À venir |
+| 4b | [Hologramme et habillage](2026-11-20-04b-hologramme.md) | Hologramme au centre, thème arcanique complet, après maquettes validées par le MJ | Plan 4a | Réalisé le 20/11 (branche `plan-4b/hologramme`) |
 
 Après le plan 4 : séance de test, retrait des artefacts, données de démonstration, publication GitHub (conception, § 11 et § 12).
