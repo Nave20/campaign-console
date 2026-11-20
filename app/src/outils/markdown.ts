@@ -5,8 +5,15 @@ function enLigne(t: string): string {
   const jetons: string[] = [];
   const garde = (h: string) => `\u0000${jetons.push(h) - 1}\u0000`;
   let s = t.replace(/!\[\[([^\]]*)\]\]/g, (_m, nom: string) => garde(`(image : ${nom.split("|")[0]})`));
-  s = s.replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m: string, cible: string, texte?: string) =>
-    cible.trim() ? garde(`<button type="button" class="lien-note" data-note="${cible}">${texte || cible}</button>`) : m);
+  s = s.replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m: string, cible: string, texte?: string) => {
+    if (!cible.trim()) return m;
+    // `Note#Section` / `Note^bloc` : on cherche la note seule ; une ancre sans note n'est pas un lien.
+    const [note, ...ancres] = cible.split(/[#^]/);
+    const etiquette = texte || [note.trim(), ...ancres.map((a) => a.trim())].filter(Boolean).join(" › ");
+    return garde(note.trim()
+      ? `<button type="button" class="lien-note" data-note="${note.trim()}">${etiquette}</button>`
+      : etiquette);
+  });
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
   return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => jetons[Number(i)]);
 }

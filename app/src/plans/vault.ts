@@ -101,8 +101,8 @@ export function ouvrirVault(zone: HTMLElement, m: Magasin, appel: Appel = appelT
   const rendreResultats = () => {
     champ.setAttribute("aria-expanded", String(resultats.length > 0));
     liste.innerHTML = resultats.map((r, i) => `<li role="option" id="resultat-vault-${i}" data-i="${i}" aria-selected="${i === choisi}"
-        class="${i === choisi ? "choisi" : ""}${ouverte?.chemin === r.chemin ? " ouverte" : ""}">
-        <span class="titre-res">${esc(r.titre)}</span>${r.prioritaire ? `<span class="puce campagne">★ campagne</span>` : ""}
+        class="${i === choisi ? "choisi" : ""}${ouverte?.chemin === r.chemin ? " ouverte" : ""}"${ouverte?.chemin === r.chemin ? ` aria-current="true"` : ""}>
+        <span class="titre-res">${esc(r.titre)}</span>${ouverte?.chemin === r.chemin ? `<span class="marque-ouverte doux">• ouverte</span>` : ""}${r.prioritaire ? `<span class="puce campagne">★ campagne</span>` : ""}
         ${r.sous_titre ? `<span class="sous-titre doux">${esc(r.sous_titre)}</span>` : ""}</li>`).join("")
       || `<li class="doux vide" role="presentation">Aucune note trouvée.</li>`;
     if (choisi >= 0) {

@@ -49,3 +49,4 @@
 @media (max-width: 800px) {
   .corps-vault { grid-template-columns: 1fr; grid-template-rows: minmax(120px, 30%) 1fr; }
 }
+.resultats-vault .marque-ouverte { font-size: 0.8em; }

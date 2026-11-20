@@ -190,6 +190,31 @@ describe("plan Vault", () => {
     expect(texte(zone)).toContain("Propriétés illisibles");
   });
 
+  it("lien [[Autre Essai#Section]] cliqué : recherche « Autre Essai » (sans la section)", async () => {
+    const appel = appelFactice({ vault_note: (a) => a.chemin === "PNJ/Autre Essai.md" ? NOTES[a.chemin] : ({ ...NOTES["PNJ/Jean Essai.md"], note: { ...NOTES["PNJ/Jean Essai.md"].note, corps: "[[Autre Essai#Section]]" } }) });
+    const { zone } = monter(appel);
+    await vi.advanceTimersByTimeAsync(0);
+    zone.querySelector<HTMLElement>("[role=option]")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    zone.querySelector<HTMLElement>(".lien-note")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appel).toHaveBeenCalledWith("vault_chercher", { requete: "Autre Essai" });
+    expect(appel).toHaveBeenCalledWith("vault_note", { chemin: "PNJ/Autre Essai.md" });
+  });
+
+  it("note ouverte : aria-current et marqueur visible, pas seulement la couleur", async () => {
+    const appel = appelFactice();
+    const { zone } = monter(appel);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(zone.querySelector("[aria-current]")).toBeNull();
+    zone.querySelector<HTMLElement>("[role=option]")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const ouvertes = zone.querySelectorAll("[role=option][aria-current=true]");
+    expect(ouvertes.length).toBe(1);
+    expect(ouvertes[0].textContent).toContain("Jean Essai");
+    expect(ouvertes[0].querySelector(".marque-ouverte")?.textContent).toContain("ouverte");
+  });
+
   it("lien vers une note absente : message clair", async () => {
     const appel = appelFactice({ vault_note: () => ({ ...NOTES["PNJ/Jean Essai.md"], note: { ...NOTES["PNJ/Jean Essai.md"].note, corps: "[[Personne Inconnue]]" } }) });
     const { zone } = monter(appel);

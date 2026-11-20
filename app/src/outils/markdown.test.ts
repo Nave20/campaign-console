@@ -37,4 +37,18 @@ describe("rendreMarkdown", () => {
     expect(rendreMarkdown("![[photo.png]]")).toContain("(image : photo.png)");
     expect(rendreMarkdown("![[photo.png]]")).not.toContain("<img");
   });
+  it("lien vers une section : la cible de recherche est la note seule", () => {
+    const h = rendreMarkdown("[[Note Essai#Histoire]]");
+    expect(h).toContain('data-note="Note Essai">Note Essai › Histoire</button>');
+    expect(rendreMarkdown("[[Note Essai#Histoire|voir]]")).toContain('data-note="Note Essai">voir</button>');
+    expect(rendreMarkdown("[[Note Essai^abc123]]")).toContain('data-note="Note Essai">Note Essai › abc123</button>');
+  });
+  it("ancre de la même note : texte simple, pas de bouton", () => {
+    const a = rendreMarkdown("[[#Histoire]]");
+    expect(a).not.toContain("<button");
+    expect(a).toContain("Histoire");
+    const b = rendreMarkdown("[[^abc123|ici <b>]]");
+    expect(b).not.toContain("<button");
+    expect(b).toContain("ici &lt;b&gt;");
+  });
 });
