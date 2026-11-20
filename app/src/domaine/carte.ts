@@ -29,7 +29,7 @@ type Anneau = [number, number][];
 let anneauxQuartiers: [string, Anneau[]][] | null = null;
 
 /** Découpe un tracé (commandes absolues M, L, Z) en anneaux de points. */
-function anneaux(d: string): Anneau[] {
+export function anneaux(d: string): Anneau[] {
   const res: Anneau[] = [];
   let cur: Anneau = [];
   for (const [, cmd, args] of d.matchAll(/([MLZ])([^MLZ]*)/g)) {
