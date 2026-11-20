@@ -1,7 +1,10 @@
 // Formes réduites des plans : l'essentiel affiché en permanence sur chaque carte de l'orbite.
-import type { Campagne, Carte, Unite, Unites } from "../types";
+import type { Campagne, Carte, Unites } from "../types";
 import { dateLongue, moisOuDate, pluriel } from "./dates";
 import { aDeclencher, prochainPresage } from "./fronts";
+import { statutEffectif } from "./reserve";
+
+export { statutEffectif };
 
 export interface Donnees { c: Campagne | null; u: Unites | null; k: Carte | null }
 export interface ResumePlan { lignes: string[]; chiffres: string }
@@ -50,12 +53,6 @@ export function resumeFactions({ c }: Donnees): ResumePlan {
   if (noms("avancee")) lignes.push(`↑ avancée : ${noms("avancee")}`);
   if (noms("offensive")) lignes.push(`⚔ offensive : ${noms("offensive")}`);
   return { lignes: lignes.length ? lignes : ["Rien ne bouge"], chiffres: pluriel(ds.length, "direction", "directions") };
-}
-
-/** Une unité engagée ou blessée redevient disponible à sa date de retour. */
-export function statutEffectif(u: Unite, date: string): Unite["statut"] {
-  if ((u.statut === "engage" || u.statut === "blesse") && u.retour && u.retour <= date) return "disponible";
-  return u.statut;
 }
 
 export function resumeReserve({ c, u }: Donnees): ResumePlan {

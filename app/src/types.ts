@@ -77,7 +77,7 @@ export interface Unite {
   /** puissance de 0 à 4 */
   force?: number;
   groupe?: string;
-  membres?: string;
+  membres?: number;
   arete?: string;
   notes?: string;
   mission?: string;
