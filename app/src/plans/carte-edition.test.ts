@@ -252,4 +252,52 @@ describe("plan Carte, édition d'un lieu", () => {
     fin(carteEssai());
     await attendre();
   });
+
+  const serveur = (m: Magasin, id: string, maj: object, version: number) => {
+    const k = m.carte!;
+    m.appliquerCarte({ ...k, version, lieux: { ...k.lieux, [id]: { ...k.lieux[id], ...maj } } });
+  };
+
+  it("brouillon_revenu_a_l_original_ne_masque_pas_le_serveur", () => {
+    const { m, zone } = monter();
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Autre");
+    saisir(zone, "nom", "Cave cachée");
+    serveur(m, "cache", { nom: "Nom de Claude" }, 2);
+    expect(champ(zone, "nom").value).toBe("Nom de Claude");
+  });
+
+  it("entree_dans_nom_puis_blur_ne_recapture_pas_la_valeur_enregistree", async () => {
+    const { m, zone, ecrireElementCarte } = monter();
+    choisir(zone, "cache");
+    const n = champ(zone, "nom");
+    n.focus();
+    saisir(zone, "nom", "Nom enregistré");
+    n.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await attendre();
+    serveur(m, "cache", { nom: "Nom enregistré" }, 2);
+    n.blur();
+    serveur(m, "cache", { nom: "Nom de Claude" }, 3);
+    expect(champ(zone, "nom").value).toBe("Nom de Claude");
+    clic(bouton(zone, "Enregistrer"));
+    await attendre();
+    expect((ecrireElementCarte.mock.calls[1][2] as { nom: string }).nom).toBe("Nom de Claude");
+  });
+
+  it("brouillon_de_b_survit_a_la_fin_de_a_sans_etre_envoye", async () => {
+    let fin!: (k: Carte) => void;
+    const { m, zone, ecrireElementCarte } = monter(() => new Promise<Carte>((r) => { fin = r; }));
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Brouillon A");
+    clic(bouton(zone, "Enregistrer"));
+    choisir(zone, "vu");
+    saisir(zone, "texte", "brouillon de B");
+    fin({ ...carteEssai(), version: 2 });
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledTimes(1);
+    choisir(zone, "cache");
+    choisir(zone, "vu");
+    expect(champ(zone, "texte").value).toBe("brouillon de B");
+    expect(m.carte!.version).toBe(2);
+  });
 });

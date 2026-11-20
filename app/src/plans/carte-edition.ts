@@ -79,16 +79,30 @@ function saisieEnCours(st: Etat): boolean {
     && st.el.contains(a) && a.value !== a.defaultValue;
 }
 
+const norm = (t: string) => t.replace(/\r\n/g, "\n");
+
+/** Range (ou retire, si elle égale la valeur du serveur) la saisie d'un champ dans le brouillon du lieu `id`. */
+function noter(st: Etat, id: string, c: Champ, valeur: string) {
+  let b = st.brouillons.get(id);
+  const serveur = String(st.ctx.courante()?.lieux?.[id]?.[c] ?? "");
+  if (norm(valeur) === norm(serveur)) {
+    b?.delete(c);
+    if (b && !b.size) st.brouillons.delete(id);
+    return;
+  }
+  if (!b) st.brouillons.set(id, (b = new Map()));
+  b.set(c, valeur);
+}
+
 /** Range dans le brouillon du lieu affiché les champs modifiés dans le formulaire (même sans événement `input`). */
 function capter(st: Etat) {
   const id = st.rendId;
   if (!id) return;
   for (const c of CHAMPS) {
     const e = champDe(st.el, c);
-    if (!e || st.rendu[c] === undefined || e.value === st.rendu[c]) continue;
-    let b = st.brouillons.get(id);
-    if (!b) st.brouillons.set(id, (b = new Map()));
-    b.set(c, e.value);
+    const r = st.rendu[c];
+    if (!e || r === undefined || norm(e.value) === norm(r)) continue;
+    noter(st, id, c, e.value);
   }
 }
 
@@ -152,6 +166,11 @@ async function ecrire(st: Etat, pj: boolean | null, ok: string) {
       for (const c of CHAMPS) if (reste.get(c) === v[c]) reste.delete(c);
       if (!reste.size) st.brouillons.delete(id);
     }
+    // le formulaire affiché (peut-être gardé tel quel, focus en cours) correspond désormais à ce qui est enregistré
+    if (st.rendId === id) for (const c of CHAMPS) {
+      const e = champDe(st.el, c);
+      if (e && norm(e.value) === norm(v[c])) st.rendu[c] = e.value;
+    }
     ctx.message(ok);
   } catch (e) {
     ctx.erreur(message(e));
@@ -185,9 +204,7 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
     const t = e.target;
     const c = t instanceof HTMLElement ? (t.dataset.champ as Champ | undefined) : undefined;
     if (!c || !CHAMPS.includes(c) || !st.id) return;
-    let b = st.brouillons.get(st.id);
-    if (!b) st.brouillons.set(st.id, (b = new Map()));
-    b.set(c, (t as ChampHtml).value);
+    noter(st, st.id, c, (t as ChampHtml).value);
   });
 
   sur("keydown", (e: KeyboardEvent) => {
