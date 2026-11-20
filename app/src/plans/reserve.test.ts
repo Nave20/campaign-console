@@ -253,7 +253,7 @@ describe("plan Réserve", () => {
 
 describe("glisser-déposer", () => {
   const evt = (type: string, x: number, y: number, cible: EventTarget = document) => {
-    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === "pointerup" ? 0 : 1 });
     cible.dispatchEvent(e);
   };
   const carteDe = (zone: HTMLElement, id: string) => zone.querySelector<HTMLElement>(`.ucarte[data-uid=${id}]`)!;
@@ -371,6 +371,57 @@ describe("glisser-déposer", () => {
     m.appliquerUnites(lot({ ...unites, e: unite({ nom: "Nouvelle", groupe: "Groupe B", ordre: 5 }) }, 2));
     expect(texte(zone)).not.toContain("Nouvelle");
     evt("pointercancel", 40, 40);
+    expect(texte(zone)).toContain("Nouvelle");
+  });
+
+  it("lacher_sur_sa_carte_n_ecrit_rien", async () => {
+    const { zone, api, viser } = monterGlisse();
+    demarrer(zone, "a");
+    viser(carteDe(zone, "a"));
+    evt("pointermove", 30, 10);
+    expect(zone.querySelector(".depot-fin, .depot-avant, .depot-apres")).toBeNull();
+    evt("pointerup", 30, 10);
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("bouton_relache_hors_fenetre_annule", async () => {
+    const { zone, api, viser } = monterGlisse();
+    demarrer(zone, "a");
+    viser(zone.querySelector("[data-groupe='Groupe B']"));
+    evt("pointermove", 30, 10);
+    document.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 40, clientY: 40, buttons: 0 }));
+    expect(document.querySelector(".fantome")).toBeNull();
+    evt("pointerup", 40, 40);
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("autre_pointeur_ignore", async () => {
+    const { zone, api, viser } = monterGlisse();
+    const avec = (type: string, id: number, cible: EventTarget) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: type === "pointerdown" ? 10 : 40, clientY: type === "pointerdown" ? 10 : 40, button: 0, buttons: 1 });
+      Object.defineProperty(e, "pointerId", { value: id });
+      cible.dispatchEvent(e);
+    };
+    avec("pointerdown", 1, carteDe(zone, "a").querySelector(".nom-unite")!);
+    viser(zone.querySelector("[data-groupe='Groupe B']"));
+    avec("pointermove", 2, document);
+    expect(document.querySelector(".fantome")).toBeNull();
+    avec("pointermove", 1, document);
+    avec("pointerup", 2, document);
+    expect(document.querySelector(".fantome")).not.toBeNull();
+    avec("pointerup", 1, document);
+    await attendre();
+    expect(api.modifierUnite).toHaveBeenCalled();
+  });
+
+  it("clic_simple_rend_au_relacher", () => {
+    const { zone, m, unites } = monterGlisse();
+    demarrer(zone, "a");
+    m.appliquerUnites(lot({ ...unites, e: unite({ nom: "Nouvelle", groupe: "Groupe B", ordre: 5 }) }, 2));
+    expect(texte(zone)).not.toContain("Nouvelle");
+    evt("pointerup", 10, 10);
     expect(texte(zone)).toContain("Nouvelle");
   });
 

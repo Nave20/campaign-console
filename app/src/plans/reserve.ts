@@ -30,6 +30,7 @@ const CLASSES_DEPOT = ["depot-avant", "depot-apres", "depot-fin"];
 
 interface Glisse {
   uid: string;
+  pointeur: number | undefined;
   carte: HTMLElement;
   x0: number;
   y0: number;
@@ -367,7 +368,8 @@ export function ouvrirReserve(
     if (!el || !section || !zone.contains(section)) return null;
     const groupe = section.dataset.groupe ?? "";
     const carte = el.closest<HTMLElement>(".ucarte");
-    if (carte && carte.dataset.uid !== uid) {
+    if (carte && carte.dataset.uid === uid) return null; // lâcher sur sa propre carte : on annule
+    if (carte) {
       const r = carte.getBoundingClientRect();
       const apres = x > r.left + r.width / 2;
       let avant: string | null = carte.dataset.uid ?? null;
@@ -389,13 +391,14 @@ export function ouvrirReserve(
     if (!carte || !zone.contains(carte) || !carte.dataset.uid) return;
     if (t.closest("select, input, button, textarea, label")) return;
     if (e.pointerType === "touch" && !t.closest(".poignee")) return; // au doigt, seule la poignée déplace : le reste fait défiler
-    e.preventDefault();
-    glisse = { uid: carte.dataset.uid, carte, x0: e.clientX, y0: e.clientY, fantome: null, dx: 0, dy: 0, cible: null };
+    if (e.pointerType === "touch") e.preventDefault();
+    glisse = { uid: carte.dataset.uid, pointeur: e.pointerId, carte, x0: e.clientX, y0: e.clientY, fantome: null, dx: 0, dy: 0, cible: null };
   };
 
   const surDeplacement = (e: PointerEvent) => {
     const g = glisse;
-    if (!g) return;
+    if (!g || e.pointerId !== g.pointeur) return;
+    if (e.buttons === 0) return void finirGlisse(); // bouton relâché hors de la fenêtre : annulation
     if (!g.fantome) {
       if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < SEUIL_GLISSE) return;
       const r = g.carte.getBoundingClientRect();
@@ -419,7 +422,8 @@ export function ouvrirReserve(
     c?.marque.classList.add(c.classe);
   };
 
-  const surLacher = () => {
+  const surLacher = (e: PointerEvent) => {
+    if (glisse && e.pointerId !== glisse.pointeur) return;
     const g = finirGlisse();
     if (g?.fantome && g.cible) void bouger(g.uid, g.cible.groupe, g.cible.avant);
   };
@@ -536,6 +540,7 @@ export function ouvrirReserve(
     document.removeEventListener("pointerup", surLacher);
     document.removeEventListener("pointercancel", surAnnulation);
     document.removeEventListener("keydown", surEchap);
+    report.oublier();
     finirGlisse();
     zone.replaceChildren();
   };
