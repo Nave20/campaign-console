@@ -35,6 +35,13 @@
   --coin: 12px;
   --duree: 0.5s;
   --balayage: 0.28;
+  --balayage-teinte: 7%;
+  --cadre-taille: 26px;
+  --cadre-opacite: 0.65;
+  --liseré-largeur: 38%;
+  --liseré-lueur: 8px;
+  --coin-deco: 10px;
+  --coin-deco-opacite: 0.7;
   --taille-coeur: min(470px, 52vh, 40vw);
 }
 
@@ -68,18 +75,18 @@ html, body {
   font: var(--taille-base) / 1.4 var(--police-texte);
 }
 
-/* Lignes de balayage : décor pur, au-dessus de tout mais sans jamais capter la souris. */
+/* Lignes de balayage : décor pur, sous l'interface (#app est au-dessus), jamais sur les données. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
   opacity: var(--balayage);
-  z-index: 30;
-  background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent) 7%, transparent) 3px 4px);
+  z-index: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent) var(--balayage-teinte), transparent) 3px 4px);
 }
 
-#app { display: flex; flex-direction: column; height: 100vh; }
+#app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100vh; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -140,10 +147,10 @@ input, select, textarea {
   position: absolute;
   left: var(--coin);
   top: 0;
-  width: 38%;
+  width: var(--liseré-largeur);
   height: 2px;
   background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+  box-shadow: 0 0 var(--liseré-lueur) var(--accent);
   pointer-events: none;
 }
 .panneau::after {
@@ -151,17 +158,17 @@ input, select, textarea {
   position: absolute;
   right: 6px;
   bottom: 6px;
-  width: 10px;
-  height: 10px;
+  width: var(--coin-deco);
+  height: var(--coin-deco);
   border-right: 1px solid var(--accent);
   border-bottom: 1px solid var(--accent);
-  opacity: 0.7;
+  opacity: var(--coin-deco-opacite);
   pointer-events: none;
 }
 
 /* Cadre de visée : quatre coins, décor pur. */
 .cadre-visee { position: absolute; inset: 6px; pointer-events: none; z-index: 1; }
-.cadre-visee i { position: absolute; width: 26px; height: 26px; border: 2px solid var(--accent); opacity: 0.65; }
+.cadre-visee i { position: absolute; width: var(--cadre-taille); height: var(--cadre-taille); border: 2px solid var(--accent); opacity: var(--cadre-opacite); }
 .cadre-visee i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
 .cadre-visee i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
 .cadre-visee i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }

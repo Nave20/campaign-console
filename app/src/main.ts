@@ -56,7 +56,11 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
 
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
-  zone.insertAdjacentHTML("beforeend", '<div class="cadre-visee" aria-hidden="true"><i></i><i></i><i></i><i></i></div>');
+  const cadre = document.createElement("div");
+  cadre.className = "cadre-visee";
+  cadre.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 4; i++) cadre.append(document.createElement("i"));
+  zone.append(cadre);
   racine.append(zone);
   new Orbite(zone, PLANS, magasin, { centre: "carte" });
 
