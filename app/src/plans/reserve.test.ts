@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
 import { campagne, carte, crise, lieu, unite } from "../domaine/essai";
+import { deplacer, groupeDe } from "../domaine/reserve";
 import { Magasin } from "../magasin";
 import type { Campagne, Carte, Unite, Unites } from "../types";
 import { ouvrirReserve } from "./reserve";
+
+const DEUX_GROUPES = (): Record<string, Unite> => ({
+  a: unite({ nom: "A", groupe: "Groupe A", ordre: 1 }), b: unite({ nom: "B", groupe: "Groupe A", ordre: 2 }),
+  c: unite({ nom: "C", groupe: "Groupe B", ordre: 3 }), d: unite({ nom: "D", groupe: "Groupe B", ordre: 4 }),
+});
 
 const lot = (unites: Record<string, Unite>, version = 1): Unites => ({ version, unites, date_jeu: "2019-04-20" });
 
@@ -242,5 +248,139 @@ describe("plan Réserve", () => {
   it("visibilite_annoncee", () => {
     const { zone } = monter({ a: unite({ nom: "A" }) });
     expect(texte(zone)).toContain("Les joueurs voient ces fiches dans Foundry, notes et mission comprises.");
+  });
+});
+
+describe("glisser-déposer", () => {
+  const evt = (type: string, x: number, y: number, cible: EventTarget = document) => {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+    cible.dispatchEvent(e);
+  };
+  const carteDe = (zone: HTMLElement, id: string) => zone.querySelector<HTMLElement>(`.ucarte[data-uid=${id}]`)!;
+  const monterGlisse = (unites = DEUX_GROUPES()) => {
+    const r = monter(unites);
+    let sous: Element | null = null;
+    r.fin();
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    const fin = ouvrirReserve(zone, r.m, r.api as unknown as Api, () => sous);
+    return { ...r, zone, fin, viser: (e: Element | null) => (sous = e), unites };
+  };
+  const demarrer = (zone: HTMLElement, id: string) => evt("pointerdown", 10, 10, carteDe(zone, id).querySelector(".nom-unite")!);
+
+  it("glisser_change_de_groupe", async () => {
+    const { zone, api, viser, unites } = monterGlisse();
+    demarrer(zone, "a");
+    viser(zone.querySelector("[data-groupe='Groupe B']"));
+    evt("pointermove", 40, 40);
+    expect(document.querySelector(".fantome")).not.toBeNull();
+    expect(carteDe(zone, "a").classList.contains("glisse")).toBe(true);
+    expect(zone.querySelector("[data-groupe='Groupe B']")!.classList.contains("depot-fin")).toBe(true);
+    evt("pointerup", 40, 40);
+    await attendre();
+    const attendu = deplacer(unites, "a", "Groupe B", null);
+    expect(attendu.find(([id]) => id === "a")![1].groupe).toBe("Groupe B");
+    expect(api.modifierUnite.mock.calls).toEqual(attendu);
+    expect(document.querySelector(".fantome")).toBeNull();
+  });
+
+  it("glisser_avant_une_carte", async () => {
+    const { zone, api, viser, unites } = monterGlisse();
+    const c = carteDe(zone, "c");
+    c.getBoundingClientRect = () => ({ left: 100, width: 100, top: 0, height: 50, right: 200, bottom: 50, x: 100, y: 0, toJSON: () => ({}) });
+    demarrer(zone, "a");
+    viser(c);
+    evt("pointermove", 120, 20);
+    expect(c.classList.contains("depot-avant")).toBe(true);
+    evt("pointerup", 120, 20);
+    await attendre();
+    expect(api.modifierUnite.mock.calls).toEqual(deplacer(unites, "a", groupeDe(unites.c), "c"));
+    expect(api.modifierUnite).toHaveBeenCalled();
+  });
+
+  it("glisser_apres_une_carte", async () => {
+    const { zone, api, viser, unites } = monterGlisse();
+    const c = carteDe(zone, "c");
+    c.getBoundingClientRect = () => ({ left: 100, width: 100, top: 0, height: 50, right: 200, bottom: 50, x: 100, y: 0, toJSON: () => ({}) });
+    demarrer(zone, "a");
+    viser(c);
+    evt("pointermove", 190, 20);
+    expect(c.classList.contains("depot-apres")).toBe(true);
+    evt("pointerup", 190, 20);
+    await attendre();
+    expect(api.modifierUnite.mock.calls).toEqual(deplacer(unites, "a", "Groupe B", "d"));
+  });
+
+  it("petit_mouvement_reste_un_clic", async () => {
+    const { zone, api, viser } = monterGlisse();
+    demarrer(zone, "a");
+    viser(zone.querySelector("[data-groupe='Groupe B']"));
+    evt("pointermove", 13, 10);
+    expect(document.querySelector(".fantome")).toBeNull();
+    evt("pointerup", 13, 10);
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("echap_annule_glisse", async () => {
+    const { zone, api, viser } = monterGlisse();
+    demarrer(zone, "a");
+    viser(zone.querySelector("[data-groupe='Groupe B']"));
+    evt("pointermove", 30, 10);
+    expect(document.querySelector(".fantome")).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    evt("pointerup", 30, 10);
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+    expect(document.querySelector(".fantome")).toBeNull();
+    expect(zone.querySelector(".glisse, .depot-fin")).toBeNull();
+  });
+
+  it("pas_de_glisser_depuis_un_bouton", async () => {
+    const { zone, api, viser } = monterGlisse();
+    evt("pointerdown", 10, 10, zone.querySelector("[data-bouger='1'][data-uid=a]")!);
+    viser(zone.querySelector("[data-groupe='Groupe B']"));
+    evt("pointermove", 40, 40);
+    expect(document.querySelector(".fantome")).toBeNull();
+    evt("pointerup", 40, 40);
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("tactile_seulement_par_la_poignee", () => {
+    const { zone } = monterGlisse();
+    const touche = (cible: Element) => {
+      const e = new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 0 });
+      Object.defineProperty(e, "pointerType", { value: "touch" });
+      cible.dispatchEvent(e);
+    };
+    touche(carteDe(zone, "a").querySelector(".nom-unite")!);
+    evt("pointermove", 40, 40);
+    expect(document.querySelector(".fantome")).toBeNull();
+    touche(carteDe(zone, "a").querySelector(".poignee")!);
+    evt("pointermove", 40, 40);
+    expect(document.querySelector(".fantome")).not.toBeNull();
+    evt("pointercancel", 40, 40);
+    expect(document.querySelector(".fantome")).toBeNull();
+  });
+
+  it("notification_reportee_pendant_le_glisser", () => {
+    const { zone, m, unites } = monterGlisse();
+    demarrer(zone, "a");
+    evt("pointermove", 40, 40);
+    m.appliquerUnites(lot({ ...unites, e: unite({ nom: "Nouvelle", groupe: "Groupe B", ordre: 5 }) }, 2));
+    expect(texte(zone)).not.toContain("Nouvelle");
+    evt("pointercancel", 40, 40);
+    expect(texte(zone)).toContain("Nouvelle");
+  });
+
+  it("nettoyage_retire_fantome_et_ecouteurs", () => {
+    const { zone, fin, api } = monterGlisse();
+    demarrer(zone, "a");
+    evt("pointermove", 40, 40);
+    fin();
+    expect(document.querySelector(".fantome")).toBeNull();
+    evt("pointerup", 40, 40);
+    expect(api.modifierUnite).not.toHaveBeenCalled();
   });
 });

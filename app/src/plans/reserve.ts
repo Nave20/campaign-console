@@ -25,7 +25,24 @@ function ronds(n: number | undefined): string {
   return `<span class="ronds" role="img" aria-label="Puissance ${f}">${"●".repeat(f)}${"○".repeat(4 - f)}</span>`;
 }
 
-export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
+const SEUIL_GLISSE = 6; // px de mouvement avant qu'un appui devienne un glisser
+const CLASSES_DEPOT = ["depot-avant", "depot-apres", "depot-fin"];
+
+interface Glisse {
+  uid: string;
+  carte: HTMLElement;
+  x0: number;
+  y0: number;
+  fantome: HTMLElement | null;
+  dx: number;
+  dy: number;
+  cible: { groupe: string; avant: string | null } | null;
+}
+
+export function ouvrirReserve(
+  zone: HTMLElement, m: Magasin, api: Api = defautApi,
+  sous: (x: number, y: number) => Element | null = (x, y) => document.elementFromPoint(x, y),
+): () => void {
   let aConfirmer: string | null = null;
   let editee: string | null = null;
   let modifie = false; // un champ de texte rendu a été modifié depuis le dernier rendu
@@ -33,6 +50,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
   const enVol = new Set<string>(); // écritures de champ en cours
   const echecs = new Set<string>(); // dernières écritures refusées : le texte tapé reste
   let vu: (number | string | null)[] = [];
+  let glisse: Glisse | null = null; // appui sur une carte d'unité, devenu glisser au-delà du seuil
 
   zone.innerHTML = `<div class="reserve">
     <div role="alert" class="erreur"></div>
@@ -113,7 +131,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     const dep = deployable(u).ok;
     const revelees = Object.entries(lieux()).filter(([, l]) => l.pj).sort((a, b) => a[1].nom.localeCompare(b[1].nom, "fr"));
     return `<article class="ucarte${eff === "perdu" || eff === "vide" ? " perdue" : ""}" data-uid="${esc(id)}">
-      <div class="tete-carte"><span class="nom-unite">${nom}</span><span class="statut st-${eff}">${STATUTS_UNITE[eff]}</span></div>
+      <div class="tete-carte"><span class="poignee" aria-hidden="true">⠿</span><span class="nom-unite">${nom}</span><span class="statut st-${eff}">${STATUTS_UNITE[eff]}</span></div>
       <div class="infos">${u.membres ? `${u.membres} mage${u.membres > 1 ? "s" : ""}` : ""}${u.arete ? ` · Arété ${esc(u.arete)}` : ""} ${ronds(u.force)}</div>
       ${u.notes ? `<div class="infos">${esc(u.notes)}</div>` : ""}
       ${u.repere ? `<div class="infos">Sur la carte : ${esc(nomLieu(u.repere))} <button type="button" class="petit" data-rappeler="${esc(id)}">Rappeler</button></div>` : ""}
@@ -140,7 +158,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     q("#res-groupes").innerHTML = tous.filter((g) => g !== SANS_GROUPE).map((g) => `<option value="${esc(g)}"></option>`).join("");
     q("#res-unites").innerHTML = tous.map((g) => {
       const items = tries.filter(([, u]) => groupeDe(u) === g);
-      return `<section class="groupe-unites"><h3>${esc(g)}</h3><div class="cartes">${items.map(([id, u], i) => carte(id, u, i, items.length, g, options, d)).join("")}</div></section>`;
+      return `<section class="groupe-unites" data-groupe="${esc(g)}"><h3>${esc(g)}</h3><div class="cartes">${items.map(([id, u], i) => carte(id, u, i, items.length, g, options, d)).join("")}</div></section>`;
     }).join("") || `<p class="doux">Aucune unité dans la Réserve.</p>`;
   };
 
@@ -175,7 +193,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
       && (a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && a.type === "text"));
   };
 
-  const report = creerReport(zone, () => rendre(), saisieEnCours);
+  const report = creerReport(zone, () => rendre(), () => glisse !== null || saisieEnCours());
 
   const surMagasin = () => {
     const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.carte?.version ?? null, m.erreur];
@@ -324,6 +342,94 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     }
   };
 
+  // ---------- glisser-déposer ----------
+
+  const effacerDepot = () => {
+    for (const el of zone.querySelectorAll(CLASSES_DEPOT.map((c) => "." + c).join(","))) el.classList.remove(...CLASSES_DEPOT);
+  };
+
+  /** Retire le fantôme et les marques, oublie le glisser. Un rendu reporté pendant le glisser se fait alors. */
+  const finirGlisse = () => {
+    const g = glisse;
+    glisse = null;
+    document.querySelectorAll(".fantome").forEach((f) => f.remove());
+    document.body.classList.remove("glisse-en-cours");
+    effacerDepot();
+    zone.querySelectorAll(".glisse").forEach((c) => c.classList.remove("glisse"));
+    if (g && report.enAttente) report.demander();
+    return g;
+  };
+
+  /** Où la carte glissée atterrirait : groupe visé et carte qui la suivra (null : fin du groupe). */
+  const cibleDepot = (x: number, y: number, uid: string) => {
+    const el = sous(x, y);
+    const section = el?.closest<HTMLElement>(".groupe-unites");
+    if (!el || !section || !zone.contains(section)) return null;
+    const groupe = section.dataset.groupe ?? "";
+    const carte = el.closest<HTMLElement>(".ucarte");
+    if (carte && carte.dataset.uid !== uid) {
+      const r = carte.getBoundingClientRect();
+      const apres = x > r.left + r.width / 2;
+      let avant: string | null = carte.dataset.uid ?? null;
+      if (apres) {
+        let n = carte.nextElementSibling as HTMLElement | null;
+        while (n && n.dataset.uid === uid) n = n.nextElementSibling as HTMLElement | null;
+        avant = n?.dataset.uid ?? null;
+      }
+      return { groupe, avant, marque: carte, classe: apres ? "depot-apres" : "depot-avant" };
+    }
+    return { groupe, avant: null, marque: section, classe: "depot-fin" };
+  };
+
+  const surAppui = (e: PointerEvent) => {
+    if (glisse || e.button !== 0) return;
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const carte = t.closest<HTMLElement>(".ucarte");
+    if (!carte || !zone.contains(carte) || !carte.dataset.uid) return;
+    if (t.closest("select, input, button, textarea, label")) return;
+    if (e.pointerType === "touch" && !t.closest(".poignee")) return; // au doigt, seule la poignée déplace : le reste fait défiler
+    e.preventDefault();
+    glisse = { uid: carte.dataset.uid, carte, x0: e.clientX, y0: e.clientY, fantome: null, dx: 0, dy: 0, cible: null };
+  };
+
+  const surDeplacement = (e: PointerEvent) => {
+    const g = glisse;
+    if (!g) return;
+    if (!g.fantome) {
+      if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < SEUIL_GLISSE) return;
+      const r = g.carte.getBoundingClientRect();
+      g.dx = g.x0 - r.left;
+      g.dy = g.y0 - r.top;
+      const f = g.carte.cloneNode(true) as HTMLElement;
+      f.classList.add("fantome");
+      f.removeAttribute("data-uid");
+      f.style.width = r.width + "px";
+      document.body.appendChild(f);
+      g.fantome = f;
+      g.carte.classList.add("glisse");
+      document.body.classList.add("glisse-en-cours");
+    }
+    e.preventDefault();
+    g.fantome.style.left = e.clientX - g.dx + "px";
+    g.fantome.style.top = e.clientY - g.dy + "px";
+    effacerDepot();
+    const c = cibleDepot(e.clientX, e.clientY, g.uid);
+    g.cible = c ? { groupe: c.groupe, avant: c.avant } : null;
+    c?.marque.classList.add(c.classe);
+  };
+
+  const surLacher = () => {
+    const g = finirGlisse();
+    if (g?.fantome && g.cible) void bouger(g.uid, g.cible.groupe, g.cible.avant);
+  };
+
+  const surAnnulation = () => void finirGlisse();
+
+  const surEchap = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && glisse) finirGlisse();
+  };
+
   // ---------- événements ----------
 
   const surClic = (e: MouseEvent) => {
@@ -411,6 +517,11 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
   zone.addEventListener("input", surSaisie);
   zone.addEventListener("keydown", surTouche);
   zone.addEventListener("focusout", surSortie);
+  zone.addEventListener("pointerdown", surAppui);
+  document.addEventListener("pointermove", surDeplacement);
+  document.addEventListener("pointerup", surLacher);
+  document.addEventListener("pointercancel", surAnnulation);
+  document.addEventListener("keydown", surEchap);
   const fin = m.abonner(surMagasin);
   rendre();
   return () => {
@@ -420,6 +531,12 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     zone.removeEventListener("input", surSaisie);
     zone.removeEventListener("keydown", surTouche);
     zone.removeEventListener("focusout", surSortie);
+    zone.removeEventListener("pointerdown", surAppui);
+    document.removeEventListener("pointermove", surDeplacement);
+    document.removeEventListener("pointerup", surLacher);
+    document.removeEventListener("pointercancel", surAnnulation);
+    document.removeEventListener("keydown", surEchap);
+    finirGlisse();
     zone.replaceChildren();
   };
 }
