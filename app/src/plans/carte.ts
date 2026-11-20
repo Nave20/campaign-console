@@ -92,7 +92,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
   let nouveau: { lieu: Lieu; x: number; y: number } | null = null; // lieu brouillon posé, pas encore créé
   let relief: Relief | null = null; // relief 3D de l'aperçu en cours
   let boite3d: HTMLElement | null = null;
-  let carte3d: Carte | null | undefined; // dernière carte envoyée au relief
+  let version3d: number | null | undefined; // version de la dernière carte envoyée au relief
   let repli = false; // la 3D a échoué pendant cet aperçu : 2D jusqu'à la sortie
 
   zone.innerHTML = `<div class="carte-paris">
@@ -302,11 +302,20 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
 
   // ---------- aperçu 3D ----------
 
-  /** Envoie au relief la vue des joueurs, seulement si la carte a changé (jamais la carte du MJ). */
+  /**
+   * Envoie au relief la vue des joueurs, seulement si la version de la carte a changé (jamais la carte du MJ ;
+   * le magasin renvoie un nouvel objet à chaque interrogation). Une exception de `maj` vaut une perte : retour en 2D.
+   */
   const majRelief = () => {
-    if (!relief || m.carte === carte3d) return;
-    carte3d = m.carte;
-    relief.maj(construireScene(vueJoueurs(m.carte ?? VIDE), "tous"));
+    if (!relief) return;
+    const v = m.carte ? m.carte.version : null;
+    if (v === version3d) return;
+    version3d = v;
+    try {
+      relief.maj(construireScene(vueJoueurs(m.carte ?? VIDE), "tous"));
+    } catch {
+      arreter3d(true);
+    }
   };
 
   /** Retire le relief et rend la 2D ; `repli` : échec, message affiché et pas de nouvel essai pendant cet aperçu. */
@@ -317,7 +326,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
     r?.detruire();
     boite3d?.remove();
     boite3d = null;
-    carte3d = undefined;
+    version3d = undefined;
     plan.hidden = false;
     appliquerVue(); // les repères étaient mesurés sur un plan caché (largeur nulle)
     if (focus) plan.focus(); // la boîte a disparu : le focus revient au plan 2D
@@ -335,7 +344,12 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
     plan.hidden = true;
     boite3d = boite;
     let perdu = false;
-    const r = fabrique(boite, { mode: "apercu", surPerte: () => { perdu = true; if (boite3d === boite) arreter3d(true); } });
+    let r: Relief | null = null;
+    try {
+      r = fabrique(boite, { mode: "apercu", surPerte: () => { perdu = true; if (boite3d === boite) arreter3d(true); } });
+    } catch {
+      r = null; // une fabrique qui lève vaut un retour null
+    }
     // perte signalée pendant la fabrique : le relief renvoyé est détruit quand même
     if (perdu || !r) {
       r?.detruire();

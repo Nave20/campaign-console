@@ -58,7 +58,11 @@ const INCLINAISON = 0.64;
 const DISTANCE = { centre: 940, apercu: 640 };
 /** Format (largeur / hauteur) pour lequel les distances de base sont réglées. */
 const FORMAT_REF = { centre: 420 / 250, apercu: 900 / 480 };
+/** Rotation automatique par image à 60 images par seconde ; elle suit le temps écoulé (indépendante de la fréquence d'écran). */
 const ROTATION_AUTO = 0.0016;
+const MS_IMAGE = 1000 / 60;
+/** Écart maximal pris en compte entre deux images (évite un saut après une pause). */
+const ECART_MAX = 100;
 const INCL_MIN = 0.35;
 const INCL_MAX = 1.45;
 const DIST_MIN = 380;
@@ -102,15 +106,18 @@ export function creerRelief(
 
   // Boucle : une seule chaîne requestAnimationFrame.
   let raf = 0;
+  let dernierT: number | null = null;
   const ajuster = () => {
     if (boucleActive(etat)) { if (!raf) raf = requestAnimationFrame(image); }
-    else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    else { if (raf) { cancelAnimationFrame(raf); raf = 0; } dernierT = null; }
   };
   const salir = () => { etat.sale = true; ajuster(); };
-  function image() {
+  function image(t: number) {
     raf = 0;
-    if (!boucleActive(etat)) return;
-    if (etat.tourne) vue.rotation += ROTATION_AUTO;
+    if (!boucleActive(etat)) { dernierT = null; return; }
+    const ecart = dernierT === null ? MS_IMAGE : Math.min(ECART_MAX, Math.max(0, t - dernierT));
+    dernierT = t;
+    if (etat.tourne) vue.rotation += ROTATION_AUTO * (ecart / MS_IMAGE);
     m.orienter(vue.rotation, vue.inclinaison, vue.distance * facteurFormat);
     m.rendre();
     if (noms.length) placerNoms();

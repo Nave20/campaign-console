@@ -166,6 +166,9 @@ input, select, textarea {
   pointer-events: none;
 }
 
+/* Un panneau dans un plan ouvert (fiche d'un front, formulaire de décision) ancre son liseré sur lui-même, pas sur la carte de l'orbite. */
+.ouvert .panneau { position: relative; }
+
 /* Cadre de visée : quatre coins, décor pur. */
 .cadre-visee { position: absolute; inset: 6px; pointer-events: none; z-index: 1; }
 .cadre-visee i { position: absolute; width: var(--cadre-taille); height: var(--cadre-taille); border: 2px solid var(--accent); opacity: var(--cadre-opacite); }
@@ -219,8 +222,9 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .plan-ouvert .centre { display: none; }
 
 /* Cœur : anneaux et relief sous la date, jamais sur les données. */
-/* La date occupe le haut du cœur (vers 20 % de sa hauteur) ; le relief commence plus bas. */
-.centre { z-index: 1; top: calc(50% - var(--taille-coeur) * 0.3); }
+/* La date occupe le haut du cœur (vers 20 % de sa hauteur) ; le relief commence plus bas. Sans cœur, elle reste centrée. */
+.centre { z-index: 1; }
+.coeur + .centre { top: calc(50% - var(--taille-coeur) * 0.3); }
 .coeur {
   position: absolute;
   left: 50%;

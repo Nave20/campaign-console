@@ -35,11 +35,13 @@ const dernier = <T>(t: T[]): T => t[t.length - 1];
 /** rAF simulé : les images ne partent que sur `images()`. */
 let attente = new Map<number, FrameRequestCallback>();
 let prochain = 1;
-function images(n = 1) {
+let horloge = 1000;
+function images(n = 1, pas = 1000 / 60) {
   for (let k = 0; k < n; k++) {
     const lot = [...attente.entries()];
     attente = new Map();
-    for (const [, cb] of lot) cb(0);
+    horloge += pas;
+    for (const [, cb] of lot) cb(horloge);
   }
 }
 
@@ -132,6 +134,22 @@ describe("creerRelief", () => {
     expect(dernier(f.appels.orient).slice(1)).toEqual([0.64, 940]);
     expect(boite.hasAttribute("tabindex")).toBe(false);
     expect(boite.querySelector(".nom-lieu")).toBeNull();
+    r.detruire();
+  });
+
+  it("rotation_suit_le_temps_ecoule", () => {
+    const f = fauxMoteur();
+    const r = creerRelief(boite, { mode: "centre" }, f.fabrique)!;
+    const rot = () => f.appels.orient.map((o) => o[0]);
+    images(2, 1000 / 60);
+    let a = rot();
+    expect(a[a.length - 1] - a[a.length - 2]).toBeCloseTo(0.0016, 6);
+    images(2, 1000 / 144);
+    a = rot();
+    expect(a[a.length - 1] - a[a.length - 2]).toBeCloseTo(0.0016 * 60 / 144, 6);
+    images(2, 5000); // après une pause : écart borné à 100 ms
+    a = rot();
+    expect(a[a.length - 1] - a[a.length - 2]).toBeCloseTo(0.0016 * 6, 6);
     r.detruire();
   });
 

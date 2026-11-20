@@ -47,7 +47,7 @@ export class Orbite {
   private observateur: ResizeObserver | null = null;
   private coeur: HTMLElement | null = null;
   private relief: Relief | null = null;
-  private derniereCarte: unknown = undefined;
+  private derniereVersion: number | null | undefined = undefined;
   private surTouche = (e: KeyboardEvent) => this.touche(e);
   private surRedim = () => this.disposer();
 
@@ -141,6 +141,7 @@ export class Orbite {
     this.relief?.pause(false);
     this.racine.classList.remove("plan-ouvert");
     for (const carte of this.cartes.values()) carte.classList.remove("actif");
+    this.majRelief(); // la carte a pu changer pendant l'ouverture d'un plan
     this.disposer();
   }
 
@@ -166,20 +167,41 @@ export class Orbite {
     this.scene.append(coeur);
     this.coeur = coeur;
     let perdu = false;
-    const retirer = () => { perdu = true; this.relief?.detruire(); this.relief = null; this.coeur?.remove(); this.coeur = null; };
-    const relief = fabrique(boite, { mode: "centre", surPerte: retirer });
-    if (perdu) return;
-    if (!relief) { retirer(); return; }
+    let relief: Relief | null = null;
+    try {
+      relief = fabrique(boite, { mode: "centre", surPerte: () => { perdu = true; this.retirerCoeur(); } });
+    } catch {
+      relief = null; // une fabrique qui lève vaut un retour null
+    }
+    if (perdu) { relief?.detruire(); return; } // perte signalée pendant la fabrique : le relief renvoyé est détruit
+    if (!relief) { this.retirerCoeur(); return; }
     this.relief = relief;
     this.majRelief();
   }
 
-  /** Une mise à jour du relief seulement quand la carte a changé (même objet : rien). */
+  private retirerCoeur() {
+    this.relief?.detruire();
+    this.relief = null;
+    this.coeur?.remove();
+    this.coeur = null;
+  }
+
+  /**
+   * Une mise à jour du relief seulement quand la version de la carte a changé (le magasin renvoie un nouvel objet
+   * à chaque interrogation). Aucune mise à jour tant qu'un plan est ouvert : `accueil()` rattrape.
+   * Une exception de `maj` vaut une perte : le relief est retiré, les résumés restent rendus.
+   */
   private majRelief() {
+    if (!this.relief || this.actif !== null) return;
     const k = this.magasin.carte;
-    if (!this.relief || k === this.derniereCarte) return;
-    this.derniereCarte = k;
-    this.relief.maj(construireScene(k, "reveles"));
+    const v = k ? k.version : null;
+    if (v === this.derniereVersion) return;
+    this.derniereVersion = v;
+    try {
+      this.relief.maj(construireScene(k, "reveles"));
+    } catch {
+      this.retirerCoeur();
+    }
   }
 
   private fermerZone() {

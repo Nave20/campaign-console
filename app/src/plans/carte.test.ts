@@ -639,6 +639,49 @@ describe("plan Carte, aperçu 3D", () => {
     expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
   });
 
+  it("fabrique_qui_leve_reste_2d_sans_reessai", () => {
+    const m = new Magasin();
+    m.carte = carteEssai();
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    const fabrique = vi.fn((): Relief | null => { throw new Error("WebGL"); });
+    ouvrirCarte(zone, m, { montrer: vi.fn() } as unknown as Api, fabrique);
+    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    expect(svgPlan(zone).hidden).toBe(false);
+    expect(zone.querySelector(".carte-apercu-3d")).toBeNull();
+    expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
+    m.appliquerCarte({ ...carteEssai(), version: 2 });
+    expect(fabrique).toHaveBeenCalledTimes(1);
+    expect(zone.querySelectorAll(".carte-apercu-3d")).toHaveLength(0);
+  });
+
+  it("maj_qui_leve_retour_2d_et_rendu_continue", () => {
+    const m = new Magasin();
+    m.carte = carteEssai();
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    const detruire = vi.fn();
+    const fabrique = vi.fn((): Relief => ({ maj: () => { throw new Error("maj"); }, pause: vi.fn(), zoomer: vi.fn(), recentrer: vi.fn(), detruire }));
+    ouvrirCarte(zone, m, { montrer: vi.fn() } as unknown as Api, fabrique);
+    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    expect(detruire).toHaveBeenCalledTimes(1);
+    expect(svgPlan(zone).hidden).toBe(false);
+    expect(zone.querySelector(".carte-apercu-3d")).toBeNull();
+    expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
+    m.appliquerCarte({ ...carteEssai(), version: 2 });
+    expect(fabrique).toHaveBeenCalledTimes(1);
+    expect(zone.querySelector("[aria-label='Aperçu joueurs']")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("deux_objets_de_meme_version_une_seule_maj", () => {
+    const { m, basculer, crees } = monter3d();
+    basculer();
+    const avant = crees[0].r.maj.mock.calls.length;
+    m.carte = { ...m.carte! };
+    (m as unknown as { prevenir(): void }).prevenir();
+    expect(crees[0].r.maj.mock.calls.length).toBe(avant);
+  });
+
   it("zoom_en_apercu", () => {
     const { zone, basculer, crees } = monter3d();
     basculer();

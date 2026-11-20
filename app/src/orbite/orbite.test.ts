@@ -193,6 +193,86 @@ describe("Orbite : relief du centre", () => {
     expect(j.detruit).toBe(1);
   });
 
+  it("fabrique_qui_leve_date_seule", () => {
+    const o = monter(plansCarte(), { centre: "carte", relief: () => { throw new Error("WebGL"); } });
+    expect(document.querySelector(".coeur")).toBeNull();
+    expect(document.querySelector(".centre")!.textContent).toContain("En attente du serveur");
+    o.detruire();
+  });
+
+  it("perte_pendant_la_fabrique_detruit_le_relief", () => {
+    const { j } = fauxRelief();
+    let o!: Orbite;
+    const fabrique: FabriqueRelief = (_b, opt) => {
+      opt.surPerte!();
+      return { maj() {}, pause() {}, zoomer() {}, recentrer() {}, detruire: () => { j.detruit++; } };
+    };
+    o = monter(plansCarte(), { centre: "carte", relief: fabrique });
+    expect(j.detruit).toBe(1);
+    expect(document.querySelector(".coeur")).toBeNull();
+    o.detruire();
+    expect(j.detruit).toBe(1);
+  });
+
+  it("maj_qui_leve_laisse_les_resumes", () => {
+    let detruit = 0;
+    const fabrique: FabriqueRelief = () => ({
+      maj() { throw new Error("maj"); }, pause() {}, zoomer() {}, recentrer() {}, detruire: () => { detruit++; },
+    });
+    const m = new Magasin();
+    const o = monter([{ id: "carte", titre: "Carte", resume: () => ({ lignes: ["Résumé essai"], chiffres: "" }), ouvrir: () => () => {} }], { centre: "carte", relief: fabrique }, m);
+    expect(detruit).toBe(1);
+    expect(document.querySelector(".coeur")).toBeNull();
+    expect(document.querySelector(".reduit")!.textContent).toContain("Résumé essai");
+    o.detruire();
+  });
+
+  it("maj_qui_leve_plus_tard_laisse_les_resumes", () => {
+    let leve = false, detruit = 0;
+    const fabrique: FabriqueRelief = () => ({
+      maj() { if (leve) throw new Error("maj"); }, pause() {}, zoomer() {}, recentrer() {}, detruire: () => { detruit++; },
+    });
+    const m = new Magasin();
+    const o = monter([{ id: "carte", titre: "Carte", resume: () => ({ lignes: [`Version ${m.carte?.version ?? 0}`], chiffres: "" }), ouvrir: () => () => {} }], { centre: "carte", relief: fabrique }, m);
+    leve = true;
+    m.appliquerCarte(carte({ version: 7 }));
+    expect(detruit).toBe(1);
+    expect(document.querySelector(".coeur")).toBeNull();
+    expect(document.querySelector(".reduit")!.textContent).toContain("Version 7");
+    o.detruire();
+  });
+
+  it("deux_objets_de_meme_version_une_seule_maj", () => {
+    const { j, fabrique } = fauxRelief();
+    const m = new Magasin();
+    m.carte = carte({ version: 3 });
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
+    expect(j.maj).toHaveLength(1);
+    m.carte = { ...m.carte! };
+    (m as unknown as { prevenir(): void }).prevenir();
+    m.carte = { ...m.carte! };
+    (m as unknown as { prevenir(): void }).prevenir();
+    expect(j.maj).toHaveLength(1);
+    o.detruire();
+  });
+
+  it("plan_ouvert_aucune_maj_puis_une_a_l_accueil", () => {
+    const { j, fabrique } = fauxRelief();
+    const m = new Magasin();
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
+    expect(j.maj).toHaveLength(1);
+    o.ouvrir("carte");
+    m.appliquerCarte(carte({ version: 9 }));
+    m.appliquerCarte(carte({ version: 10 }));
+    expect(j.maj).toHaveLength(1);
+    o.accueil();
+    expect(j.maj).toHaveLength(2);
+    o.ouvrir("carte");
+    o.accueil();
+    expect(j.maj).toHaveLength(2);
+    o.detruire();
+  });
+
   it("sans_webgl_date_seule", () => {
     const o = monter(plansCarte(), { centre: "carte", relief: () => null });
     const centre = document.querySelector<HTMLElement>(".centre")!;
