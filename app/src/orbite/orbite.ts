@@ -33,7 +33,7 @@ export class Orbite {
     const accueil = document.createElement("button");
     accueil.type = "button";
     accueil.className = "bouton-accueil";
-    accueil.textContent = "← Accueil (Échap)";
+    accueil.textContent = "← Accueil (0 ou Échap)";
     accueil.addEventListener("click", () => this.accueil());
     this.scene.append(accueil);
 
@@ -120,7 +120,8 @@ export class Orbite {
       if (e.key === "Escape") (e.target as HTMLElement).blur();
       return;
     }
-    if (e.key === "Escape") {
+    if (e.key === "Escape" || e.key === "0") {
+      e.preventDefault();
       this.accueil();
       return;
     }

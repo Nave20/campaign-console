@@ -35,6 +35,15 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("clavier : 0 revient à l'écran principal", () => {
+    const o = monter(plansFactices(3));
+    touche("2");
+    expect(o.actif).toBe("p2");
+    touche("0");
+    expect(o.actif).toBeNull();
+    o.detruire();
+  });
+
   it("pas de raccourci dans un champ", () => {
     const o = monter(plansFactices(4));
     const champ = document.createElement("input");
