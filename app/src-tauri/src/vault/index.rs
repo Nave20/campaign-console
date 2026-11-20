@@ -204,19 +204,49 @@ impl Index {
             return Err("Chemin de note refusé : il sort des dossiers de notes.".to_string());
         }
         let e = self.notes.get(&cle).ok_or_else(|| "Note introuvable dans la vault.".to_string())?;
-        let portrait = e
-            .note
-            .proprietes
-            .iter()
-            .find(|(k, _)| k == "portrait")
-            .and_then(|(_, v)| textes_de(v).into_iter().next())
+        // Chemin indexé (non canonique) pour l'interface, après contrôle du confinement.
+        let portrait = lien_portrait(&e.note)
             .and_then(|lien| self.image(&lien))
+            .filter(|p| self.confiner(p).is_some())
             .map(|p| p.to_string_lossy().into_owned());
         Ok(NoteComplete { chemin: cle, note: e.note.clone(), portrait })
     }
 
+    pub fn reglages(&self) -> &Reglages {
+        &self.reglages
+    }
+
+    /// Chemin canonique de `image` s'il est encore dans un dossier d'images configuré
+    /// (canonique lui aussi) ; sinon `None`. Rattrape un fichier remplacé par un lien
+    /// symbolique depuis l'indexation, ou disparu.
+    pub fn confiner(&self, image: &Path) -> Option<PathBuf> {
+        let reel = fs::canonicalize(image).ok().filter(|p| p.is_file())?;
+        self.reglages
+            .dossiers_images
+            .iter()
+            .filter_map(|d| fs::canonicalize(d).ok())
+            .any(|d| reel.starts_with(&d))
+            .then_some(reel)
+    }
+
+    /// Portrait d'une note, prêt à être copié : chemin canonique, confiné aux dossiers d'images.
+    pub fn portrait_a_copier(&self, chemin_note: &str) -> Result<PathBuf, String> {
+        let n = self.note(chemin_note)?;
+        let e = &self.notes[&n.chemin];
+        let lien = lien_portrait(&e.note).ok_or_else(|| "Cette note n'a pas de portrait.".to_string())?;
+        let image = self
+            .image(&lien)
+            .ok_or_else(|| format!("Portrait introuvable dans les dossiers d'images : {lien}"))?;
+        self.confiner(&image)
+            .ok_or_else(|| "Portrait refusé : il sort des dossiers d'images.".to_string())
+    }
+
     /// Résout `[[X.jpg]]`, `![[X.jpg|200]]` ou un chemin simple, par nom de fichier seul.
+    /// Une adresse (`://`) n'est jamais résolue.
     pub fn image(&self, lien: &str) -> Option<PathBuf> {
+        if lien.contains("://") {
+            return None;
+        }
         let mut s = lien.trim().trim_start_matches('!');
         if let Some(interieur) = s.strip_prefix("[[").and_then(|r| r.strip_suffix("]]")) {
             s = interieur;
@@ -242,6 +272,13 @@ fn score_terme(e: &Entree, terme: &str) -> Option<u32> {
     } else {
         None
     }
+}
+
+fn lien_portrait(note: &Note) -> Option<String> {
+    note.proprietes
+        .iter()
+        .find(|(k, _)| k == "portrait")
+        .and_then(|(_, v)| textes_de(v).into_iter().next())
 }
 
 fn textes_de(v: &Valeur) -> Vec<String> {
@@ -461,6 +498,33 @@ mod tests {
         assert_eq!(idx.image("[[..]]"), None);
         // Seul le nom de fichier compte : l'image du dossier configuré reste servie.
         assert!(idx.image("[[../Images/ok.png]]").is_some());
+        // Une adresse ne désigne jamais une image locale du même nom.
+        assert_eq!(idx.image("https://exemple.test/ok.png"), None);
+        assert_eq!(idx.image("![[file://ailleurs/ok.png]]"), None);
+    }
+
+    #[test]
+    fn portrait_confine() {
+        let v = Vault::nouvelle("confine");
+        v.ecrire("Projets/Jean Essai.md", "---\nportrait: \"[[Jean Essai.jpg]]\"\n---\n");
+        v.ecrire("Projets/Sans Portrait.md", "rien");
+        let img = v.ecrire("Images/Jean Essai.jpg", "faux");
+        let dehors = v.ecrire("dehors.jpg", "faux");
+        let mut idx = Index::new(&v.reglages());
+        idx.rafraichir();
+        assert!(idx.confiner(&img).is_some());
+        assert_eq!(idx.confiner(&dehors), None);
+        assert_eq!(idx.confiner(&v.racine.join("Images").join("..").join("dehors.jpg")), None);
+
+        let p = idx.portrait_a_copier("Projets/Jean Essai.md").unwrap();
+        assert_eq!(p, fs::canonicalize(&img).unwrap());
+        assert!(idx.portrait_a_copier("Projets/Sans Portrait.md").unwrap_err().contains("portrait"));
+        assert!(idx.portrait_a_copier("../dehors.md").is_err());
+
+        // L'image a disparu depuis l'indexation : plus de portrait, rien n'est lu.
+        fs::remove_file(&img).unwrap();
+        assert_eq!(idx.note("Projets/Jean Essai.md").unwrap().portrait, None);
+        assert!(idx.portrait_a_copier("Projets/Jean Essai.md").is_err());
     }
 
     #[test]
@@ -498,6 +562,16 @@ mod tests {
         assert_eq!(r.dossiers_notes, vec![v.racine.join("Notes")]);
         assert_eq!(r.dossiers_images, vec![v.racine.clone()]);
         assert_eq!(r.campagne.as_deref(), Some("Essai"));
+        // Dossiers absolus ou remontants : ignorés.
+        let json = serde_json::json!({
+            "racine": v.racine.to_string_lossy(),
+            "dossiers_notes": ["..", "C:\\Ailleurs"],
+            "dossiers_images": ["Images", "C:\\Ailleurs", "../Dehors", "Images/../..", "\\Racine", "C:Relatif"]
+        });
+        let f = v.ecrire("vault2.json", &json.to_string());
+        let r = Reglages::charger(&f);
+        assert_eq!(r.dossiers_images, vec![v.racine.join("Images")]);
+        assert_eq!(r.dossiers_notes, vec![v.racine.join("Projets")]);
         // JSON illisible : valeurs par défaut.
         let casse = v.ecrire("casse.json", "{pas du json");
         assert_eq!(Reglages::charger(&casse).campagne, None);

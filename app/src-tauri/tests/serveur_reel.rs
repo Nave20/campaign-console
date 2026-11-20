@@ -1,6 +1,6 @@
 //! Lance le vrai serveur Python du dépôt sur un port libre, avec un fichier de données temporaire.
 use campaign_console_lib::gardien::{ErreurLancement, Lanceur, Sondage, Sonde};
-use campaign_console_lib::serveur::{ConfigServeur, LanceurPython, SondeHttp};
+use campaign_console_lib::serveur::{poster_diffusion, ConfigServeur, ErreurDiffusion, LanceurPython, SondeHttp};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -95,4 +95,23 @@ fn ecoute_muette_incertaine() {
         }
     });
     assert_eq!(SondeHttp { port }.sonder(), Sondage::Incertain);
+}
+
+#[test]
+fn diffusion_au_vrai_serveur() {
+    let port = port_libre();
+    let l = LanceurPython { config: config(port, dossier_temp("diffusion").join("data.json")) };
+    let mut p = l.lancer().expect("lancement");
+    let sonde = SondeHttp { port };
+    let limite = Instant::now() + Duration::from_secs(10);
+    while sonde.sonder() != Sondage::ControlRoom {
+        assert!(Instant::now() < limite, "pas de réponse en 10 s : {}", p.erreurs());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let ok = poster_diffusion(port, "campaign-console/portraits/0123456789abcdef.jpg");
+    let refus = poster_diffusion(port, "../secret.jpg");
+    p.tuer();
+    assert_eq!(ok, Ok(()));
+    assert!(matches!(refus, Err(ErreurDiffusion::Refus(m)) if m.contains("image")));
+    assert_eq!(poster_diffusion(port_libre(), "x.jpg"), Err(ErreurDiffusion::Eteint));
 }
