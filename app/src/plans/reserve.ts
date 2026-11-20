@@ -30,6 +30,8 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
   let modifie = false; // un champ de texte rendu a été modifié depuis le dernier rendu
   let reporte = false; // un rendu attend la sortie de ce champ
   const saisies = new Map<string, string>(); // texte tapé pas encore enregistré, par champ
+  const enVol = new Set<string>(); // écritures de champ en cours
+  const echecs = new Set<string>(); // dernières écritures refusées : le texte tapé reste
   let vu: (number | string | null)[] = [];
 
   zone.innerHTML = `<div class="reserve">
@@ -362,10 +364,17 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
       modifie = false;
       afficherErreur("");
       const id = el.dataset.mission;
-      saisies.set("mission:" + id, el.value);
+      const cle = "mission:" + id;
+      saisies.set(cle, el.value);
+      enVol.add(cle);
+      echecs.delete(cle);
       return void ecrire(id, { mission: el.value.trim() }).then((ok) => {
-        if (ok) saisies.delete("mission:" + id);
-        else rendre();
+        enVol.delete(cle);
+        if (ok) saisies.delete(cle);
+        else {
+          echecs.add(cle);
+          rendre();
+        }
       });
     } else if (el instanceof HTMLInputElement && el.dataset.retour) {
       afficherErreur("");
@@ -391,6 +400,11 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
    *  mousedown et mouseup : le rendu reporté se fait après l'action (voir surClic). */
   const surSortie = (e: FocusEvent) => {
     modifie = false;
+    const sorti = e.target;
+    if (sorti instanceof HTMLTextAreaElement && sorti.dataset.mission) {
+      const cle = "mission:" + sorti.dataset.mission;
+      if (!enVol.has(cle) && !echecs.has(cle)) saisies.delete(cle); // saisie abandonnée : le serveur reprend la main
+    }
     const vers = e.relatedTarget;
     if (reporte && !(vers instanceof Node && zone.contains(vers))) rendre();
   };

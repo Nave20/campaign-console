@@ -218,6 +218,19 @@ describe("plan Réserve", () => {
     expect(api.ecrireEtat).toHaveBeenCalledWith({ dernier: { front: "", texte: "A : unité perdue", date: "2019-04-20" } });
   });
 
+  it("saisie_abandonnee_oubliee", () => {
+    const { m, zone } = monter({ a: unite({ nom: "A", statut: "engage", retour: "2019-06-01", mission: "origine" }) });
+    const t = zone.querySelector<HTMLTextAreaElement>("textarea[data-mission]")!;
+    t.focus();
+    t.value = "x";
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+    t.value = "origine";
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+    t.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    m.appliquerUnites(lot({ a: unite({ nom: "A", statut: "engage", retour: "2019-06-01", mission: "nouvelle" }) }, 2));
+    expect(zone.querySelector<HTMLTextAreaElement>("textarea[data-mission]")!.value).toBe("nouvelle");
+  });
+
   it("echec_affiche", async () => {
     const { zone, api } = monter({ a: unite({ nom: "A" }) });
     api.modifierUnite.mockRejectedValueOnce(new ErreurServeur(400, "statut : valeur refusée"));
