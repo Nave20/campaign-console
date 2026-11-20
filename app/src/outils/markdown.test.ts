@@ -51,4 +51,13 @@ describe("rendreMarkdown", () => {
     expect(b).not.toContain("<button");
     expect(b).toContain("ici &lt;b&gt;");
   });
+  it("apostrophe dans la cible : coupe sur le texte brut, puis échappement", () => {
+    const a = rendreMarkdown("[[L'Ombre]]");
+    expect(a).toContain('data-note="L&#39;Ombre">L&#39;Ombre</button>');
+    const b = rendreMarkdown("[[L'Ombre#Histoire]]");
+    expect(b).toContain('data-note="L&#39;Ombre">L&#39;Ombre › Histoire</button>');
+    const c = rendreMarkdown('[[a"b<c#S]]');
+    expect(c).toContain('data-note="a&quot;b&lt;c">a&quot;b&lt;c › S</button>');
+    expect(c).not.toContain("<c");
+  });
 });

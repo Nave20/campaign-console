@@ -202,6 +202,17 @@ describe("plan Vault", () => {
     expect(appel).toHaveBeenCalledWith("vault_note", { chemin: "PNJ/Autre Essai.md" });
   });
 
+  it("lien [[L'Essai#Section]] cliqué : recherche « L'Essai »", async () => {
+    const appel = appelFactice({ vault_note: () => ({ ...NOTES["PNJ/Jean Essai.md"], note: { ...NOTES["PNJ/Jean Essai.md"].note, corps: "[[L'Essai#Section]]" } }) });
+    const { zone } = monter(appel);
+    await vi.advanceTimersByTimeAsync(0);
+    zone.querySelector<HTMLElement>("[role=option]")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    zone.querySelector<HTMLElement>(".lien-note")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appel).toHaveBeenCalledWith("vault_chercher", { requete: "L'Essai" });
+  });
+
   it("note ouverte : aria-current et marqueur visible, pas seulement la couleur", async () => {
     const appel = appelFactice();
     const { zone } = monter(appel);
