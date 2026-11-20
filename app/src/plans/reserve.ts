@@ -29,6 +29,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
   let editee: string | null = null;
   let modifie = false; // un champ de texte rendu a été modifié depuis le dernier rendu
   let reporte = false; // un rendu attend la sortie de ce champ
+  const saisies = new Map<string, string>(); // texte tapé pas encore enregistré, par champ
   let vu: (number | string | null)[] = [];
 
   zone.innerHTML = `<div class="reserve">
@@ -116,7 +117,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
       ${u.repere ? `<div class="infos">Sur la carte : ${esc(nomLieu(u.repere))} <button type="button" class="petit" data-rappeler="${esc(id)}">Rappeler</button></div>` : ""}
       ${u.residence ? `<div class="infos">Résidence : ${esc(nomLieu(u.residence))}</div>` : ""}
       ${revenu ? `<div class="infos revenue">Revenue le ${esc(dateLongue(u.retour ?? ""))}</div>` : ""}
-      ${engagee ? `<label class="infos bloc-champ">Où ils sont engagés <textarea rows="2" maxlength="300" data-mission="${esc(id)}">${esc(u.mission ?? "")}</textarea></label>
+      ${engagee ? `<label class="infos bloc-champ">Où ils sont engagés <textarea rows="2" maxlength="300" data-mission="${esc(id)}">${esc(saisies.get("mission:" + id) ?? u.mission ?? "")}</textarea></label>
         <label class="infos">Retour <input type="date" data-retour="${esc(id)}" value="${esc(u.retour ?? "")}" min="${DATE_MIN}" max="${DATE_MAX}"></label>` : ""}
       <div class="commandes">
         <select data-statut-unite="${esc(id)}" aria-label="Statut de ${nom}">${Object.entries(STATUTS_UNITE).map(([k, v]) => `<option value="${k}"${k === u.statut ? " selected" : ""}>${v}</option>`).join("")}</select>
@@ -159,6 +160,8 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     rendreCompteurs(us, c.date_jeu);
     rendreCrises(c, us, unites);
     rendreUnites(unites, c.date_jeu);
+    const presents = new Set([...zone.querySelectorAll<HTMLElement>("textarea[data-mission]")].map((t) => "mission:" + t.dataset.mission));
+    for (const cle of [...saisies.keys()]) if (!presents.has(cle)) saisies.delete(cle);
     rendreFocus(zone, focus);
     if (zone.parentElement) zone.parentElement.scrollTop = defile;
   };
@@ -305,7 +308,10 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
       if (!u) return viderFormulaire();
       const patch: Partial<Unite> = statut === u.statut ? { ...base } : { ...base, ...patchStatut(u, statut, date()) };
       if (patch.statut === "vide") Object.assign(patch, { membres: 0, force: 0 });
-      if (await ecrire(id, patch)) viderFormulaire();
+      if (await ecrire(id, patch)) {
+        viderFormulaire();
+        if (patch.statut === "perdu") await noter("", `${nom} : unité perdue`);
+      }
       return;
     }
     const id = nouvelId(nom, Object.keys(unites), "unite");
@@ -324,6 +330,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b || !zone.contains(b)) return;
     const d = b.dataset;
+    if (reporte) queueMicrotask(() => { if (reporte) rendre(); });
     if (d.retirer) return void changerStatut(d.retirer, "disponible");
     if (d.bouger && d.uid) return decaler(d.uid, Number(d.bouger));
     if (d.rappeler) {
@@ -354,7 +361,12 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     } else if (el instanceof HTMLTextAreaElement && el.dataset.mission) {
       modifie = false;
       afficherErreur("");
-      return void ecrire(el.dataset.mission, { mission: el.value.trim() });
+      const id = el.dataset.mission;
+      saisies.set("mission:" + id, el.value);
+      return void ecrire(id, { mission: el.value.trim() }).then((ok) => {
+        if (ok) saisies.delete("mission:" + id);
+        else rendre();
+      });
     } else if (el instanceof HTMLInputElement && el.dataset.retour) {
       afficherErreur("");
       return void ecrire(el.dataset.retour, { retour: el.value });
@@ -364,6 +376,7 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
   const surSaisie = (e: Event) => {
     const el = e.target as HTMLElement;
     if (el === champ("nom")) afficherErreur("");
+    if (el instanceof HTMLTextAreaElement && el.dataset.mission) saisies.set("mission:" + el.dataset.mission, el.value);
     if (el.closest(ZONES_RENDU) && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === "text"))) modifie = true;
   };
 
@@ -374,9 +387,12 @@ export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautAp
     }
   };
 
-  const surSortie = () => {
+  /** Si le focus passe à un autre élément du plan (un bouton qu'on clique), on ne remplace pas le DOM entre
+   *  mousedown et mouseup : le rendu reporté se fait après l'action (voir surClic). */
+  const surSortie = (e: FocusEvent) => {
     modifie = false;
-    if (reporte) rendre();
+    const vers = e.relatedTarget;
+    if (reporte && !(vers instanceof Node && zone.contains(vers))) rendre();
   };
 
   zone.addEventListener("click", surClic);
