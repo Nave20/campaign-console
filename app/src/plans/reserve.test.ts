@@ -337,6 +337,17 @@ describe("glisser-déposer", () => {
     expect(zone.querySelector(".glisse, .depot-fin")).toBeNull();
   });
 
+  it("fantome_inerte_et_masque", () => {
+    const { zone, viser } = monterGlisse();
+    demarrer(zone, "a");
+    viser(zone.querySelector("[data-groupe='Groupe B']"));
+    evt("pointermove", 40, 40);
+    const f = document.querySelector<HTMLElement>(".fantome")!;
+    expect(f.getAttribute("aria-hidden")).toBe("true");
+    expect(f.hasAttribute("inert") || (f as HTMLElement & { inert?: boolean }).inert === true).toBe(true);
+    evt("pointerup", 40, 40);
+  });
+
   it("pas_de_glisser_depuis_un_bouton", async () => {
     const { zone, api, viser } = monterGlisse();
     evt("pointerdown", 10, 10, zone.querySelector("[data-bouger='1'][data-uid=a]")!);

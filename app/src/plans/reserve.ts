@@ -407,6 +407,8 @@ export function ouvrirReserve(
       const f = g.carte.cloneNode(true) as HTMLElement;
       f.classList.add("fantome");
       f.removeAttribute("data-uid");
+      f.setAttribute("aria-hidden", "true"); // simple image du glissé : ni lecteur d'écran, ni focus, ni clic
+      f.setAttribute("inert", "");
       f.style.width = r.width + "px";
       document.body.appendChild(f);
       g.fantome = f;
