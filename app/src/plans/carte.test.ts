@@ -32,6 +32,12 @@ const clic = (el: Element | null) => el!.dispatchEvent(new MouseEvent("click", {
 const txt = (z: HTMLElement) => z.textContent!.replace(/\s+/g, " ");
 
 describe("plan Carte", () => {
+  it("conteneur_sans_classe_d_orbite", () => {
+    const { zone } = monter();
+    expect(zone.querySelector(".carte-plan")).toBeNull();
+    expect(zone.querySelector(".carte-paris")).not.toBeNull();
+  });
+
   it("trace_80_quartiers", () => {
     const { zone } = monter();
     expect(zone.querySelectorAll("path[data-qu]")).toHaveLength(80);

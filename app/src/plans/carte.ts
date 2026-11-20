@@ -95,7 +95,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
   let carte3d: Carte | null | undefined; // dernière carte envoyée au relief
   let repli = false; // la 3D a échoué pendant cet aperçu : 2D jusqu'à la sortie
 
-  zone.innerHTML = `<div class="carte-plan">
+  zone.innerHTML = `<div class="carte-paris">
     <div class="carte-outils">
       <input type="search" placeholder="Chercher un lieu" aria-label="Chercher un lieu" autocomplete="off">
       <button type="button" class="petit" data-poser aria-pressed="false">Poser un lieu</button>
