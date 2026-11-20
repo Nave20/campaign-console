@@ -134,4 +134,16 @@ describe("plan Fronts", () => {
     await attendre();
     expect(api.ecrireEtat).toHaveBeenCalledWith({ date_jeu: "2019-05-02" });
   });
+
+  it("defilement_conserve_dans_la_zone_ouverte", () => {
+    const { m, zone } = monter(essai());
+    // jsdom ne borne pas le défilement : on simule le navigateur, où remplacer le contenu remet la zone en haut
+    let haut = 0;
+    Object.defineProperty(zone, "scrollTop", { get: () => haut, set: (v: number) => { haut = v; }, configurable: true });
+    const decrire = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")!;
+    Object.defineProperty(zone, "innerHTML", { get: () => decrire.get!.call(zone), set: (v: string) => { decrire.set!.call(zone, v); haut = 0; }, configurable: true });
+    zone.scrollTop = 120;
+    m.appliquer(essai({ version: 99 }));
+    expect(zone.scrollTop).toBe(120);
+  });
 });

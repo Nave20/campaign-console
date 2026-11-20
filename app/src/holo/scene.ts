@@ -21,9 +21,9 @@ const HAUT_NEUTRE = 7;
 
 /**
  * Relief de Paris : un quartier par entrée de `GEO.qu`, teinté par sa faction (la hauteur porte l'information,
- * pas la couleur seule). `"reveles"` garde les lieux `pj`, `"tous"` garde tous les lieux (aperçu joueurs).
+ * pas la couleur seule). `"reveles"` garde les lieux `pj`, `"tous"` garde tous les lieux (aperçu joueurs), `"aucun"` n'en garde aucun (centre de l'accueil).
  */
-export function construireScene(k: Carte | null, lieux: "reveles" | "tous"): SceneParis {
+export function construireScene(k: Carte | null, lieux: "reveles" | "tous" | "aucun"): SceneParis {
   const quartiers = Object.entries(GEO.qu).map(([code, q]): ZoneRelief => {
     const couleur = k ? k.factions[controleQuartier(k, code)]?.couleur ?? null : null;
     return { code, anneaux: anneaux(q.d), couleur, hauteur: couleur ? HAUT_CONTROLE : HAUT_NEUTRE };
@@ -33,7 +33,7 @@ export function construireScene(k: Carte | null, lieux: "reveles" | "tous"): Sce
   const seine = anneaux(GEO.seine).flat();
   const places: LieuRelief[] = [];
   for (const [id, l] of Object.entries(k?.lieux ?? {})) {
-    if (lieux === "reveles" && !l.pj) continue;
+    if (lieux === "aucun" || (lieux === "reveles" && !l.pj)) continue;
     if (!Number.isFinite(l.lon) || !Number.isFinite(l.lat) || !dansBornes(l.lon, l.lat)) continue;
     const [x, y] = versXY(l.lon, l.lat);
     places.push({ id, nom: l.nom, x, y });

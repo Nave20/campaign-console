@@ -31,6 +31,12 @@ const HORS_PARIS = "Hors de Paris : pose impossible ici.";
 const SANS_3D = "Aperçu 3D indisponible : affichage en 2D.";
 const MSG_POSE = "Clique sur la carte pour poser le lieu (Entrée : au centre de la vue, Échap : annuler).";
 
+/** Pixels par unité de carte pour la vue courante (la vue tient entière dans le SVG) ; sans taille (jsdom), celle de la carte pleine. */
+export function echelle(svg: SVGSVGElement, vue: Vue): number {
+  const r = svg.getBoundingClientRect();
+  return r.width && r.height ? Math.min(r.width / vue.w, r.height / vue.h) : GEO.W / vue.w;
+}
+
 /**
  * Point de l'écran → coordonnées du plan, pour la vue courante (`preserveAspectRatio="xMidYMid meet"` : la vue est
  * centrée dans le rectangle du SVG). Le point n'est pas borné.
@@ -38,7 +44,7 @@ const MSG_POSE = "Clique sur la carte pour poser le lieu (Entrée : au centre de
 export function pointCarte(svg: SVGSVGElement, vue: Vue, clientX: number, clientY: number): [x: number, y: number] {
   const r = svg.getBoundingClientRect();
   if (!r.width || !r.height) return [vue.x + vue.w / 2, vue.y + vue.h / 2];
-  const e = Math.min(r.width / vue.w, r.height / vue.h);
+  const e = echelle(svg, vue);
   const ox = (r.width - vue.w * e) / 2;
   const oy = (r.height - vue.h * e) / 2;
   return [vue.x + (clientX - r.left - ox) / e, vue.y + (clientY - r.top - oy) / e];
@@ -148,11 +154,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
 
   // ---------- rendu ----------
 
-  const largeurPx = () => svg.getBoundingClientRect().width || GEO.W;
   const appliquerVue = () => {
     const v = etat.vue;
     svg.setAttribute("viewBox", `${+v.x.toFixed(2)} ${+v.y.toFixed(2)} ${+v.w.toFixed(2)} ${+v.h.toFixed(2)}`);
-    const s = v.w / largeurPx(); // un repère garde la même taille à l'écran
+    const s = 1 / echelle(svg, v); // un repère garde la même taille à l'écran
     for (const g of reperes.querySelectorAll<SVGGElement>("g[data-pos]")) g.setAttribute("transform", `translate(${g.dataset.pos}) scale(${s.toFixed(4)})`);
   };
 
@@ -464,8 +469,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
 
   svg.addEventListener("wheel", (e) => {
     e.preventDefault();
-    const r = svg.getBoundingClientRect();
-    zoomer(e.deltaY < 0 ? 1 / 1.25 : 1.25, r.width ? (e.clientX - r.left) / r.width : 0.5, r.height ? (e.clientY - r.top) / r.height : 0.5);
+    const v = etat.vue;
+    const [px, py] = pointCarte(svg, v, e.clientX, e.clientY);
+    const borne = (f: number) => Math.min(1, Math.max(0, f));
+    zoomer(e.deltaY < 0 ? 1 / 1.25 : 1.25, borne((px - v.x) / v.w), borne((py - v.y) / v.h));
   }, { passive: false });
 
   svg.addEventListener("pointerdown", (e) => {
@@ -477,7 +484,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
       const dy = ev.clientY - y0;
       if (!glisse && Math.hypot(dx, dy) <= SEUIL_GLISSE) return;
       glisse = true;
-      const u = dep.w / largeurPx();
+      const u = 1 / echelle(svg, dep);
       etat.vue.x = dep.x - dx * u;
       etat.vue.y = dep.y - dy * u;
       borner();
@@ -497,6 +504,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
 
   const surRedim = () => appliquerVue();
   window.addEventListener("resize", surRedim);
+  const observateur = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(surRedim);
+  observateur?.observe(plan);
 
   // ---------- Montrer aux joueurs ----------
 
@@ -620,6 +629,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
     clearTimeout(minuteur);
     finGlisse?.();
     window.removeEventListener("resize", surRedim);
+    observateur?.disconnect();
     etatsCarte.delete(zone);
   };
 }

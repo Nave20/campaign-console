@@ -1,6 +1,7 @@
 /* Thèmes : toutes les couleurs, polices, tailles et intensités d'effets passent par ces variables. */
 :root,
 :root[data-theme="arcanique"] {
+  color-scheme: dark;
   --fond: #0b0d16;
   --fond-2: #121527;
   --panneau: rgba(26, 22, 44, 0.78);
@@ -42,6 +43,7 @@
   --liseré-lueur: 8px;
   --coin-deco: 10px;
   --coin-deco-opacite: 0.7;
+  /* Valeur de repli : à l'accueil, l'orbite la remplace sur .scene selon la place laissée par les cartes. */
   --taille-coeur: min(470px, 52vh, 40vw);
 }
 
@@ -65,7 +67,7 @@
   :root { --duree: 0s; }
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--liseré) transparent; }
 
 html, body {
   margin: 0;
@@ -107,6 +109,22 @@ input, select, textarea {
   border: 1px solid var(--liseré);
   border-radius: 4px;
   padding: 5px 8px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%), linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+  background-position: calc(100% - 13px) 55%, calc(100% - 8px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+select option { background: var(--fond-2); color: var(--texte); }
+/* Les cases à cocher et boutons radio gardent le contour de focus global : la lueur seule y serait trop faible. */
+input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: var(--lueur);
 }
 
 .doux { color: var(--texte-doux); }
@@ -185,8 +203,21 @@ input, select, textarea {
 }
 /* Pas d'animation à la première disposition : les cartes partiraient du coin. */
 .scene.anime .carte-plan {
-  transition: left var(--duree) ease, top var(--duree) ease, width var(--duree) ease, height var(--duree) ease;
+  transition: left var(--duree) ease, top var(--duree) ease, width var(--duree) ease, height var(--duree) ease, border-color 0.2s, box-shadow 0.2s;
 }
+.carte-plan::before { transition: width 0.3s; }
+.carte-plan::after { transition: width 0.25s, height 0.25s, opacity 0.25s; }
+.carte-plan .touche { transition: background 0.2s, color 0.2s; }
+/* Survol et focus : bordure et lueur remplacent l'outline ; la carte du plan ouvert n'est pas concernée. */
+.carte-plan:not(.actif):is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35), inset 0 0 22px color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: 0;
+}
+.carte-plan:not(.actif):is(:hover, :focus-visible)::before { width: 72%; }
+.carte-plan:not(.actif):is(:hover, :focus-visible)::after { width: 18px; height: 18px; opacity: 1; }
+.carte-plan:not(.actif):is(:hover, :focus-visible) .touche { color: var(--fond); background: var(--accent); }
+.carte-plan.actif::before { width: 56%; }
 .carte-plan h2 {
   font: 1.05rem var(--police-titre);
   color: var(--accent);
@@ -201,9 +232,9 @@ input, select, textarea {
 .carte-plan .ligne { color: var(--texte-doux); font-size: 0.9em; }
 .carte-plan .chiffres { font-family: var(--police-mono); font-size: 0.78rem; color: var(--texte-doux); margin-top: 6px; }
 .carte-plan .ouvert { display: none; }
-.carte-plan.actif { cursor: default; overflow: auto; }
+.carte-plan.actif { cursor: default; display: flex; flex-direction: column; overflow: hidden; }
 .carte-plan.actif .reduit { display: none; }
-.carte-plan.actif .ouvert { display: block; }
+.carte-plan.actif .ouvert { display: block; flex: 1; min-height: 0; overflow: auto; }
 .carte-plan.actif h2 { font-size: 1.4rem; }
 
 .centre {
@@ -252,6 +283,8 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
   height: 52%;
   pointer-events: none;
 }
+.coeur.cliquable .coeur-relief { pointer-events: auto; cursor: pointer; transition: filter 0.2s; }
+.coeur.cliquable .coeur-relief:hover { filter: brightness(1.35) drop-shadow(0 0 6px var(--accent)); }
 
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }
@@ -260,3 +293,10 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .a-venir .annonce { margin-top: 18px; color: var(--accent-2); }
 
 [role="alert"]:not(:empty) { color: var(--alerte); margin: 6px 0; }
+
+/* En fin de fichier : doit venir après les déclarations de transition qu'il coupe. */
+@media (prefers-reduced-motion: reduce) {
+  .carte-plan::before, .carte-plan::after, .carte-plan .touche,
+  .scene.anime .carte-plan, .coeur.cliquable .coeur-relief { transition: none; }
+  input, select, textarea { transition: none; }
+}

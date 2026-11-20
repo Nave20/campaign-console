@@ -66,6 +66,7 @@ describe("scène de Paris", () => {
     expect(t).toHaveLength(2);
     const c = t.find((l) => l.id === "cache")!;
     expect([c.x, c.y]).toEqual(versXY(2.3, 48.85));
+    expect(construireScene(carteEssai(), "aucun").lieux).toEqual([]);
   });
 
   it("lieu_non_fini_ignore", () => {

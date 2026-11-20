@@ -6,7 +6,7 @@ import { dateLongue } from "../domaine/dates";
 import type { Magasin } from "../magasin";
 import { esc, estChamp } from "../outils";
 import type { Plan } from "../plans";
-import { dispositionAccueil, dispositionOuverte, type Rect } from "./disposition";
+import { dispositionAccueil, dispositionOuverte, tailleCoeur, type Rect } from "./disposition";
 
 /** Touches 1 à 9 : les neuf premiers plans de la liste. */
 const TOUCHES_MAX = 9;
@@ -72,7 +72,7 @@ export class Orbite {
       this.contenuCentre = this.centre;
     }
     this.centre.className = "centre";
-    if (options.relief) this.creerCoeur(options.relief);
+    if (options.relief) this.creerCoeur(options.relief, ouvrable ? () => this.ouvrir(idCentre) : null);
     this.scene.append(this.centre);
 
     const accueil = document.createElement("button");
@@ -156,13 +156,20 @@ export class Orbite {
     this.scene.remove();
   }
 
-  /** Anneaux et relief, sous le bouton du centre ; sans WebGL (fabrique nulle), seule la date reste. */
-  private creerCoeur(fabrique: FabriqueRelief) {
+  /**
+   * Anneaux et relief, sous le bouton du centre ; sans WebGL (fabrique nulle), seule la date reste.
+   * Un clic sur le relief ouvre la carte (à la souris ; au clavier, le bouton de la date fait de même).
+   */
+  private creerCoeur(fabrique: FabriqueRelief, surClic: (() => void) | null) {
     const coeur = document.createElement("div");
     coeur.className = "coeur";
     coeur.setAttribute("aria-hidden", "true");
     const boite = document.createElement("div");
     boite.className = "coeur-relief";
+    if (surClic) {
+      coeur.classList.add("cliquable");
+      boite.addEventListener("click", surClic);
+    }
     coeur.append(anneauxSvg(), boite);
     this.scene.append(coeur);
     this.coeur = coeur;
@@ -198,7 +205,7 @@ export class Orbite {
     if (v === this.derniereVersion) return;
     this.derniereVersion = v;
     try {
-      this.relief.maj(construireScene(k, "reveles"));
+      this.relief.maj(construireScene(k, "aucun")); // sans colonnes des lieux : le centre reste lisible
     } catch {
       this.retirerCoeur();
     }
@@ -260,6 +267,7 @@ export class Orbite {
     const n = this.plans.length;
     const i = this.plans.findIndex((p) => p.id === this.actif);
     const rects: Rect[] = i < 0 ? dispositionAccueil(n, L, H) : dispositionOuverte(n, i, L, H);
+    if (i < 0) this.scene.style.setProperty("--taille-coeur", `${tailleCoeur(rects, L, H)}px`);
     this.plans.forEach((p, k) => {
       const r = rects[k], s = this.cartes.get(p.id)!.style;
       s.left = `${r.x}px`;

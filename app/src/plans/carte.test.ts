@@ -6,7 +6,7 @@ import { Magasin } from "../magasin";
 import type { OptionsRelief, Relief } from "../holo/relief";
 import type { SceneParis } from "../holo/scene";
 import type { Carte } from "../types";
-import { etatsCarte, ouvrirCarte, pointCarte } from "./carte";
+import { echelle, etatsCarte, ouvrirCarte, pointCarte } from "./carte";
 
 const carteEssai = (): Carte => carte({
   factions: { cercle: { nom: "Cercle d'essai", couleur: "#2f5aa8", groupe: "Autres", motif: "", ordre: 1 } },
@@ -721,5 +721,113 @@ describe("plan Carte, aperçu 3D", () => {
     clic(zone.querySelector("[data-resultat] [data-sel='lieu:vu']"));
     expect(txt(zone)).toContain("visible des joueurs");
     expect(txt(zone)).not.toContain("secret du MJ");
+  });
+
+  describe("carte qui remplit son panneau", () => {
+    const rect = (w: number, h: number) => () => ({ left: 0, top: 0, x: 0, y: 0, width: w, height: h, right: w, bottom: h, toJSON: () => ({}) }) as DOMRect;
+    const monterSvg = () => { const { zone } = monter(); return { zone, svg: zone.querySelector("svg")! }; };
+    const pleine = () => ({ x: 0, y: 0, w: GEO.W, h: GEO.H });
+
+    it("echelle_avec_bandes_vides", () => {
+      const { svg } = monterSvg();
+      svg.getBoundingClientRect = rect(1000, 1000);
+      expect(echelle(svg, pleine())).toBeCloseTo(Math.min(1000 / GEO.W, 1000 / GEO.H), 9);
+    });
+
+    it("molette_zoome_sous_le_curseur_avec_bandes", () => {
+      const { zone, svg } = monterSvg();
+      svg.getBoundingClientRect = rect(1000, 1000);
+      const etat = etatsCarte.get(zone)!;
+      const e = echelle(svg, pleine());
+      const oy = (1000 - GEO.H * e) / 2;
+      const [cx, cy] = [300, oy + GEO.H * e * 0.8];
+      const avant = pointCarte(svg, etat.vue, cx, cy);
+      svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, clientX: cx, clientY: cy }));
+      expect(etat.vue.w).toBeLessThan(GEO.W);
+      const apres = pointCarte(svg, etat.vue, cx, cy);
+      expect(Math.abs(apres[0] - avant[0])).toBeLessThan(0.5);
+      expect(Math.abs(apres[1] - avant[1])).toBeLessThan(0.5);
+    });
+
+    it("glisser_suit_la_souris_avec_bandes", () => {
+      const { zone, svg } = monterSvg();
+      svg.getBoundingClientRect = rect(1000, 1000);
+      const etat = etatsCarte.get(zone)!;
+      Object.assign(etat.vue, { x: GEO.W / 4, y: GEO.H / 4, w: GEO.W / 2, h: GEO.H / 2 });
+      const dep = { ...etat.vue };
+      svg.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 500, clientY: 500 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, clientY: 500 }));
+      window.dispatchEvent(new PointerEvent("pointerup"));
+      expect(etat.vue.x).toBeCloseTo(dep.x - 100 / echelle(svg, dep), 6);
+    });
+
+    it("molette_zoome_sous_le_curseur_avec_bandes_laterales", () => {
+      const { zone, svg } = monterSvg();
+      svg.getBoundingClientRect = rect(3000, 500);
+      const etat = etatsCarte.get(zone)!;
+      const [cx, cy] = [1500 + 100, 300];
+      const avant = pointCarte(svg, etat.vue, cx, cy);
+      svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, clientX: cx, clientY: cy }));
+      expect(etat.vue.w).toBeLessThan(GEO.W);
+      const apres = pointCarte(svg, etat.vue, cx, cy);
+      expect(Math.abs(apres[0] - avant[0])).toBeLessThan(0.5);
+      expect(Math.abs(apres[1] - avant[1])).toBeLessThan(0.5);
+    });
+
+    it("glisser_suit_la_souris_avec_bandes_laterales", () => {
+      const { zone, svg } = monterSvg();
+      svg.getBoundingClientRect = rect(3000, 500);
+      const etat = etatsCarte.get(zone)!;
+      Object.assign(etat.vue, { x: GEO.W / 4, y: GEO.H / 4, w: GEO.W / 2, h: GEO.H / 2 });
+      const dep = { ...etat.vue };
+      svg.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 1500, clientY: 250 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX: 1560, clientY: 250 }));
+      window.dispatchEvent(new PointerEvent("pointerup"));
+      expect(etat.vue.x).toBeCloseTo(dep.x - 60 / echelle(svg, dep), 6);
+    });
+
+    it("observateur_deconnecte_au_nettoyage", () => {
+      const original = globalThis.ResizeObserver;
+      let coupes = 0;
+      globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() { coupes++; }
+      } as unknown as typeof ResizeObserver;
+      try {
+        const { fin } = monter();
+        expect(coupes).toBe(0);
+        fin();
+        expect(coupes).toBe(1);
+      } finally {
+        globalThis.ResizeObserver = original;
+      }
+    });
+
+    it("repères_suivent_la_taille_du_panneau", () => {
+      const original = globalThis.ResizeObserver;
+      let rappel: (() => void) | null = null;
+      globalThis.ResizeObserver = class {
+        constructor(cb: () => void) { rappel = cb; }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      } as unknown as typeof ResizeObserver;
+      try {
+        const { zone, svg } = monterSvg();
+        svg.getBoundingClientRect = rect(1000, 1000);
+        const etat = etatsCarte.get(zone)!;
+        expect(rappel).not.toBeNull();
+        rappel!();
+        const transform = () => zone.querySelector("g[data-pos]")!.getAttribute("transform");
+        expect(transform()).toContain(`scale(${(1 / echelle(svg, etat.vue)).toFixed(4)})`);
+        svg.getBoundingClientRect = rect(400, 300);
+        rappel!();
+        expect(transform()).toContain(`scale(${(1 / echelle(svg, etat.vue)).toFixed(4)})`);
+        expect(1 / echelle(svg, etat.vue)).toBeCloseTo(1 / Math.min(400 / GEO.W, 300 / GEO.H), 9);
+      } finally {
+        globalThis.ResizeObserver = original;
+      }
+    });
   });
 });
