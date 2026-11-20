@@ -21,6 +21,7 @@ interface Etat {
   aConfirmer: string | null;
   report: Report;
   ferme: boolean;
+  visible: boolean; // le panneau affiche les factions (faux en aperçu ou sur un autre élément)
   ecouteurs: [string, EventListener][];
 }
 
@@ -68,17 +69,18 @@ function dessiner(st: Etat, k: Carte) {
 
 function rendreMaintenant(st: Etat) {
   const k = st.ctx.courante();
-  if (!st.ferme && k && !saisieEnCours(st)) dessiner(st, k);
+  if (!st.ferme && st.visible && k && !saisieEnCours(st)) dessiner(st, k);
 }
 
 /** Après une écriture réussie : retire du brouillon ce qui vient d'être enregistré, et les champs affichés ne sont plus « en cours ». */
 function solder(st: Etat, cle: string, envoye: Brouillon) {
+  const zone = cle === NOUVELLE ? "[data-nouvelle]" : `[data-faction="${cle.replace(/["\\]/g, "\\$&")}"]`;
   const b = st.brouillons.get(cle);
   if (b) {
     for (const c of Object.keys(envoye) as (keyof Brouillon)[]) if (b[c] === envoye[c]) delete b[c];
     if (!Object.keys(b).length) st.brouillons.delete(cle);
   }
-  for (const i of st.el.querySelectorAll<HTMLInputElement>("input[type=text], input[type=color]")) i.defaultValue = i.value;
+  for (const i of st.el.querySelectorAll<HTMLInputElement>(`input[type=text]${zone}, input[type=color]${zone}`)) i.defaultValue = i.value;
 }
 
 const valeur = (st: Etat, id: string, f: Faction, c: "nom" | "couleur") => st.brouillons.get(id)?.[c] ?? f[c];
@@ -104,7 +106,7 @@ async function enregistrer(st: Etat, id: string) {
   } finally {
     st.occupes.delete(id);
   }
-  if (!st.ferme) st.report.demander();
+  if (!st.ferme && st.visible) st.report.demander();
 }
 
 async function ajouter(st: Etat) {
@@ -132,7 +134,7 @@ async function ajouter(st: Etat) {
   } finally {
     st.occupes.delete(NOUVELLE);
   }
-  if (!st.ferme) st.report.demander();
+  if (!st.ferme && st.visible) st.report.demander();
 }
 
 async function supprimer(st: Etat, id: string) {
@@ -153,12 +155,12 @@ async function supprimer(st: Etat, id: string) {
   } finally {
     st.occupes.delete(id);
   }
-  if (!st.ferme) st.report.demander();
+  if (!st.ferme && st.visible) st.report.demander();
 }
 
 function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
   const st: Etat = { el, ctx, brouillons: new Map(), occupes: new Set(), aConfirmer: null,
-    report: creerReport(el, () => rendreMaintenant(st), () => saisieEnCours(st)), ferme: false, ecouteurs: [] };
+    report: creerReport(el, () => rendreMaintenant(st), () => saisieEnCours(st)), ferme: false, visible: false, ecouteurs: [] };
   const sur = (type: string, f: (e: never) => void) => {
     el.addEventListener(type, f as EventListener);
     st.ecouteurs.push([type, f as EventListener]);
@@ -185,8 +187,13 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
     if (!c) return;
     const cle = t.dataset.f ? (t.dataset.faction ?? "") : NOUVELLE;
     const b = st.brouillons.get(cle) ?? {};
-    b[c] = t.value;
-    st.brouillons.set(cle, b);
+    const k = st.ctx.courante();
+    const f = k?.factions?.[cle];
+    const serveur = cle === NOUVELLE ? { nom: "", couleur: COULEUR_DEFAUT, groupe: "Autres" }[c] : f?.[c];
+    if (t.value === serveur) delete b[c];
+    else b[c] = t.value;
+    if (Object.keys(b).length) st.brouillons.set(cle, b);
+    else st.brouillons.delete(cle);
   };
   sur("input", noter);
   sur("change", noter);
@@ -214,6 +221,7 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
 export function panneauFactions(el: HTMLElement, k: Carte, ctx: ContexteEdition): void {
   const st = etats.get(el) ?? installer(el, ctx);
   st.ctx = ctx;
+  st.visible = true;
   if (saisieEnCours(st)) return st.report.demander();
   dessiner(st, k);
 }
@@ -222,6 +230,7 @@ export function panneauFactions(el: HTMLElement, k: Carte, ctx: ContexteEdition)
 export function libererFactions(el: HTMLElement): void {
   const st = etats.get(el);
   if (!st) return;
+  st.visible = false;
   st.aConfirmer = null;
   st.report.oublier();
 }

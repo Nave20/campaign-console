@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
-import { carte } from "../domaine/essai";
+import { carte, lieu } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Carte } from "../types";
 import { ouvrirCarte } from "./carte";
@@ -127,5 +127,71 @@ describe("plan Carte, factions de la carte", () => {
     zone.querySelector<HTMLElement>("[aria-label='Aperçu joueurs']")!.click();
     expect(sel(zone, "input")).toBeNull();
     expect(sel(zone, ".legende")).not.toBeNull();
+  });
+
+  const differe = () => {
+    let fin!: (k: Carte) => void;
+    const p = new Promise<Carte>((r) => (fin = r));
+    return { p, fin };
+  };
+
+  it("pas_de_rendu_en_apercu_apres_bascule", async () => {
+    const d = differe();
+    const { zone } = monter(() => d.p);
+    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    zone.querySelector<HTMLElement>("[aria-label='Aperçu joueurs']")!.click();
+    d.fin(carteEssai());
+    await attendre();
+    expect(sel(zone, "input")).toBeNull();
+    expect(sel(zone, ".legende")).not.toBeNull();
+  });
+
+  it("pas_de_rendu_sur_le_formulaire_d_un_lieu", async () => {
+    const d = differe();
+    const dep = () => carte({ ...carteEssai(), lieux: { l1: lieu({ nom: "Lieu d'essai", arr: 5, lon: 2.3, lat: 48.85 }) } });
+    const { zone } = monter(() => d.p, undefined, dep);
+    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    zone.querySelector("[data-sel='lieu:l1']")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    d.fin(dep());
+    await attendre();
+    expect(sel(zone, "[data-f]")).toBeNull();
+    expect(sel(zone, "[data-champ=nom]")).not.toBeNull();
+  });
+
+  it("saisie_d_une_autre_ligne_preservee", async () => {
+    const d = differe();
+    const { zone } = monter(() => d.p);
+    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    const b = sel<HTMLInputElement>(zone, "[data-faction=f][data-f=nom]");
+    b.focus();
+    saisir(b, "Frappe en cours");
+    b.setSelectionRange(3, 3);
+    d.fin(carteEssai());
+    await attendre();
+    const apres = sel<HTMLInputElement>(zone, "[data-faction=f][data-f=nom]");
+    expect(apres).toBe(b);
+    expect(apres.value).toBe("Frappe en cours");
+    expect(apres.selectionStart).toBe(3);
+  });
+
+  it("double_clic_une_seule_ecriture", async () => {
+    const d = differe();
+    const { zone, ecrireElementCarte } = monter(() => d.p);
+    const b = bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!;
+    b.click();
+    b.click();
+    d.fin(carteEssai());
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledTimes(1);
+  });
+
+  it("brouillon_retire_si_retour_a_la_valeur_du_serveur", async () => {
+    const { zone, ecrireElementCarte, m } = monter();
+    const c = sel<HTMLInputElement>(zone, "[data-faction=alpha][data-f=nom]");
+    saisir(c, "Autre");
+    saisir(c, "Faction Alpha");
+    m.appliquerCarte({ ...carteEssai(), factions: { ...carteEssai().factions, alpha: { ...carteEssai().factions.alpha, nom: "Renommée ailleurs" } }, version: 7 });
+    expect(sel<HTMLInputElement>(zone, "[data-faction=alpha][data-f=nom]").value).toBe("Renommée ailleurs");
+    void ecrireElementCarte;
   });
 });

@@ -258,6 +258,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     // l'aperçu reste la vue des joueurs
     const ka = avecNouveau(k);
     const c = cibleEdition(ka);
+    if (etat.apercu || etat.selection?.type !== "factions") libererFactions(panneau);
     if (c) {
       panneauElement(panneau, c, ka, ctxEdition);
       marquer();
@@ -269,7 +270,6 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       marquer();
       return;
     }
-    libererFactions(panneau);
     const focus = cleFocus(zone);
     panneau.innerHTML = contenu(k);
     marquer();
