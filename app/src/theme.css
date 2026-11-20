@@ -295,5 +295,6 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 /* En fin de fichier : doit venir après les déclarations de transition qu'il coupe. */
 @media (prefers-reduced-motion: reduce) {
   .carte-plan::before, .carte-plan::after, .carte-plan .touche,
+  .scene.anime .carte-plan { transition: none; }
   input, select, textarea { transition: none; }
 }
