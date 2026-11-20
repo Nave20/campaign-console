@@ -312,8 +312,9 @@ class Magasin:
                 self._ecrire(d)
         return self.campagne()
 
-    def remplacer_carte(self, carte) -> dict:
-        """Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel."""
+    def remplacer_carte(self, carte, version_lue: int | None = None) -> dict:
+        """Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel.
+        Si version_lue est donnée, refuse (sans rien écrire) quand la carte a changé depuis cette version."""
         propre = valider_carte(carte)
         envoyes = [k for k in BLOCS_CARTE if k in carte]
         if not envoyes:
@@ -321,6 +322,9 @@ class Magasin:
         with self._verrouille():
             d = self._lire()
             avant = d.get("carte") or {}
+            actuelle = avant.get("version", 0)
+            if version_lue is not None and version_lue != actuelle:
+                raise ValueError(f"la carte a changé depuis ta lecture (version {actuelle}) : relis-la avec lire_carte")
             fusion = {k: (propre[k] if k in envoyes else avant.get(k, {})) for k in BLOCS_CARTE}
             return self._enregistrer_carte(d, fusion)
 
@@ -702,7 +706,11 @@ def fabriquer_gestionnaire(magasin: Magasin):
                     taille = self._taille()
                     if taille > TAILLE_CARTE:
                         raise ValueError("carte trop grande")
-                    return self._repondre(200, magasin.remplacer_carte(json.loads(self.rfile.read(taille) or b"{}")))
+                    corps = json.loads(self.rfile.read(taille) or b"{}")
+                    version_lue = corps.pop("version", None) if isinstance(corps, dict) else None
+                    if version_lue is not None and (type(version_lue) is not int):
+                        raise ValueError("version : entier attendu")
+                    return self._repondre(200, magasin.remplacer_carte(corps, version_lue))
                 except ValueError as e:
                     return self._repondre(400, {"erreur": str(e)})
             m = re.fullmatch(r"/unites/([^/]+)", self.path)
@@ -809,8 +817,9 @@ OUTILS = [
     {"name": "lire_carte", "description": "Carte de Paris de la table de contrôle : lieux, factions, arrondissements, quartiers.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire la carte"}},
-    {"name": "synchroniser_carte", "description": "Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel. Attention : un bloc envoyé remplace tout ce bloc (envoyer `lieux` remplace tous les lieux). Formes : lieux { id: { nom, type, faction, lon, lat, arr, texte, texte_joueurs, pj } }, factions { id: { nom, couleur, groupe, motif, ordre } }, arrondissements { n: { controle, pj, titre, resume } }, quartiers { code: { ar, nom, controle, pj } }.",
-     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+    {"name": "synchroniser_carte", "description": "Exige `version` : la version de la carte telle que lire_carte l'a renvoyée ; si la carte a changé depuis, l'appel est refusé (relis-la avec lire_carte). Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel. Attention : un bloc envoyé remplace tout ce bloc (envoyer `lieux` remplace tous les lieux). Formes : lieux { id: { nom, type, faction, lon, lat, arr, texte, texte_joueurs, pj } }, factions { id: { nom, couleur, groupe, motif, ordre } }, arrondissements { n: { controle, pj, titre, resume } }, quartiers { code: { ar, nom, controle, pj } }.",
+     "inputSchema": {"type": "object", "required": ["version"], "additionalProperties": False, "properties": {
+         "version": {"type": "integer", "description": "Version de la carte lue avec lire_carte"},
          "lieux": {"type": "object"}, "factions": {"type": "object"}, "arrondissements": {"type": "object"}, "quartiers": {"type": "object"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": True, "title": "Synchroniser la carte"}},
     {"name": "lire_campagne", "description": "Lit toute la campagne : date en jeu, dernier événement, fronts, décisions, directions, crises et journal.",
@@ -856,7 +865,10 @@ def traiter_mcp(magasin: Magasin, message: dict):
             elif nom == "lire_carte":
                 donnees = magasin.carte()
             elif nom == "synchroniser_carte":
-                donnees = magasin.remplacer_carte(args)
+                version_lue = args.pop("version", None)
+                if type(version_lue) is not int:
+                    raise ValueError("version : indique la version de la carte lue avec lire_carte")
+                donnees = magasin.remplacer_carte(args, version_lue)
             elif nom == "lire_campagne":
                 donnees = magasin.campagne()
             elif nom == "ajouter_decision":

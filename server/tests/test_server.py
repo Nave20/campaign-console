@@ -392,6 +392,13 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(self.appel("PUT", "/carte", {"lieux": []})[0], 400)
         self.assertEqual(self.appel("GET", "/carte", origine="https://site-pirate.example")[0], 403)
 
+    def test_carte_http_version(self):
+        self.appel("PUT", "/carte", CARTE)
+        v = self.appel("GET", "/carte")[1]["version"]
+        self.assertEqual(self.appel("PUT", "/carte", {"lieux": {}, "version": v + 3})[0], 400)
+        self.assertTrue(self.appel("GET", "/carte")[1]["lieux"])
+        self.assertEqual(self.appel("PUT", "/carte", {"lieux": {}, "version": v})[0], 200)
+
     def test_carte_element(self):
         self.appel("PUT", "/carte", CARTE)
         lieu = {"nom": "Lieu neuf", "type": "refuge", "lon": 2.3, "lat": 48.85}
@@ -589,7 +596,8 @@ class TestMCP(unittest.TestCase):
 
     def test_synchroniser_carte_par_blocs(self):
         self.m.remplacer_carte(CARTE)
-        r = self.outil("synchroniser_carte", {"lieux": {}})
+        v = self.m.carte()["version"]
+        r = self.outil("synchroniser_carte", {"lieux": {}, "version": v})
         self.assertNotIn("isError", r)
         c = self.m.carte()
         self.assertEqual(c["lieux"], {})
@@ -597,8 +605,31 @@ class TestMCP(unittest.TestCase):
         outil = next(o for o in traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
                      if o["name"] == "synchroniser_carte")
         self.assertIs(outil["annotations"]["destructiveHint"], True)
-        self.assertNotIn("required", outil["inputSchema"])
+        self.assertEqual(outil["inputSchema"]["required"], ["version"])
         self.assertTrue(self.outil("synchroniser_carte", {})["isError"])
+
+    def test_synchroniser_carte_version_obsolete(self):
+        self.m.remplacer_carte(CARTE)
+        v = self.m.carte()["version"]
+        avant = self.m.carte()
+        r = self.outil("synchroniser_carte", {"lieux": {}, "version": v - 1})
+        self.assertTrue(r["isError"])
+        self.assertIn(f"version {v}", r["content"][0]["text"])
+        self.assertIn("lire_carte", r["content"][0]["text"])
+        self.assertEqual(self.m.carte(), avant)
+        r = self.outil("synchroniser_carte", {"lieux": {}})
+        self.assertTrue(r["isError"])
+        self.assertEqual(self.m.carte(), avant)
+
+    def test_remplacer_carte_version_lue(self):
+        self.m.remplacer_carte(CARTE)
+        v = self.m.carte()["version"]
+        with self.assertRaises(ValueError) as e:
+            self.m.remplacer_carte({"lieux": {}}, version_lue=v + 1)
+        self.assertIn("a changé", str(e.exception))
+        self.assertTrue(self.m.carte()["lieux"])
+        self.m.remplacer_carte({"lieux": {}}, version_lue=v)
+        self.assertEqual(self.m.carte()["lieux"], {})
 
     def test_decision_sans_date_ni_date_jeu(self):
         r = self.outil("ajouter_decision", {"titre": "Sans date"})
