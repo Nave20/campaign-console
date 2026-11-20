@@ -7,6 +7,7 @@ import {
 import type { Magasin } from "./magasin";
 import { ouvrirDecisions } from "./plans/decisions";
 import { ouvrirFronts } from "./plans/fronts";
+import { ouvrirReserve } from "./plans/reserve";
 
 export interface Plan {
   id: string;
@@ -23,7 +24,7 @@ export const PLANS: Plan[] = [
   { id: "fronts", titre: "Fronts", resume: resumeFronts, ouvrir: (zone, m) => ouvrirFronts(zone, m) },
   { id: "decisions", titre: "Décisions", resume: resumeDecisions, ouvrir: (zone, m) => ouvrirDecisions(zone, m) },
   { id: "factions", titre: "Factions", resume: resumeFactions, arrive: "plan 3" },
-  { id: "reserve", titre: "Réserve", resume: resumeReserve, arrive: "plan 3" },
+  { id: "reserve", titre: "Réserve", resume: resumeReserve, ouvrir: (zone, m) => ouvrirReserve(zone, m) },
   { id: "carte", titre: "Carte", resume: resumeCarte, arrive: "plan 3" },
   { id: "vault", titre: "Vault", resume: resumeVault, arrive: "plan 4" },
 ];

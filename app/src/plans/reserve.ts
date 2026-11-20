@@ -1,0 +1,398 @@
+// Plan Réserve ouvert : compteurs, nuits de crise, unités par groupe, formulaire « + Unité ».
+// Comportement repris de l'artefact « Rolling in the Deep » (renderReserve, openUnitForm, record).
+// Le formulaire est construit une seule fois ; seuls les blocs de contenu sont refaits à chaque mise à jour.
+import { defautApi, ErreurServeur, type Api } from "../api";
+import { DATE_MAX, DATE_MIN, dateLongue, joursEntre } from "../domaine/dates";
+import { nouvelId } from "../domaine/ids";
+import {
+  couverture, deployable, deplacer, engager, groupeDe, groupes, patchStatut, SANS_GROUPE, statutEffectif, STATUTS_UNITE, unitesTriees,
+} from "../domaine/reserve";
+import type { Magasin } from "../magasin";
+import { cleFocus, esc, rendreFocus } from "../outils";
+import type { Campagne, Carte, StatutUnite, Unite } from "../types";
+import "./reserve.css";
+
+const MOTS_COUVERTURE = { personne: "Personne", insuffisant: "Insuffisant", couverte: "Couverte" } as const;
+const ZONES_RENDU = "#res-compteurs, #res-crises, #res-unites";
+
+function message(e: unknown): string {
+  return e instanceof ErreurServeur ? e.message : String(e);
+}
+
+function ronds(n: number | undefined): string {
+  const f = Math.max(0, Math.min(4, Math.round(n ?? 0)));
+  return `<span class="ronds" role="img" aria-label="Puissance ${f}">${"●".repeat(f)}${"○".repeat(4 - f)}</span>`;
+}
+
+export function ouvrirReserve(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
+  let aConfirmer: string | null = null;
+  let editee: string | null = null;
+  let modifie = false; // un champ de texte rendu a été modifié depuis le dernier rendu
+  let reporte = false; // un rendu attend la sortie de ce champ
+  let vu: (number | string | null)[] = [];
+
+  zone.innerHTML = `<div class="reserve">
+    <div role="alert" class="erreur"></div>
+    <details class="bloc" open><summary>Compteurs</summary><div id="res-compteurs" class="compteurs"></div></details>
+    <details class="bloc" open><summary>Nuits de crise</summary><div id="res-crises"></div></details>
+    <details class="bloc" open><summary>Unités</summary>
+      <p class="doux visibilite">Les joueurs voient ces fiches dans Foundry, notes et mission comprises.</p>
+      <details class="formulaire"><summary>+ Unité</summary>
+        <div class="champs">
+          <label>Nom <input type="text" data-champ="nom" maxlength="80" autocomplete="off" aria-label="Nom de l'unité"></label>
+          <label>Groupe <input type="text" data-champ="groupe" maxlength="60" list="res-groupes" autocomplete="off" aria-label="Groupe de l'unité"><datalist id="res-groupes"></datalist></label>
+          <label>Membres <input type="number" data-champ="membres" min="0" max="99" value="0" aria-label="Nombre de membres"></label>
+          <label>Arété <input type="text" data-champ="arete" maxlength="40" autocomplete="off" aria-label="Arété"></label>
+          <label>Puissance <select data-champ="force" aria-label="Puissance de l'unité">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}">${n}</option>`).join("")}</select></label>
+          <label>Statut <select data-champ="statut" aria-label="Statut de l'unité">${Object.entries(STATUTS_UNITE).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+          <label class="large">Notes <textarea data-champ="notes" rows="2" maxlength="600" aria-label="Notes de l'unité"></textarea></label>
+        </div>
+        <div class="actions"><button type="button" data-valider>Ajouter l'unité</button><button type="button" data-annuler-edition hidden>Annuler</button></div>
+      </details>
+      <div id="res-unites"></div>
+    </details>
+  </div>`;
+
+  const q = <T extends Element>(s: string) => zone.querySelector<T>(s)!;
+  const alerte = q<HTMLElement>("[role=alert]");
+  const formulaire = q<HTMLDetailsElement>("details.formulaire");
+  const champ = (n: string) => q<HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement>(`[data-champ=${n}]`);
+  const boutonValider = q<HTMLButtonElement>("[data-valider]");
+  const boutonAnnuler = q<HTMLButtonElement>("[data-annuler-edition]");
+
+  const afficherErreur = (t: string) => (alerte.textContent = t);
+  const date = () => m.campagne?.date_jeu ?? DATE_MIN;
+  const lieux = (): Carte["lieux"] => m.carte?.lieux ?? {};
+
+  const nomLieu = (id: string) => lieux()[id]?.nom ?? "lieu introuvable";
+
+  // ---------- rendu ----------
+
+  const rendreCompteurs = (us: [string, Unite][], d: string) => {
+    const par = (s: StatutUnite) => us.filter(([, u]) => statutEffectif(u, d) === s);
+    const dispo = par("disponible");
+    const kpi: [string, number][] = [
+      ["Unités disponibles", dispo.length], ["Mages disponibles", dispo.reduce((n, [, u]) => n + (u.membres ?? 0), 0)],
+      ["Engagées", par("engage").length], ["Indisponibles", par("blesse").length], ["Perdues", par("perdu").length],
+      ["À gagner", par("absent").length], ["Rangs vides", par("vide").length],
+    ];
+    q("#res-compteurs").innerHTML = kpi.map(([l, v]) => `<div class="kpi"><span class="l">${esc(l)}</span> <span class="v">${v}</span></div>`).join("");
+  };
+
+  const rendreCrises = (c: Campagne, us: [string, Unite][], unites: Record<string, Unite>) => {
+    const dispo = us.filter(([, u]) => statutEffectif(u, c.date_jeu) === "disponible");
+    const crises = Object.entries(c.crises).sort((a, b) => a[1].date.localeCompare(b[1].date) || a[1].ordre - b[1].ordre);
+    q("#res-crises").innerHTML = crises.map(([cid, cr]) => {
+      const dj = joursEntre(c.date_jeu, cr.date);
+      const quand = dj === 0 ? "Cette nuit" : dj < 0 ? "Passée" : `Dans ${dj} jour${dj > 1 ? "s" : ""}`;
+      const menaces = cr.menaces.map((mn, i) => {
+        const cov = couverture(cid, i, mn, unites);
+        const choix = dispo.filter(([, u]) => u.affectation?.crise !== cid);
+        const puce = mn.front && c.fronts[mn.front] ? `<span class="puce">${esc(c.fronts[mn.front].code)}</span>` : "";
+        return `<div class="menace"><div><div class="mt">${esc(mn.t)}</div>
+          <div class="mm">${puce}<span>Puissance requise ${ronds(mn.force)}</span><span>Engagée : ${cov.force}</span></div></div>
+          <span class="couv ${cov.etat}">${MOTS_COUVERTURE[cov.etat]}</span>
+          <div class="affectes">${cov.unites.map((id) => `<span class="puce-unite">${esc(unites[id].nom)} ${ronds(unites[id].force)}<button type="button" class="petit" data-retirer="${esc(id)}" aria-label="Retirer ${esc(unites[id].nom)}">×</button></span>`).join("")}
+            ${choix.length
+              ? `<select data-crise="${esc(cid)}" data-menace="${i}" aria-label="Engager une unité"><option value="">Engager une unité…</option>${choix.map(([id, u]) => `<option value="${esc(id)}">${esc(u.nom)} (puissance ${u.force ?? 0})</option>`).join("")}</select>`
+              : `<span class="doux">Plus aucune unité disponible.</span>`}</div></div>`;
+      }).join("");
+      return `<article class="crise${dj < 0 ? " passee" : ""}"><div class="entete-crise"><span class="titre-crise">${esc(cr.titre)}</span><span class="doux">${esc(dateLongue(cr.date))} · ${quand}</span></div>
+        ${cr.resume ? `<p>${esc(cr.resume)}</p>` : ""}<div class="menaces">${menaces || `<p class="doux">Aucune menace.</p>`}</div></article>`;
+    }).join("") || `<p class="doux">Aucune nuit de crise pour l'instant.</p>`;
+  };
+
+  const carte = (id: string, u: Unite, rang: number, taille: number, groupe: string, tous: string[], d: string) => {
+    const eff = statutEffectif(u, d);
+    const revenu = eff !== u.statut;
+    const nom = esc(u.nom);
+    const engagee = u.statut === "engage" || u.statut === "blesse";
+    const dep = deployable(u).ok;
+    const revelees = Object.entries(lieux()).filter(([, l]) => l.pj).sort((a, b) => a[1].nom.localeCompare(b[1].nom, "fr"));
+    return `<article class="ucarte${eff === "perdu" || eff === "vide" ? " perdue" : ""}" data-uid="${esc(id)}">
+      <div class="tete-carte"><span class="nom-unite">${nom}</span><span class="statut st-${eff}">${STATUTS_UNITE[eff]}</span></div>
+      <div class="infos">${u.membres ? `${u.membres} mage${u.membres > 1 ? "s" : ""}` : ""}${u.arete ? ` · Arété ${esc(u.arete)}` : ""} ${ronds(u.force)}</div>
+      ${u.notes ? `<div class="infos">${esc(u.notes)}</div>` : ""}
+      ${u.repere ? `<div class="infos">Sur la carte : ${esc(nomLieu(u.repere))} <button type="button" class="petit" data-rappeler="${esc(id)}">Rappeler</button></div>` : ""}
+      ${u.residence ? `<div class="infos">Résidence : ${esc(nomLieu(u.residence))}</div>` : ""}
+      ${revenu ? `<div class="infos revenue">Revenue le ${esc(dateLongue(u.retour ?? ""))}</div>` : ""}
+      ${engagee ? `<label class="infos bloc-champ">Où ils sont engagés <textarea rows="2" maxlength="300" data-mission="${esc(id)}">${esc(u.mission ?? "")}</textarea></label>
+        <label class="infos">Retour <input type="date" data-retour="${esc(id)}" value="${esc(u.retour ?? "")}" min="${DATE_MIN}" max="${DATE_MAX}"></label>` : ""}
+      <div class="commandes">
+        <select data-statut-unite="${esc(id)}" aria-label="Statut de ${nom}">${Object.entries(STATUTS_UNITE).map(([k, v]) => `<option value="${k}"${k === u.statut ? " selected" : ""}>${v}</option>`).join("")}</select>
+        <select data-groupe-unite="${esc(id)}" aria-label="Groupe de ${nom}">${tous.map((g) => `<option value="${esc(g)}"${g === groupe ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>
+        <button type="button" class="petit" data-bouger="-1" data-uid="${esc(id)}" aria-label="Avancer ${nom} d'une place"${rang === 0 ? " disabled" : ""}>←</button>
+        <button type="button" class="petit" data-bouger="1" data-uid="${esc(id)}" aria-label="Reculer ${nom} d'une place"${rang === taille - 1 ? " disabled" : ""}>→</button>
+        ${dep && revelees.length ? `<select data-deployer="${esc(id)}" aria-label="Déployer ${nom} à…"><option value="">Déployer à…</option>${revelees.map(([lid, l]) => `<option value="${esc(lid)}">${esc(l.nom)}</option>`).join("")}</select>` : ""}
+        <button type="button" class="petit" data-modifier="${esc(id)}">Modifier</button>
+        <button type="button" class="petit" data-supprimer="${esc(id)}">Supprimer</button>
+        ${aConfirmer === id ? `<button type="button" class="petit danger" data-confirmer="${esc(id)}">Confirmer la suppression</button>` : ""}
+      </div></article>`;
+  };
+
+  const rendreUnites = (unites: Record<string, Unite>, d: string) => {
+    const tous = groupes(unites);
+    const tries = unitesTriees(unites);
+    const options = tous.includes(SANS_GROUPE) ? tous : [...tous, SANS_GROUPE];
+    q("#res-groupes").innerHTML = tous.filter((g) => g !== SANS_GROUPE).map((g) => `<option value="${esc(g)}"></option>`).join("");
+    q("#res-unites").innerHTML = tous.map((g) => {
+      const items = tries.filter(([, u]) => groupeDe(u) === g);
+      return `<section class="groupe-unites"><h3>${esc(g)}</h3><div class="cartes">${items.map(([id, u], i) => carte(id, u, i, items.length, g, options, d)).join("")}</div></section>`;
+    }).join("") || `<p class="doux">Aucune unité dans la Réserve.</p>`;
+  };
+
+  const rendre = () => {
+    const c = m.campagne;
+    const unites = m.unites?.unites;
+    vu = [c?.version ?? null, m.unites?.version ?? null, m.carte?.version ?? null, m.erreur];
+    modifie = false;
+    reporte = false;
+    if (!c || !unites) {
+      for (const id of ["res-compteurs", "res-crises", "res-unites"]) q("#" + id).innerHTML = "";
+      q("#res-compteurs").innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
+      return;
+    }
+    if (aConfirmer && !unites[aConfirmer]) aConfirmer = null;
+    const defile = zone.parentElement?.scrollTop ?? 0;
+    const focus = cleFocus(zone);
+    const us = unitesTriees(unites);
+    rendreCompteurs(us, c.date_jeu);
+    rendreCrises(c, us, unites);
+    rendreUnites(unites, c.date_jeu);
+    rendreFocus(zone, focus);
+    if (zone.parentElement) zone.parentElement.scrollTop = defile;
+  };
+
+  /** Un champ de texte rendu qu'on est en train de modifier : on attend sa sortie avant de refaire le plan. */
+  const saisieEnCours = () => {
+    const a = document.activeElement;
+    return modifie && a instanceof HTMLElement && zone.contains(a) && !!a.closest(ZONES_RENDU)
+      && (a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && a.type === "text"));
+  };
+
+  const surMagasin = () => {
+    const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.carte?.version ?? null, m.erreur];
+    if (maintenant.every((v, i) => v === vu[i])) return;
+    if (saisieEnCours()) {
+      reporte = true;
+      return;
+    }
+    rendre();
+  };
+
+  // ---------- écritures ----------
+
+  /** Écrit un patch d'unité à partir de la copie du magasin ; renvoie faux en cas d'échec (message affiché). */
+  const ecrire = async (id: string, patch: Partial<Unite>): Promise<boolean> => {
+    try {
+      const r = await api.modifierUnite(id, patch);
+      if (r) m.appliquerUnites(r);
+      return true;
+    } catch (e) {
+      afficherErreur(message(e));
+      return false;
+    }
+  };
+
+  /** « Dernier événement » : dans un try séparé, car l'unité est déjà écrite. */
+  const noter = async (front: string, texte: string) => {
+    try {
+      const r = await api.ecrireEtat({ dernier: { front, texte, date: date() } });
+      if (r) m.appliquer(r);
+    } catch (e) {
+      afficherErreur(`Enregistré, mais le dernier événement n'a pas été mis à jour : ${message(e)}`);
+    }
+  };
+
+  const unite = (id: string) => m.unites?.unites[id];
+
+  const changerStatut = async (id: string, statut: StatutUnite) => {
+    const u = unite(id);
+    if (!u) return;
+    afficherErreur("");
+    if (await ecrire(id, patchStatut(u, statut, date())) && statut === "perdu") await noter("", `${u.nom} : unité perdue`);
+  };
+
+  const engagerSur = async (id: string, cid: string, i: number) => {
+    const cr = m.campagne?.crises[cid];
+    if (!unite(id) || !cr?.menaces[i]) return;
+    afficherErreur("");
+    if (await ecrire(id, engager(cr, cid, i))) await noter(cr.menaces[i].front, `${unite(id)?.nom ?? id} engagée : ${cr.menaces[i].t}`);
+  };
+
+  const bouger = async (id: string, groupe: string, avant: string | null) => {
+    const unites = m.unites?.unites;
+    if (!unites?.[id]) return;
+    afficherErreur("");
+    for (const [uid, patch] of deplacer(unites, id, groupe, avant)) {
+      if (!(await ecrire(uid, patch))) return;
+    }
+  };
+
+  const decaler = (id: string, sens: number) => {
+    const unites = m.unites?.unites;
+    const u = unites?.[id];
+    if (!unites || !u) return;
+    const g = groupeDe(u);
+    const ids = unitesTriees(unites).filter(([, x]) => groupeDe(x) === g).map(([x]) => x);
+    const i = ids.indexOf(id);
+    if (sens < 0) {
+      if (i > 0) void bouger(id, g, ids[i - 1]);
+    } else if (i >= 0 && i < ids.length - 1) void bouger(id, g, ids[i + 2] ?? null);
+  };
+
+  const supprimer = async (id: string) => {
+    const u = unite(id);
+    afficherErreur("");
+    try {
+      const r = await api.supprimerUnite(id);
+      if (r) m.appliquerUnites(r);
+    } catch (e) {
+      afficherErreur(message(e));
+      return;
+    }
+    aConfirmer = null;
+    if (u) await noter("", `${u.nom} : unité retirée de la Réserve`);
+  };
+
+  // ---------- formulaire ----------
+
+  const viderFormulaire = () => {
+    editee = null;
+    for (const n of ["nom", "groupe", "arete", "notes"]) champ(n).value = "";
+    champ("membres").value = "0";
+    champ("force").value = "0";
+    champ("statut").value = "disponible";
+    boutonValider.textContent = "Ajouter l'unité";
+    boutonAnnuler.hidden = true;
+  };
+
+  const modifierUneUnite = (id: string) => {
+    const u = unite(id);
+    if (!u) return;
+    editee = id;
+    champ("nom").value = u.nom;
+    champ("groupe").value = u.groupe ?? "";
+    champ("membres").value = String(u.membres ?? 0);
+    champ("arete").value = u.arete ?? "";
+    champ("force").value = String(u.force ?? 0);
+    champ("statut").value = u.statut;
+    champ("notes").value = u.notes ?? "";
+    boutonValider.textContent = "Enregistrer l'unité";
+    boutonAnnuler.hidden = false;
+    formulaire.open = true;
+    champ("nom").focus();
+  };
+
+  const valider = async () => {
+    const unites = m.unites?.unites;
+    const nom = champ("nom").value.trim();
+    if (!nom) {
+      afficherErreur("Donne un nom à l'unité.");
+      champ("nom").focus();
+      return;
+    }
+    if (!unites) return afficherErreur(m.erreur ?? "En attente du serveur");
+    const base: Partial<Unite> = {
+      nom, groupe: champ("groupe").value.trim(), membres: Math.max(0, Number(champ("membres").value) || 0),
+      arete: champ("arete").value.trim(), force: Number(champ("force").value) || 0, notes: champ("notes").value.trim(),
+    };
+    const statut = champ("statut").value as StatutUnite;
+    afficherErreur("");
+    if (editee) {
+      const id = editee;
+      const u = unites[id];
+      if (!u) return viderFormulaire();
+      const patch: Partial<Unite> = statut === u.statut ? { ...base } : { ...base, ...patchStatut(u, statut, date()) };
+      if (patch.statut === "vide") Object.assign(patch, { membres: 0, force: 0 });
+      if (await ecrire(id, patch)) viderFormulaire();
+      return;
+    }
+    const id = nouvelId(nom, Object.keys(unites), "unite");
+    const ordre = Math.max(0, ...Object.values(unites).map((u) => u.ordre ?? 0)) + 1;
+    const patch: Partial<Unite> = { ...base, ...patchStatut({ nom, statut }, statut, date()), ordre };
+    if (statut === "vide") Object.assign(patch, { membres: 0, force: 0 });
+    if (await ecrire(id, patch)) {
+      viderFormulaire();
+      await noter("", `Nouvelle unité dans la Réserve : ${nom}`);
+    }
+  };
+
+  // ---------- événements ----------
+
+  const surClic = (e: MouseEvent) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b || !zone.contains(b)) return;
+    const d = b.dataset;
+    if (d.retirer) return void changerStatut(d.retirer, "disponible");
+    if (d.bouger && d.uid) return decaler(d.uid, Number(d.bouger));
+    if (d.rappeler) {
+      afficherErreur("");
+      return void ecrire(d.rappeler, { repere: "", statut: "disponible" });
+    }
+    if (d.modifier) return modifierUneUnite(d.modifier);
+    if (d.supprimer) {
+      aConfirmer = d.supprimer;
+      return rendre();
+    }
+    if (d.confirmer) return void supprimer(d.confirmer);
+    if (b.hasAttribute("data-valider")) return void valider();
+    if (b.hasAttribute("data-annuler-edition")) return viderFormulaire();
+  };
+
+  const surChangement = (e: Event) => {
+    const el = e.target as HTMLElement;
+    if (el instanceof HTMLSelectElement) {
+      const d = el.dataset;
+      if (d.crise && el.value) return void engagerSur(el.value, d.crise, Number(d.menace));
+      if (d.statutUnite) return void changerStatut(d.statutUnite, el.value as StatutUnite);
+      if (d.groupeUnite) return void bouger(d.groupeUnite, el.value, null);
+      if (d.deployer && el.value) {
+        afficherErreur("");
+        return void ecrire(d.deployer, { repere: el.value });
+      }
+    } else if (el instanceof HTMLTextAreaElement && el.dataset.mission) {
+      modifie = false;
+      afficherErreur("");
+      return void ecrire(el.dataset.mission, { mission: el.value.trim() });
+    } else if (el instanceof HTMLInputElement && el.dataset.retour) {
+      afficherErreur("");
+      return void ecrire(el.dataset.retour, { retour: el.value });
+    }
+  };
+
+  const surSaisie = (e: Event) => {
+    const el = e.target as HTMLElement;
+    if (el === champ("nom")) afficherErreur("");
+    if (el.closest(ZONES_RENDU) && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === "text"))) modifie = true;
+  };
+
+  const surTouche = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && e.target === champ("nom")) {
+      e.preventDefault();
+      void valider();
+    }
+  };
+
+  const surSortie = () => {
+    modifie = false;
+    if (reporte) rendre();
+  };
+
+  zone.addEventListener("click", surClic);
+  zone.addEventListener("change", surChangement);
+  zone.addEventListener("input", surSaisie);
+  zone.addEventListener("keydown", surTouche);
+  zone.addEventListener("focusout", surSortie);
+  const fin = m.abonner(surMagasin);
+  rendre();
+  return () => {
+    fin();
+    zone.removeEventListener("click", surClic);
+    zone.removeEventListener("change", surChangement);
+    zone.removeEventListener("input", surSaisie);
+    zone.removeEventListener("keydown", surTouche);
+    zone.removeEventListener("focusout", surSortie);
+    zone.replaceChildren();
+  };
+}

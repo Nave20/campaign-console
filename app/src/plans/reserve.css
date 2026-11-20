@@ -1,0 +1,53 @@
+.reserve { display: flex; flex-direction: column; gap: 10px; }
+.reserve .bloc > summary { cursor: pointer; font: 1.05rem var(--police-titre); color: var(--accent); padding: 4px 0; }
+.reserve summary:focus-visible, .reserve .formulaire > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.reserve .bloc > summary { margin-bottom: 6px; }
+
+.compteurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.kpi { border: 1px solid var(--liseré); padding: 6px 10px; display: flex; flex-direction: column; }
+.kpi .l { font-family: var(--police-mono); font-size: 0.72rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.05em; }
+.kpi .v { font-size: 1.4rem; font-weight: 600; }
+
+.crise { border: 1px solid var(--liseré); padding: 8px 12px; margin-bottom: 8px; }
+.crise.passee { opacity: 0.6; }
+.entete-crise { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.titre-crise { font: 1rem var(--police-titre); color: var(--accent-2); }
+.menace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.menace .mt { font-weight: 600; }
+.menace .mm { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.85rem; color: var(--texte-doux); }
+.menace .affectes { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.puce { font-family: var(--police-mono); font-size: 0.72rem; border: 1px solid var(--liseré); padding: 0 5px; }
+.puce-unite { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--liseré); padding: 0 0 0 6px; }
+.couv { font-family: var(--police-mono); font-size: 0.8rem; border: 1px solid var(--liseré); padding: 1px 8px; align-self: start; }
+.couv.personne { color: var(--declenche); border-color: var(--declenche); }
+.couv.insuffisant { color: var(--alerte); border-color: var(--alerte); }
+.couv.couverte { color: var(--ok); border-color: var(--ok); }
+.ronds { letter-spacing: 1px; color: var(--accent); }
+
+.visibilite { margin: 0 0 8px; }
+.formulaire { border: 1px solid var(--liseré); padding: 6px 12px; margin-bottom: 10px; }
+.formulaire > summary { cursor: pointer; color: var(--accent); }
+.formulaire .champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 8px 0; }
+.formulaire label { display: flex; flex-direction: column; gap: 2px; color: var(--texte-doux); }
+.formulaire .large { grid-column: 1 / -1; }
+.reserve .actions { display: flex; gap: 8px; margin-bottom: 4px; }
+
+.groupe-unites h3 { font: 1rem var(--police-titre); color: var(--accent-2); margin: 10px 0 6px; }
+.cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ucarte { border: 1px solid var(--liseré); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--panneau); }
+.ucarte.perdue { opacity: 0.6; }
+.tete-carte { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.nom-unite { font-weight: 600; }
+.statut { font-family: var(--police-mono); font-size: 0.75rem; border: 1px solid var(--liseré); padding: 0 6px; }
+.statut.st-disponible { color: var(--ok); border-color: var(--ok); }
+.statut.st-engage { color: var(--accent); }
+.statut.st-blesse { color: var(--alerte); border-color: var(--alerte); }
+.statut.st-perdu, .statut.st-vide { color: var(--bloque); border-color: var(--bloque); }
+.ucarte .infos { font-size: 0.85rem; color: var(--texte-doux); }
+.ucarte .revenue { color: var(--ok); }
+.ucarte .bloc-champ { display: flex; flex-direction: column; gap: 2px; }
+.ucarte textarea { width: 100%; }
+.commandes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.commandes select { max-width: 100%; }
+.reserve button.danger { color: var(--declenche); border-color: var(--declenche); }
+.reserve :is(button, select, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
