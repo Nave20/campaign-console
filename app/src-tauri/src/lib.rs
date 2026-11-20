@@ -1,5 +1,7 @@
 pub mod gardien;
 pub mod serveur;
+#[allow(dead_code)]
+mod vault;
 
 use gardien::{EtatServeur, Gardien};
 use serveur::{ConfigServeur, LanceurPython, SondeHttp, PORT_SERVEUR};
