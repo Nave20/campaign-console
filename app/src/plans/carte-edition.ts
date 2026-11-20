@@ -1,13 +1,18 @@
-// Plan Carte : formulaire d'un lieu existant (nom, type, faction, textes) et boutons Révéler / Cacher.
+// Plan Carte : formulaire d'un élément de carte. Trois genres : un lieu existant (nom, type, faction, textes,
+// boutons Révéler / Cacher), un arrondissement et un quartier (contrôle, statut, textes ; jamais `pj`).
 // Version 3a : pas de pose ni de suppression de lieu. `lon`, `lat` et `arr` ne changent jamais.
 // Le panneau n'est jamais refait sous un champ de texte en cours de frappe ; le plan Carte ne l'appelle pas en aperçu.
-// Un brouillon est gardé par lieu jusqu'à l'enregistrement réussi de ce lieu : changer de lieu, de quartier ou
-// passer en aperçu ne l'efface pas. Les champs non modifiés viennent toujours de la copie la plus récente du magasin.
+// Un brouillon est gardé par élément (clé "<bloc>:<id>") jusqu'à l'enregistrement réussi de cet élément : changer
+// de sélection ou passer en aperçu ne l'efface pas. Les champs non modifiés viennent toujours de la copie la plus
+// récente du magasin.
 import { ErreurServeur, type Api } from "../api";
-import { TYPES_LIEU } from "../domaine/carte";
+import { controleQuartier, GEO, STATUTS, TYPES_LIEU } from "../domaine/carte";
 import { cleFocus, esc, rendreFocus } from "../outils";
 import { creerReport, type Report } from "../outils/report";
-import type { Carte, Lieu, TypeLieu } from "../types";
+import type { Arrondissement, Carte, Lieu, Quartier, TypeLieu } from "../types";
+
+export type Cible = { bloc: "lieux"; id: string } | { bloc: "arrondissements"; id: string } | { bloc: "quartiers"; id: string };
+type Bloc = Cible["bloc"];
 
 export interface ContexteEdition {
   api: Pick<Api, "ecrireElementCarte">;
@@ -19,22 +24,153 @@ export interface ContexteEdition {
   erreur(t: string): void;
   /** La copie la plus récente de la carte du magasin. */
   courante(): Carte | null;
-  /** Vrai tant que ce lieu est affiché en mode MJ (jamais en aperçu joueurs). */
-  actif(id: string): boolean;
+  /** Vrai tant que cet élément est affiché en mode MJ (jamais en aperçu joueurs). */
+  actif(cible: Cible): boolean;
 }
 
-const CHAMPS = ["nom", "type", "faction", "texte", "texte_joueurs"] as const;
-type Champ = (typeof CHAMPS)[number];
-type Champs = Record<Champ, string>;
+type Valeurs = Record<string, string>;
+type Doc = Record<string, unknown>;
+
+/** Ce qui distingue un genre d'élément : ses champs, sa valeur dans la carte, son formulaire, son écriture. */
+interface Genre {
+  champs: readonly string[];
+  /** L'élément tel que le serveur le connaît, avec ses valeurs par défaut s'il est absent ; undefined s'il ne peut pas être édité. */
+  element(k: Carte | null, id: string): Doc | undefined;
+  formulaire(id: string, e: Doc, v: (c: string) => string, k: Carte): string;
+  /** Le document écrit, ou un message d'erreur. */
+  doc(e: Doc, v: Valeurs): Doc | string;
+  ok: string;
+  absent: string;
+}
+
+const nomFaction = (k: Carte, f: string) => k.factions?.[f]?.nom ?? f;
+const lien = (sel: string, texte: string) => `<button type="button" class="lien" data-sel="${esc(sel)}">${esc(texte)}</button>`;
+
+/** Options d'un contrôle : la première, une faction inconnue gardée telle quelle, puis les factions par `ordre`. */
+function optionsControle(k: Carte, val: string, premiere: string): string {
+  const fs = Object.entries(k.factions ?? {}).sort((a, b) => (a[1].ordre ?? 99) - (b[1].ordre ?? 99));
+  const inconnue = val && !k.factions?.[val] ? `<option value="${esc(val)}" selected>${esc(val)}</option>` : "";
+  return `<option value="">${esc(premiere)}</option>${inconnue}`
+    + fs.map(([f, fa]) => `<option value="${esc(f)}"${f === val ? " selected" : ""}>${esc(fa.nom)}</option>`).join("");
+}
+
+/** Options du statut : une valeur inconnue (même vide) apparaît telle quelle en première option. */
+function optionsStatut(val: string): string {
+  const connus = Object.entries(STATUTS);
+  const inconnue = connus.some(([s]) => s === val) ? "" : `<option value="${esc(val)}" selected>${esc(val)}</option>`;
+  return inconnue + connus.map(([s, mot]) => `<option value="${esc(s)}"${s === val ? " selected" : ""}>${esc(mot)}</option>`).join("");
+}
+
+const texte = (c: string, label: string, v: (c: string) => string, rows: number) =>
+  `<label>${label} <textarea data-champ="${c}" rows="${rows}" maxlength="2000">\n${esc(v(c))}</textarea></label>`;
+const ligne = (c: string, label: string, v: (c: string) => string, max: number) =>
+  `<label>${label} <input type="text" data-champ="${c}" maxlength="${max}" autocomplete="off" value="${esc(v(c))}"></label>`;
+
+const listeLieux = (k: Carte, arr: number) => {
+  const ls = Object.entries(k.lieux ?? {}).filter(([, l]) => l.arr === arr);
+  return ls.length ? `<ul>${ls.map(([id, l]) => `<li>${lien(`lieu:${id}`, l.nom)}</li>`).join("")}</ul>` : '<p class="doux">Aucun lieu posé.</p>';
+};
+
+const ctrlLu = (k: Carte, f: string) => (f ? nomFaction(k, f) : "À définir");
+
+const GENRES: Record<Bloc, Genre> = {
+  lieux: {
+    champs: ["nom", "type", "faction", "texte", "texte_joueurs"],
+    element: (k, id) => k?.lieux?.[id] as Doc | undefined,
+    formulaire(id, e, v, k) {
+      const l = e as unknown as Lieu;
+      const types = Object.entries(TYPES_LIEU).map(([t, [mot]]) => `<option value="${esc(t)}"${t === v("type") ? " selected" : ""}>${esc(mot)}</option>`).join("");
+      return `<h3>${esc(l.nom)}</h3>
+    <p class="doux">Arrondissement ${lien(`arr:${l.arr}`, String(l.arr))} · ${l.pj ? "Révélé aux joueurs" : "Caché aux joueurs"}</p>
+    <div class="lieu-form" data-lieu="${esc(id)}">
+      ${ligne("nom", "Nom", v, 80)}
+      <label>Type <select data-champ="type">${types}</select></label>
+      <label>Faction <select data-champ="faction">${optionsControle(k, v("faction"), "Aucune")}</select></label>
+      ${texte("texte", "Description (MJ)", v, 4)}
+      ${texte("texte_joueurs", "Texte pour les joueurs", v, 3)}
+      <div class="actions">
+        <button type="button" data-action="enregistrer">Enregistrer</button>
+        <button type="button" data-action="${l.pj ? "cacher" : "reveler"}">${l.pj ? "Cacher aux joueurs" : "Révéler aux joueurs"}</button>
+      </div>
+    </div>`;
+    },
+    doc(e, v) {
+      if (!v.nom.trim()) return "Donne un nom au lieu.";
+      return { ...e, nom: v.nom.trim(), type: v.type as TypeLieu, faction: v.faction, texte: v.texte, texte_joueurs: v.texte_joueurs };
+    },
+    ok: "Lieu enregistré.",
+    absent: "Ce lieu n'existe plus.",
+  },
+  arrondissements: {
+    champs: ["controle", "statut", "titre", "resume", "lieux", "notes"],
+    element(k, id) {
+      if (!GEO.arr[id]) return undefined;
+      const a = k?.arrondissements?.[id];
+      const defaut: Arrondissement = { controle: "", pj: false, titre: "", resume: "", notes: "", statut: "a_definir", lieux: "" };
+      return (a ?? defaut) as unknown as Doc;
+    },
+    formulaire(id, e, v, k) {
+      const n = Number(id);
+      const titre = String(e.titre ?? "");
+      const qs = Object.entries(GEO.qu).filter(([, g]) => g.ar === n);
+      return `<p class="doux">${esc(GEO.arr[id].nom)}</p>
+    <h3>${titre ? esc(titre) : `Paris ${n}<sup>e</sup>`}</h3>
+    <div class="lieu-form" data-zone="arrondissements:${esc(id)}">
+      <label>Contrôle <select data-champ="controle">${optionsControle(k, v("controle"), "À définir")}</select></label>
+      <label>Statut <select data-champ="statut">${optionsStatut(v("statut"))}</select></label>
+      ${ligne("titre", "Titre de la fiche", v, 120)}
+      ${texte("resume", "Situation", v, 4)}
+      ${texte("lieux", "Lieux et repères de la campagne", v, 3)}
+      ${texte("notes", "Notes du MJ", v, 4)}
+      <div class="actions"><button type="button" data-action="enregistrer">Enregistrer</button></div>
+    </div>
+    <h4>Quartiers</h4><ul>${qs.map(([c, g]) => `<li>${lien(`qu:${c}`, g.nom)} <span class="doux">${esc(ctrlLu(k, controleQuartier(k, c)))}</span></li>`).join("")}</ul>
+    <h4>Lieux</h4>${listeLieux(k, n)}`;
+    },
+    doc: (e, v) => ({ ...e, controle: v.controle, statut: v.statut, titre: v.titre, resume: v.resume, lieux: v.lieux, notes: v.notes }),
+    ok: "Arrondissement enregistré.",
+    absent: "Cet arrondissement n'existe pas.",
+  },
+  quartiers: {
+    champs: ["controle", "statut", "titre", "resume", "notes"],
+    element(k, id) {
+      const g = GEO.qu[id];
+      if (!g) return undefined;
+      const q = k?.quartiers?.[id];
+      const defaut: Quartier = { ar: g.ar, nom: g.nom, controle: "", pj: false, titre: "", resume: "", notes: "", statut: "a_definir" };
+      return (q ?? defaut) as unknown as Doc;
+    },
+    formulaire(id, e, v, k) {
+      const g = GEO.qu[id];
+      const herite = ctrlLu(k, k.arrondissements?.[String(g.ar)]?.controle ?? "");
+      return `<p class="doux">${esc(g.nom)} · ${lien(`arr:${g.ar}`, GEO.arr[g.ar]?.nom ?? String(g.ar))}</p>
+    <h3>${esc(String(e.titre ?? "") || g.nom)}</h3>
+    <div class="lieu-form" data-zone="quartiers:${esc(id)}">
+      <label>Contrôle <select data-champ="controle">${optionsControle(k, v("controle"), `Comme l'arrondissement (${herite})`)}</select></label>
+      <label>Statut <select data-champ="statut">${optionsStatut(v("statut"))}</select></label>
+      ${ligne("titre", "Titre de la fiche", v, 120)}
+      ${texte("resume", "Situation", v, 4)}
+      ${texte("notes", "Notes du MJ", v, 4)}
+      <div class="actions"><button type="button" data-action="enregistrer">Enregistrer</button></div>
+    </div>
+    <h4>Lieux de l'arrondissement</h4>${listeLieux(k, g.ar)}`;
+    },
+    doc: (e, v) => ({ ...e, controle: v.controle, statut: v.statut, titre: v.titre, resume: v.resume, notes: v.notes }),
+    ok: "Quartier enregistré.",
+    absent: "Ce quartier n'existe pas.",
+  },
+};
+
+const cleDe = (c: Cible) => `${c.bloc}:${c.id}`;
 
 interface Etat {
   el: HTMLElement;
   ctx: ContexteEdition;
-  id: string | null;
-  brouillons: Map<string, Map<Champ, string>>; // par lieu : champs modifiés pas encore enregistrés
-  rendu: Partial<Champs>; // valeurs écrites dans le formulaire affiché
-  rendId: string | null; // lieu du formulaire affiché
-  occupes: Set<string>; // lieux dont une écriture est en cours
+  cible: Cible | null;
+  brouillons: Map<string, Map<string, string>>; // par élément ("<bloc>:<id>") : champs modifiés pas encore enregistrés
+  rendu: Partial<Valeurs>; // valeurs écrites dans le formulaire affiché
+  rendCible: Cible | null; // élément du formulaire affiché
+  occupes: Set<string>; // éléments dont une écriture est en cours
   report: Report; // rendu reporté pendant la frappe
   ferme: boolean;
   ecouteurs: [string, EventListener][];
@@ -45,33 +181,10 @@ const etats = new WeakMap<HTMLElement, Etat>();
 const message = (e: unknown) => (e instanceof ErreurServeur ? e.message : String(e));
 
 type ChampHtml = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-const champDe = (el: HTMLElement, c: Champ) => el.querySelector<ChampHtml>(`[data-champ=${c}]`);
+const champDe = (el: HTMLElement, c: string) => el.querySelector<ChampHtml>(`[data-champ=${c}]`);
 
-function formulaire(id: string, l: Lieu, k: Carte, st: Etat): string {
-  const b = st.brouillons.get(id);
-  const v = (c: Champ) => b?.get(c) ?? String(l[c] ?? "");
-  st.rendu = Object.fromEntries(CHAMPS.map((c) => [c, v(c)])) as Champs;
-  st.rendId = id;
-  const factions = Object.entries(k.factions ?? {}).sort((a, b) => (a[1].ordre ?? 99) - (b[1].ordre ?? 99));
-  const fac = v("faction");
-  const inconnue = fac && !k.factions?.[fac] ? `<option value="${esc(fac)}" selected>${esc(fac)}</option>` : "";
-  const types = Object.entries(TYPES_LIEU).map(([t, [mot]]) => `<option value="${esc(t)}"${t === v("type") ? " selected" : ""}>${esc(mot)}</option>`).join("");
-  const facs = factions.map(([f, fa]) => `<option value="${esc(f)}"${f === fac ? " selected" : ""}>${esc(fa.nom)}</option>`).join("");
-  const arr = `<button type="button" class="lien" data-sel="arr:${l.arr}">${l.arr}</button>`;
-  return `<h3>${esc(l.nom)}</h3>
-    <p class="doux">Arrondissement ${arr} · ${l.pj ? "Révélé aux joueurs" : "Caché aux joueurs"}</p>
-    <div class="lieu-form" data-lieu="${esc(id)}">
-      <label>Nom <input type="text" data-champ="nom" maxlength="80" autocomplete="off" value="${esc(v("nom"))}"></label>
-      <label>Type <select data-champ="type">${types}</select></label>
-      <label>Faction <select data-champ="faction"><option value="">Aucune</option>${inconnue}${facs}</select></label>
-      <label>Description (MJ) <textarea data-champ="texte" rows="4" maxlength="2000">\n${esc(v("texte"))}</textarea></label>
-      <label>Texte pour les joueurs <textarea data-champ="texte_joueurs" rows="3" maxlength="2000">\n${esc(v("texte_joueurs"))}</textarea></label>
-      <div class="actions">
-        <button type="button" data-action="enregistrer">Enregistrer</button>
-        <button type="button" data-action="${l.pj ? "cacher" : "reveler"}">${l.pj ? "Cacher aux joueurs" : "Révéler aux joueurs"}</button>
-      </div>
-    </div>`;
-}
+/** Valeur d'un champ dans la copie la plus récente du magasin (avec les défauts d'une zone absente). */
+const serveur = (st: Etat, c: Cible, champ: string) => String(GENRES[c.bloc].element(st.ctx.courante(), c.id)?.[champ] ?? "");
 
 /** Un champ de texte du formulaire a le focus et contient une saisie pas encore enregistrée. */
 function saisieEnCours(st: Etat): boolean {
@@ -82,55 +195,66 @@ function saisieEnCours(st: Etat): boolean {
 
 const norm = (t: string) => t.replace(/\r\n/g, "\n");
 
-/** Range (ou retire, si elle égale la valeur du serveur) la saisie d'un champ dans le brouillon du lieu `id`. */
-function noter(st: Etat, id: string, c: Champ, valeur: string) {
-  let b = st.brouillons.get(id);
-  const serveur = String(st.ctx.courante()?.lieux?.[id]?.[c] ?? "");
-  if (norm(valeur) === norm(serveur)) {
-    b?.delete(c);
-    if (b && !b.size) st.brouillons.delete(id);
+/** Range (ou retire, si elle égale la valeur du serveur) la saisie d'un champ dans le brouillon de l'élément `c`. */
+function noter(st: Etat, c: Cible, champ: string, valeur: string) {
+  const cle = cleDe(c);
+  let b = st.brouillons.get(cle);
+  if (norm(valeur) === norm(serveur(st, c, champ))) {
+    b?.delete(champ);
+    if (b && !b.size) st.brouillons.delete(cle);
     return;
   }
-  if (!b) st.brouillons.set(id, (b = new Map()));
-  b.set(c, valeur);
+  if (!b) st.brouillons.set(cle, (b = new Map()));
+  b.set(champ, valeur);
 }
 
-/** Range dans le brouillon du lieu affiché les champs modifiés dans le formulaire (même sans événement `input`). */
+/** Range dans le brouillon de l'élément affiché les champs modifiés dans le formulaire (même sans événement `input`). */
 function capter(st: Etat) {
-  const id = st.rendId;
-  if (!id) return;
-  for (const c of CHAMPS) {
-    const e = champDe(st.el, c);
-    const r = st.rendu[c];
+  const c = st.rendCible;
+  if (!c) return;
+  for (const champ of GENRES[c.bloc].champs) {
+    const e = champDe(st.el, champ);
+    const r = st.rendu[champ];
     if (!e || r === undefined || norm(e.value) === norm(r)) continue;
-    noter(st, id, c, e.value);
+    noter(st, c, champ, e.value);
   }
+}
+
+/** Valeurs de l'élément `c` : son brouillon, sinon l'élément `e`. */
+function valeurs(st: Etat, c: Cible, e: Doc): Valeurs {
+  const b = st.brouillons.get(cleDe(c));
+  return Object.fromEntries(GENRES[c.bloc].champs.map((ch) => [ch, b?.get(ch) ?? String(e[ch] ?? "")]));
 }
 
 function dessiner(st: Etat, k: Carte) {
   const { el } = st;
   capter(st);
-  const l = st.id ? k.lieux?.[st.id] : undefined;
   st.report.oublier();
-  if (!st.id || !l) {
-    st.rendId = null;
-    el.innerHTML = '<p class="doux">Ce lieu n\'existe plus.</p>';
+  const c = st.cible;
+  const g = c ? GENRES[c.bloc] : null;
+  const e = c && g ? g.element(k, c.id) : undefined;
+  if (!c || !g || !e) {
+    st.rendCible = null;
+    el.innerHTML = `<p class="doux">${esc(g?.absent ?? GENRES.lieux.absent)}</p>`;
     return;
   }
+  const v = valeurs(st, c, e);
+  st.rendu = { ...v };
+  st.rendCible = c;
   const focus = cleFocus(el);
-  el.innerHTML = formulaire(st.id, l, k, st);
+  el.innerHTML = g.formulaire(c.id, e, (ch) => v[ch] ?? "", k);
   rendreFocus(el, focus);
 }
 
-/** Refait le panneau, sauf si une saisie est en cours ou si le lieu n'est plus affiché en mode MJ. */
+/** Refait le panneau, sauf si une saisie est en cours ou si l'élément n'est plus affiché en mode MJ. */
 function rerendre(st: Etat) {
   if (affichable(st)) st.report.demander();
 }
 
-/** La carte à dessiner, ou null si le panneau est fermé ou n'affiche plus ce lieu en mode MJ. */
+/** La carte à dessiner, ou null si le panneau est fermé ou n'affiche plus cet élément en mode MJ. */
 function affichable(st: Etat): Carte | null {
   const k = st.ctx.courante();
-  return st.ferme || !st.id || !k || !st.ctx.actif(st.id) ? null : k;
+  return st.ferme || !st.cible || !k || !st.ctx.actif(st.cible) ? null : k;
 }
 
 /** Rendu reporté : jamais sous un champ actif (Alt-Tab : focusout sans nouvelle cible, le champ garde le focus). */
@@ -139,59 +263,65 @@ function rendreMaintenant(st: Etat) {
   if (k && !saisieEnCours(st)) dessiner(st, k);
 }
 
-/** Écrit le lieu complet (ce que le MJ voit) à partir de la copie la plus récente du magasin. */
-async function ecrire(st: Etat, pj: boolean | null, ok: string) {
+const memeCible = (a: Cible | null, b: Cible | null) => !!a && !!b && a.bloc === b.bloc && a.id === b.id;
+
+/**
+ * Écrit l'élément complet (ce que le MJ voit) à partir de la copie la plus récente du magasin.
+ * `pj` ne sert qu'aux lieux ; celui d'une zone est toujours la valeur reçue du serveur (false si elle est absente).
+ */
+async function ecrire(st: Etat, pj: boolean | null, ok?: string) {
   const { ctx } = st;
-  const id = st.id;
-  if (!id) return;
-  if (st.occupes.has(id)) {
+  const c = st.cible;
+  if (!c) return;
+  const cle = cleDe(c);
+  const g = GENRES[c.bloc];
+  if (st.occupes.has(cle)) {
     ctx.message("Enregistrement en cours…");
     return;
   }
   ctx.erreur("");
   ctx.message("");
-  const l = ctx.courante()?.lieux?.[id];
-  if (!l) {
-    ctx.erreur("Ce lieu n'existe plus.");
+  const e = g.element(ctx.courante(), c.id);
+  if (!e) {
+    ctx.erreur(g.absent);
     return;
   }
   capter(st);
-  const b = st.brouillons.get(id);
-  const v = Object.fromEntries(CHAMPS.map((c) => [c, b?.get(c) ?? String(l[c] ?? "")])) as Champs;
-  if (!v.nom.trim()) {
-    ctx.erreur("Donne un nom au lieu.");
+  const v = valeurs(st, c, e);
+  const doc = g.doc(e, v);
+  if (typeof doc === "string") {
+    ctx.erreur(doc);
     return;
   }
-  const doc: Lieu = { ...l, nom: v.nom.trim(), type: v.type as TypeLieu, faction: v.faction, texte: v.texte, texte_joueurs: v.texte_joueurs };
-  if (pj !== null) doc.pj = pj;
-  st.occupes.add(id);
+  if (pj !== null && c.bloc === "lieux") doc.pj = pj;
+  st.occupes.add(cle);
   try {
-    const r = await ctx.api.ecrireElementCarte("lieux", id, doc);
+    const r = await ctx.api.ecrireElementCarte(c.bloc, c.id, doc);
     if (r) ctx.appliquer(r);
-    const reste = st.brouillons.get(id);
+    const reste = st.brouillons.get(cle);
     if (reste) {
-      for (const c of CHAMPS) if (reste.get(c) === v[c]) reste.delete(c);
-      if (!reste.size) st.brouillons.delete(id);
+      for (const ch of g.champs) if (reste.get(ch) === v[ch]) reste.delete(ch);
+      if (!reste.size) st.brouillons.delete(cle);
     }
     // le formulaire affiché (peut-être gardé tel quel, focus en cours) correspond désormais à ce qui est enregistré
-    if (st.rendId === id) for (const c of CHAMPS) {
-      const e = champDe(st.el, c);
-      if (e && norm(e.value) === norm(v[c])) st.rendu[c] = e.value;
+    if (memeCible(st.rendCible, c)) for (const ch of g.champs) {
+      const h = champDe(st.el, ch);
+      if (h && norm(h.value) === norm(v[ch])) st.rendu[ch] = h.value;
     }
-    ctx.message(ok);
-  } catch (e) {
-    ctx.erreur(message(e));
+    ctx.message(ok ?? g.ok);
+  } catch (err) {
+    ctx.erreur(message(err));
   } finally {
-    st.occupes.delete(id);
+    st.occupes.delete(cle);
   }
-  if (!st.ferme && st.id === id) rerendre(st);
+  if (!st.ferme && memeCible(st.cible, c)) rerendre(st);
 }
 
-const enregistrer = (st: Etat) => ecrire(st, null, "Lieu enregistré.");
+const enregistrer = (st: Etat) => ecrire(st, null);
 const reveler = (st: Etat, v: boolean) => ecrire(st, v, v ? "Lieu révélé aux joueurs." : "Lieu caché aux joueurs.");
 
 function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
-  const st: Etat = { el, ctx, id: null, brouillons: new Map(), rendu: {}, rendId: null, occupes: new Set(),
+  const st: Etat = { el, ctx, cible: null, brouillons: new Map(), rendu: {}, rendCible: null, occupes: new Set(),
     report: creerReport(el, () => rendreMaintenant(st), () => saisieEnCours(st)), ferme: false, ecouteurs: [] };
   const sur = (type: string, f: (e: never) => void) => {
     el.addEventListener(type, f as EventListener);
@@ -205,14 +335,15 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
     st.report.apresClic();
     const a = b.dataset.action;
     if (a === "enregistrer") void enregistrer(st);
-    else if (a === "reveler" || a === "cacher") void reveler(st, a === "reveler");
+    else if ((a === "reveler" || a === "cacher") && st.cible?.bloc === "lieux") void reveler(st, a === "reveler");
   });
 
   sur("input", (e: Event) => {
     const t = e.target;
-    const c = t instanceof HTMLElement ? (t.dataset.champ as Champ | undefined) : undefined;
-    if (!c || !CHAMPS.includes(c) || !st.id) return;
-    noter(st, st.id, c, (t as ChampHtml).value);
+    const ch = t instanceof HTMLElement ? t.dataset.champ : undefined;
+    const c = st.rendCible;
+    if (!ch || !c || !GENRES[c.bloc].champs.includes(ch)) return;
+    noter(st, c, ch, (t as ChampHtml).value);
   });
 
   sur("keydown", (e: KeyboardEvent) => {
@@ -223,7 +354,7 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
       t.blur();
       return;
     }
-    if (e.key === "Enter" && t instanceof HTMLInputElement && t.dataset.champ === "nom") {
+    if (e.key === "Enter" && t instanceof HTMLInputElement && t.type === "text" && t.dataset.champ) {
       e.preventDefault();
       void enregistrer(st);
     }
@@ -237,13 +368,13 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
   return st;
 }
 
-/** Affiche le formulaire du lieu `id` dans `el` (k : la carte affichée). */
-export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: ContexteEdition): void {
+/** Affiche le formulaire de l'élément `cible` dans `el` (k : la carte affichée). */
+export function panneauElement(el: HTMLElement, cible: Cible, k: Carte, ctx: ContexteEdition): void {
   const st = etats.get(el) ?? installer(el, ctx);
   st.ctx = ctx;
-  if (st.id !== id) {
+  if (!memeCible(st.cible, cible)) {
     capter(st);
-    st.id = id;
+    st.cible = { ...cible };
     st.report.oublier();
   } else if (saisieEnCours(st)) {
     st.report.demander();
@@ -252,13 +383,18 @@ export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: Contexte
   dessiner(st, k);
 }
 
-/** Le panneau affiche autre chose qu'un lieu modifiable : les brouillons sont gardés pour le retour au lieu. */
-export function libererLieu(el: HTMLElement): void {
+/** Affiche le formulaire du lieu `id` dans `el`. */
+export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: ContexteEdition): void {
+  panneauElement(el, { bloc: "lieux", id }, k, ctx);
+}
+
+/** Le panneau affiche autre chose qu'un élément modifiable : les brouillons sont gardés pour le retour à l'élément. */
+export function libererPanneau(el: HTMLElement): void {
   const st = etats.get(el);
   if (!st) return;
   capter(st);
-  st.id = null;
-  st.rendId = null;
+  st.cible = null;
+  st.rendCible = null;
   st.report.oublier();
 }
 

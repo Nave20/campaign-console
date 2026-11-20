@@ -1,5 +1,5 @@
 // Règles pures de la carte : projection, contrôle des territoires, vue des joueurs, recherche de lieux.
-import type { Carte, Lieu, TypeLieu } from "../types";
+import type { Carte, Lieu, StatutTerritoire, TypeLieu } from "../types";
 import geo from "../carte/paris-geo.json";
 
 export interface Geo {
@@ -86,6 +86,9 @@ export const TYPES_LIEU: Record<TypeLieu, [mot: string, lettre: string]> = {
   node: ["Node", "N"], siege: ["Siège", "S"], refuge: ["Refuge", "R"], usine: ["Usine", "U"],
   acces: ["Accès", "A"], porte: ["Porte du Conseil", "P"], evenement: ["Événement", "E"], autre: ["Autre", "•"],
 };
+
+/** Mot affiché de chaque statut connu d'un territoire (un autre texte s'affiche tel quel). */
+export const STATUTS: Record<StatutTerritoire, string> = { a_definir: "À définir", en_discussion: "En discussion", valide: "Validé" };
 
 const simple = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 

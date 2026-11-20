@@ -1,10 +1,10 @@
-// Plan Carte ouvert : plan SVG de Paris (80 quartiers, 20 arrondissements), panneau en lecture,
+// Plan Carte ouvert : plan SVG de Paris (80 quartiers, 20 arrondissements), panneau d'édition (lecture en aperçu),
 // zoom et déplacement, « Aperçu joueurs » et « Montrer aux joueurs ».
 // En aperçu, tout (repères, couleurs, panneau, recherche) est rendu à partir de vueJoueurs(k) : un lieu caché
 // et les textes du MJ n'atteignent jamais le DOM.
-import { panneauLieu, libererLieu, fermerEdition, type ContexteEdition } from "./carte-edition";
+import { panneauElement, libererPanneau, fermerEdition, type Cible, type ContexteEdition } from "./carte-edition";
 import { defautApi, ErreurServeur, type Api } from "../api";
-import { chercherLieux, controleQuartier, GEO, TYPES_LIEU, versXY, vueJoueurs } from "../domaine/carte";
+import { chercherLieux, controleQuartier, GEO, STATUTS, TYPES_LIEU, versXY, vueJoueurs } from "../domaine/carte";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
 import type { Carte, Faction, Lieu } from "../types";
@@ -22,10 +22,9 @@ export const etatsCarte = new WeakMap<HTMLElement, EtatCarte>();
 const NEUTRE = "var(--bloque)";
 const ZOOM_MAX = 12;
 const SEUIL_GLISSE = 4;
-const STATUTS: Record<string, string> = { a_definir: "À définir", en_discussion: "En discussion", valide: "Validé" };
 const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
 
-const motStatut = (s: string) => STATUTS[s] ?? s;
+const motStatut = (s: string) => (STATUTS as Record<string, string>)[s] ?? s;
 const cle = (s: Selection) => (!s ? "" : s.type === "arr" ? `arr:${s.n}` : s.type === "qu" ? `qu:${s.code}` : s.type === "lieu" ? `lieu:${s.id}` : "factions");
 
 function lire(c: string): Selection {
@@ -188,18 +187,32 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     message: (t) => (statut.textContent = t),
     erreur: (t) => (alerte.textContent = t),
     courante: () => m.carte,
-    actif: (id) => !etat.apercu && etat.selection?.type === "lieu" && etat.selection.id === id,
+    actif: (c) => {
+      const s = cibleEdition(m.carte ?? VIDE);
+      return s !== null && s.bloc === c.bloc && s.id === c.id;
+    },
+  };
+
+  /** L'élément dont le panneau est le formulaire d'édition (jamais en aperçu), ou null. */
+  const cibleEdition = (k: Carte): Cible | null => {
+    const s = etat.selection;
+    if (etat.apercu || !s) return null;
+    if (s.type === "lieu") return k.lieux?.[s.id] ? { bloc: "lieux", id: s.id } : null;
+    if (s.type === "arr") return { bloc: "arrondissements", id: String(s.n) };
+    if (s.type === "qu") return { bloc: "quartiers", id: s.code };
+    return null;
   };
 
   const rendrePanneau = (k = src()) => {
-    const s = etat.selection;
-    // hors aperçu, le panneau d'un lieu existant est le formulaire d'édition ; l'aperçu reste la vue des joueurs
-    if (!etat.apercu && s?.type === "lieu" && k.lieux?.[s.id]) {
-      panneauLieu(panneau, s.id, k, ctxEdition);
+    // hors aperçu, le panneau d'un lieu existant, d'un arrondissement ou d'un quartier est le formulaire d'édition ;
+    // l'aperçu reste la vue des joueurs
+    const c = cibleEdition(k);
+    if (c) {
+      panneauElement(panneau, c, k, ctxEdition);
       marquer();
       return;
     }
-    libererLieu(panneau);
+    libererPanneau(panneau);
     const focus = cleFocus(zone);
     panneau.innerHTML = contenu(k);
     marquer();

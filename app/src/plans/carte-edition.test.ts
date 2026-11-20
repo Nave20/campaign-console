@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
-import { carte, lieu } from "../domaine/essai";
+import { GEO } from "../domaine/carte";
+import { arrondissement, carte, lieu, quartier } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Carte } from "../types";
 import { ouvrirCarte } from "./carte";
@@ -15,9 +16,9 @@ const carteEssai = (): Carte => carte({
 
 type Ecrire = (bloc: string, id: string, doc: object) => Promise<Carte>;
 
-function monter(ecrire: Ecrire = async () => carteEssai()) {
+function monter(ecrire: Ecrire = async () => carteEssai(), depart: () => Carte = carteEssai) {
   const m = new Magasin();
-  m.carte = carteEssai();
+  m.carte = depart();
   const ecrireElementCarte = vi.fn(ecrire);
   const api = { montrer: vi.fn(async () => ({ seq: 1 })), ecrireElementCarte } as unknown as Api;
   const zone = document.createElement("div");
@@ -315,5 +316,136 @@ describe("plan Carte, édition d'un lieu", () => {
     choisir(zone, "vu");
     expect(champ(zone, "texte").value).toBe("brouillon de B");
     expect(m.carte!.version).toBe(2);
+  });
+});
+
+const carteZones = (): Carte => ({
+  ...carteEssai(),
+  factions: {
+    cercle: { nom: "Cercle d'essai", couleur: "#2f5aa8", groupe: "Autres", motif: "", ordre: 2 },
+    ligue: { nom: "Ligue d'essai", couleur: "#a82f2f", groupe: "Autres", motif: "", ordre: 1 },
+  },
+  arrondissements: {
+    3: arrondissement({ controle: "cercle", pj: true, titre: "", resume: "ancienne situation", notes: "notes d'essai", statut: "en_discussion", lieux: "repère d'essai" }),
+    4: arrondissement({ statut: "provisoire" }),
+  },
+  quartiers: { 10: quartier({ ar: 3, nom: "Quartier inventé", titre: "Titre de quartier", pj: true }) },
+});
+
+describe("plan Carte, édition des arrondissements et des quartiers", () => {
+  const monterZones = (ecrire: Ecrire = async () => carteZones()) => monter(ecrire, carteZones);
+  const zone_ = (z: HTMLElement, sel: string) => clic(z.querySelector(`[data-sel='${sel}']`));
+
+  it("enregistrer_arrondissement", async () => {
+    const { m, zone, ecrireElementCarte } = monterZones();
+    const avant = m.carte!.arrondissements["3"];
+    zone_(zone, "arr:3");
+    expect(zone.querySelector(".carte-panneau h3")!.innerHTML).toBe("Paris 3<sup>e</sup>");
+    expect(zone.querySelector(".carte-panneau")!.textContent).toContain(GEO.arr["3"].nom);
+    const options = [...champ(zone, "controle").options].map((o) => o.textContent);
+    expect(options).toEqual(["À définir", "Ligue d'essai", "Cercle d'essai"]);
+    champ(zone, "controle").value = "ligue";
+    saisir(zone, "resume", "nouvelle situation");
+    clic(bouton(zone, "Enregistrer"));
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledWith("arrondissements", "3", { ...avant, controle: "ligue", resume: "nouvelle situation" });
+    expect((ecrireElementCarte.mock.calls[0][2] as { pj: boolean }).pj).toBe(true);
+    expect(statut(zone)).toBe("Arrondissement enregistré.");
+  });
+
+  it("quartier_absent_cree", async () => {
+    const { zone, ecrireElementCarte } = monterZones();
+    zone_(zone, "qu:12");
+    expect(GEO.qu["12"].ar).toBe(3); // arrondissement contrôlé par le Cercle dans les données d'essai
+    const premiere = champ(zone, "controle").options[0];
+    expect([premiere.value, premiere.textContent]).toEqual(["", "Comme l'arrondissement (Cercle d'essai)"]);
+    saisir(zone, "titre", "Nouveau titre");
+    clic(bouton(zone, "Enregistrer"));
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledTimes(1);
+    const [bloc, id, doc] = ecrireElementCarte.mock.calls[0];
+    expect([bloc, id]).toEqual(["quartiers", "12"]);
+    expect(doc).toMatchObject({ ar: GEO.qu["12"].ar, nom: GEO.qu["12"].nom, pj: false, titre: "Nouveau titre", controle: "" });
+    expect(statut(zone)).toBe("Quartier enregistré.");
+  });
+
+  it("quartier_d_un_arrondissement_sans_donnees_herite_a_definir", () => {
+    const { zone } = monterZones();
+    const [code] = Object.entries(GEO.qu).find(([, g]) => g.ar === 5)!;
+    zone_(zone, `qu:${code}`);
+    expect(champ(zone, "controle").options[0].textContent).toBe("Comme l'arrondissement (À définir)");
+    expect(champ(zone, "statut").value).toBe("a_definir");
+  });
+
+  it("quartier_existant_garde_pj_et_controle_herite_nomme", async () => {
+    const { m, zone, ecrireElementCarte } = monterZones();
+    const avant = m.carte!.quartiers["10"];
+    zone_(zone, "qu:10");
+    expect(champ(zone, "controle").options[0].textContent).toBe("Comme l'arrondissement (Cercle d'essai)");
+    expect(zone.querySelector(".carte-panneau h3")!.textContent).toBe("Titre de quartier");
+    saisir(zone, "notes", "notes du quartier");
+    clic(bouton(zone, "Enregistrer"));
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledWith("quartiers", "10", { ...avant, notes: "notes du quartier" });
+  });
+
+  it("statut_inconnu_garde", async () => {
+    const { zone, ecrireElementCarte } = monterZones();
+    zone_(zone, "arr:4");
+    const s = champ(zone, "statut");
+    expect([...s.options].map((o) => o.textContent)).toEqual(["provisoire", "À définir", "En discussion", "Validé"]);
+    expect(s.value).toBe("provisoire");
+    expect(s.options[0].selected).toBe(true);
+    clic(bouton(zone, "Enregistrer"));
+    await attendre();
+    expect((ecrireElementCarte.mock.calls[0][2] as { statut: string }).statut).toBe("provisoire");
+  });
+
+  it("brouillon_zone_garde", () => {
+    const { m, zone } = monterZones();
+    zone_(zone, "arr:3");
+    const t = champ(zone, "notes");
+    t.focus();
+    saisir(zone, "notes", "notes tapées");
+    const k = m.carte!;
+    m.appliquerCarte({ ...k, version: 2, arrondissements: { ...k.arrondissements, 3: { ...k.arrondissements["3"], titre: "Titre de Claude" } } });
+    expect(champ(zone, "notes")).toBe(t);
+    expect(t.value).toBe("notes tapées");
+    t.blur();
+    expect(champ(zone, "notes").value).toBe("notes tapées");
+    expect(champ(zone, "titre").value).toBe("Titre de Claude");
+  });
+
+  it("refus_garde_la_saisie", async () => {
+    const { zone } = monterZones(async () => { throw new ErreurServeur(400, "refus d'essai"); });
+    zone_(zone, "arr:3");
+    saisir(zone, "notes", "texte refusé");
+    clic(bouton(zone, "Enregistrer"));
+    await attendre();
+    expect(alerte(zone)).toContain("refus d'essai");
+    expect(champ(zone, "notes").value).toBe("texte refusé");
+  });
+
+  it("pas_de_bouton_reveler_zone", () => {
+    const { zone } = monterZones();
+    for (const sel of ["arr:3", "qu:10", "qu:12"]) {
+      zone_(zone, sel);
+      expect(zone.querySelector(".carte-panneau [data-champ=statut]")).not.toBeNull();
+      const textes = [...zone.querySelectorAll(".carte-panneau button")].map((b) => b.textContent ?? "");
+      expect(textes.some((t) => t.includes("Révéler"))).toBe(false);
+    }
+  });
+
+  it("zone_en_apercu_reste_en_lecture", () => {
+    const { zone } = monterZones();
+    zone_(zone, "arr:3");
+    saisir(zone, "notes", "brouillon secret");
+    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    const p = zone.querySelector(".carte-panneau")!;
+    expect(p.querySelectorAll("input, textarea, select")).toHaveLength(0);
+    expect(p.textContent).not.toContain("notes d'essai");
+    expect(p.textContent).not.toContain("brouillon secret");
+    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    expect(champ(zone, "notes").value).toBe("brouillon secret");
   });
 });
