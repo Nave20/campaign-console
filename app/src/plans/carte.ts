@@ -62,6 +62,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   let minuteur: ReturnType<typeof setTimeout> | undefined;
   let finGlisse: (() => void) | null = null;
   let glisse = false;
+  let ferme = false;
 
   zone.innerHTML = `<div class="carte-plan">
     <div class="carte-outils">
@@ -307,12 +308,13 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     } catch (e) {
       alerte.textContent = e instanceof ErreurServeur ? e.message : String(e);
     }
+    if (ferme) return;
     minuteur = setTimeout(() => (btnMontrer.disabled = false), 2000);
   };
 
   // ---------- événements ----------
 
-  zone.addEventListener("click", (e) => {
+  const surClic = (e: MouseEvent) => {
     const t = e.target as Element;
     if (glisse && svg.contains(t)) {
       glisse = false;
@@ -330,14 +332,15 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     }
     if (t.closest("[data-montrer]")) return void montrer();
     activer(t);
-  });
+  };
+  zone.addEventListener("click", surClic);
 
   champ.addEventListener("input", () => {
     requete = champ.value;
     rendreResultats();
   });
 
-  zone.addEventListener("keydown", (e) => {
+  const surTouche = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (e.key === "Escape") {
       if (etat.selection) {
@@ -372,13 +375,17 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       else return;
       e.preventDefault();
     }
-  });
+  };
+  zone.addEventListener("keydown", surTouche);
 
   const desabonner = m.abonner(surMagasin);
   version = m.carte?.version;
   rendre();
 
   return () => {
+    ferme = true;
+    zone.removeEventListener("click", surClic);
+    zone.removeEventListener("keydown", surTouche);
     desabonner();
     clearTimeout(minuteur);
     finGlisse?.();

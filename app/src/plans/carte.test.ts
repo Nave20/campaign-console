@@ -131,4 +131,17 @@ describe("plan Carte", () => {
     m.appliquerCarte({ ...k, version: 2 });
     expect(zone.querySelector("path[data-qu='72']")!.getAttribute("fill")).toBe("var(--bloque)");
   });
+
+  it("fermeture_retire_les_ecouteurs", async () => {
+    const m = new Magasin();
+    m.carte = carteEssai();
+    const api = { montrer: vi.fn(async () => ({ seq: 1 })) } as unknown as Api & { montrer: ReturnType<typeof vi.fn> };
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    ouvrirCarte(zone, m, api)();
+    ouvrirCarte(zone, m, api);
+    clic(zone.querySelector("[data-montrer]"));
+    await attendre();
+    expect(api.montrer).toHaveBeenCalledTimes(1);
+  });
 });
