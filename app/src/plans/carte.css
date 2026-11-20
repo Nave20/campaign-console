@@ -35,3 +35,7 @@
 .lieu-form .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .carte-panneau :is(button, select, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .carte-panneau h3 sup { font-size: 0.6em; }
+.carte-plan-svg.en-pose, .carte-plan-svg.en-pose :is(path, g) { cursor: crosshair; }
+.carte-plan-svg .reperes g.provisoire.sel circle { stroke-width: 3; }
+.carte-outils button[data-poser][aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.carte-panneau button.danger { color: var(--declenche); border-color: var(--declenche); }

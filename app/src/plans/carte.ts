@@ -1,10 +1,10 @@
 // Plan Carte ouvert : plan SVG de Paris (80 quartiers, 20 arrondissements), panneau d'édition (lecture en aperçu),
-// zoom et déplacement, « Aperçu joueurs » et « Montrer aux joueurs ».
+// zoom et déplacement, « Aperçu joueurs » et « Montrer aux joueurs », pose d'un lieu à la souris ou au clavier.
 // En aperçu, tout (repères, couleurs, panneau, recherche) est rendu à partir de vueJoueurs(k) : un lieu caché
 // et les textes du MJ n'atteignent jamais le DOM.
-import { panneauElement, libererPanneau, fermerEdition, type Cible, type ContexteEdition } from "./carte-edition";
+import { panneauElement, libererPanneau, fermerEdition, NOUVEAU, type Cible, type ContexteEdition } from "./carte-edition";
 import { defautApi, ErreurServeur, type Api } from "../api";
-import { chercherLieux, controleQuartier, GEO, STATUTS, TYPES_LIEU, versXY, vueJoueurs } from "../domaine/carte";
+import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
 import type { Carte, Faction, Lieu } from "../types";
@@ -23,6 +23,21 @@ const NEUTRE = "var(--bloque)";
 const ZOOM_MAX = 12;
 const SEUIL_GLISSE = 4;
 const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
+
+const MSG_POSE = "Clique sur la carte pour poser le lieu (Entrée : au centre de la vue, Échap : annuler).";
+
+/**
+ * Point de l'écran → coordonnées du plan, pour la vue courante (`preserveAspectRatio="xMidYMid meet"` : la vue est
+ * centrée dans le rectangle du SVG). Le point n'est pas borné.
+ */
+export function pointCarte(svg: SVGSVGElement, vue: Vue, clientX: number, clientY: number): [x: number, y: number] {
+  const r = svg.getBoundingClientRect();
+  if (!r.width || !r.height) return [vue.x + vue.w / 2, vue.y + vue.h / 2];
+  const e = Math.min(r.width / vue.w, r.height / vue.h);
+  const ox = (r.width - vue.w * e) / 2;
+  const oy = (r.height - vue.h * e) / 2;
+  return [vue.x + (clientX - r.left - ox) / e, vue.y + (clientY - r.top - oy) / e];
+}
 
 const motStatut = (s: string) => (STATUTS as Record<string, string>)[s] ?? s;
 const cle = (s: Selection) => (!s ? "" : s.type === "arr" ? `arr:${s.n}` : s.type === "qu" ? `qu:${s.code}` : s.type === "lieu" ? `lieu:${s.id}` : "factions");
@@ -63,10 +78,13 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   let finGlisse: (() => void) | null = null;
   let glisse = false;
   let ferme = false;
+  let pose = false; // mode pose : le prochain clic sur le plan (ou Entrée) pose un lieu
+  let nouveau: { lieu: Lieu; x: number; y: number } | null = null; // lieu brouillon posé, pas encore créé
 
   zone.innerHTML = `<div class="carte-plan">
     <div class="carte-outils">
       <input type="search" placeholder="Chercher un lieu" aria-label="Chercher un lieu" autocomplete="off">
+      <button type="button" class="petit" data-poser aria-pressed="false">Poser un lieu</button>
       <button type="button" class="petit" aria-label="Aperçu joueurs" aria-pressed="false">Aperçu joueurs</button>
       <button type="button" class="petit" data-montrer>Montrer aux joueurs</button>
       <button type="button" class="petit" data-sel="factions">Factions</button>
@@ -103,12 +121,16 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const alerte = q<HTMLElement>("[role=alert]");
   const btnApercu = q<HTMLButtonElement>("[aria-label='Aperçu joueurs']");
   const btnMontrer = q<HTMLButtonElement>("[data-montrer]");
+  const btnPoser = q<HTMLButtonElement>("[data-poser]");
 
   /** La carte affichée : en aperçu, uniquement ce que voient les joueurs. */
   const src = (): Carte => {
     const k = m.carte ?? VIDE;
     return etat.apercu ? vueJoueurs(k) : k;
   };
+
+  /** La carte du MJ avec le lieu brouillon (pour le formulaire) ; jamais en aperçu. */
+  const avecNouveau = (k: Carte): Carte => (!nouveau || etat.apercu ? k : { ...k, lieux: { ...k.lieux, [NOUVEAU]: nouveau.lieu } });
 
   // ---------- rendu ----------
 
@@ -139,7 +161,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       const revele = etat.apercu || l.pj;
       return `<g data-pos="${x.toFixed(1)} ${y.toFixed(1)}" data-sel="lieu:${esc(id)}" role="button" tabindex="0" aria-label="${esc(`${l.nom}, ${mot}, ${nomFaction(k.factions ?? {}, l.faction)}, ${revele ? "révélé" : "caché"}`)}">
         <circle r="9" fill="${fa ? esc(fa.couleur) : NEUTRE}" stroke="var(--fond)" stroke-width="1.5"/><text text-anchor="middle" dy="3.5" font-size="10" fill="var(--fond)" aria-hidden="true">${esc(lettre)}</text></g>`;
-    }).join("");
+    }).join("") + (nouveau && !etat.apercu
+      ? `<g class="provisoire" data-pos="${nouveau.x.toFixed(1)} ${nouveau.y.toFixed(1)}" data-sel="lieu:${NOUVEAU}" role="button" tabindex="0" aria-label="Nouveau lieu, pas encore créé">
+        <circle r="9" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/><text text-anchor="middle" dy="3.5" font-size="10" fill="var(--accent)" aria-hidden="true">+</text></g>`
+      : "");
     appliquerVue();
   };
 
@@ -158,6 +183,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     }
     if (s.type === "lieu") {
       const l = k.lieux?.[s.id];
+      if (!l && s.id === NOUVEAU) return '<p class="doux">Choisissez un arrondissement, un quartier ou un lieu.</p>'; // brouillon, en aperçu
       return l ? rendus.lieu({ id: s.id, lieu: l, src: k, apercu: etat.apercu, factions: fs }) : '<p class="doux">Ce lieu n\'existe plus.</p>';
     }
     const statutLigne = (st: string | undefined) => (etat.apercu || !st ? "" : `<dt>Statut</dt><dd>${esc(motStatut(st))}</dd>`);
@@ -186,10 +212,24 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     appliquer: (k) => m.appliquerCarte(k),
     message: (t) => (statut.textContent = t),
     erreur: (t) => (alerte.textContent = t),
-    courante: () => m.carte,
+    courante: () => (m.carte ? avecNouveau(m.carte) : null),
     actif: (c) => {
-      const s = cibleEdition(m.carte ?? VIDE);
+      const s = cibleEdition(avecNouveau(m.carte ?? VIDE));
       return s !== null && s.bloc === c.bloc && s.id === c.id;
+    },
+    lieuCree: (id) => {
+      nouveau = null;
+      etat.selection = { type: "lieu", id };
+      rendre();
+    },
+    nouveauAnnule: () => {
+      nouveau = null;
+      if (etat.selection?.type === "lieu" && etat.selection.id === NOUVEAU) etat.selection = null;
+      rendre();
+    },
+    lieuSupprime: (id) => {
+      if (etat.selection?.type === "lieu" && etat.selection.id === id) etat.selection = null;
+      rendre();
     },
   };
 
@@ -206,9 +246,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const rendrePanneau = (k = src()) => {
     // hors aperçu, le panneau d'un lieu existant, d'un arrondissement ou d'un quartier est le formulaire d'édition ;
     // l'aperçu reste la vue des joueurs
-    const c = cibleEdition(k);
+    const ka = avecNouveau(k);
+    const c = cibleEdition(ka);
     if (c) {
-      panneauElement(panneau, c, k, ctxEdition);
+      panneauElement(panneau, c, ka, ctxEdition);
       marquer();
       return;
     }
@@ -232,14 +273,21 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
 
   const rendre = () => {
     const k = src();
-    // un lieu devenu invisible (caché en aperçu) ou supprimé n'est plus sélectionné
-    if (etat.selection?.type === "lieu" && !k.lieux?.[etat.selection.id]) etat.selection = null;
+    // un lieu devenu invisible (caché en aperçu) ou supprimé n'est plus sélectionné ; le brouillon reste jusqu'à
+    // sa création ou « Annuler »
+    const s = etat.selection;
+    if (s?.type === "lieu" && !k.lieux?.[s.id] && !(s.id === NOUVEAU && nouveau)) etat.selection = null;
+    if (etat.apercu) pose = false;
     const focus = cleFocus(zone);
     couleurs(k);
     pins(k);
     rendrePanneau(k);
     rendreResultats(k);
     btnApercu.setAttribute("aria-pressed", String(etat.apercu));
+    // pas de pose en aperçu : le bouton quitte la barre
+    if (etat.apercu) btnPoser.remove();
+    else if (!btnPoser.isConnected) btnApercu.before(btnPoser);
+    marquerPose();
     q<HTMLElement>(".carte-bandeau").hidden = !etat.apercu;
     zone.classList.toggle("en-apercu", etat.apercu);
     rendreFocus(zone, focus);
@@ -265,6 +313,36 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     if (!c) return false;
     choisir(lire(c));
     return true;
+  };
+
+  // ---------- pose d'un lieu ----------
+
+  const marquerPose = () => {
+    btnPoser.setAttribute("aria-pressed", String(pose));
+    plan.classList.toggle("en-pose", pose);
+  };
+
+  const modePose = (actif: boolean) => {
+    pose = actif && !etat.apercu;
+    alerte.textContent = "";
+    if (pose) statut.textContent = MSG_POSE;
+    else if (statut.textContent === MSG_POSE) statut.textContent = "";
+    marquerPose();
+  };
+
+  /** Pose le lieu brouillon au point (x, y) du plan ; hors des bornes du serveur, le mode pose continue. */
+  const poser = (x: number, y: number) => {
+    const [lon, lat] = versLonLat(x, y);
+    if (!dansBornes(lon, lat)) {
+      alerte.textContent = "Hors de Paris : pose impossible ici.";
+      return;
+    }
+    const code = quartierEn(x, y);
+    const arr = code ? GEO.qu[code].ar : 0;
+    nouveau = { x, y, lieu: { nom: "", type: "autre", faction: "", lon, lat, arr, texte: "", texte_joueurs: "", pj: false } };
+    modePose(false);
+    etat.selection = { type: "lieu", id: NOUVEAU };
+    rendre();
   };
 
   // ---------- zoom et déplacement ----------
@@ -357,8 +435,14 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       etat.vue = { ...pleine };
       return borner();
     }
+    if (pose && svg.contains(t)) {
+      const [x, y] = pointCarte(svg, etat.vue, e.clientX, e.clientY);
+      return poser(x, y);
+    }
+    if (t.closest("[data-poser]")) return modePose(!pose);
     if (t.closest("[aria-label='Aperçu joueurs']")) {
       etat.apercu = !etat.apercu;
+      if (etat.apercu) modePose(false);
       return rendre();
     }
     if (t.closest("[data-montrer]")) return void montrer();
@@ -374,11 +458,23 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const surTouche = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (e.key === "Escape") {
+      if (pose) {
+        e.stopPropagation();
+        modePose(false);
+        return;
+      }
       if (etat.selection) {
         etat.selection = null;
         e.stopPropagation();
         rendrePanneau();
       }
+      return;
+    }
+    if (pose && e.key === "Enter" && plan.contains(t)) {
+      // au clavier : pose au centre de la vue (le MJ la déplace d'abord avec les flèches)
+      e.preventDefault();
+      const v = etat.vue;
+      poser(v.x + v.w / 2, v.y + v.h / 2);
       return;
     }
     if (e.key === "Enter" && t === champ) {

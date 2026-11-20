@@ -488,3 +488,70 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
     expect(champ(zone, "notes").value).toBe("brouillon secret");
   });
 });
+
+describe("plan Carte, supprimer un lieu", () => {
+  function monterSuppr(supprimer: (bloc: string, id: string) => Promise<Carte>) {
+    const m = new Magasin();
+    m.carte = carteEssai();
+    const supprimerElementCarte = vi.fn(supprimer);
+    const api = { montrer: vi.fn(async () => ({ seq: 1 })), ecrireElementCarte: vi.fn(async () => carteEssai()), supprimerElementCarte } as unknown as Api;
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    ouvrirCarte(zone, m, api);
+    return { m, zone, supprimerElementCarte };
+  }
+  const sansCache = (): Carte => {
+    const k = carteEssai();
+    delete (k.lieux as Record<string, unknown>).cache;
+    return { ...k, version: 2 };
+  };
+
+  it("supprimer_en_deux_temps", async () => {
+    const { m, zone, supprimerElementCarte } = monterSuppr(async () => sansCache());
+    const appliquer = vi.spyOn(m, "appliquerCarte");
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Brouillon à oublier");
+    expect(bouton(zone, "Confirmer la suppression")).toBeNull();
+    clic(bouton(zone, "Supprimer le lieu"));
+    expect(supprimerElementCarte).not.toHaveBeenCalled();
+    clic(bouton(zone, "Confirmer la suppression"));
+    await attendre();
+    expect(supprimerElementCarte).toHaveBeenCalledWith("lieux", "cache");
+    expect(appliquer).toHaveBeenCalledWith(sansCache());
+    expect(statut(zone)).toBe("Lieu supprimé.");
+    expect(zone.querySelector("[data-sel='lieu:cache']")).toBeNull();
+    expect(zone.querySelector(".carte-panneau [data-champ=nom]")).toBeNull();
+    // brouillon oublié : le lieu revenu (par exemple recréé) ne montre pas l'ancien brouillon
+    m.appliquerCarte({ ...carteEssai(), version: 3 });
+    choisir(zone, "cache");
+    expect(champ(zone, "nom").value).toBe("Cave cachée");
+  });
+
+  it("confirmation_disparait_au_changement_de_selection", () => {
+    const { zone } = monterSuppr(async () => sansCache());
+    choisir(zone, "cache");
+    clic(bouton(zone, "Supprimer le lieu"));
+    expect(bouton(zone, "Confirmer la suppression")).not.toBeNull();
+    choisir(zone, "vu");
+    choisir(zone, "cache");
+    expect(bouton(zone, "Confirmer la suppression")).toBeNull();
+  });
+
+  it("suppression_refusee_affichee", async () => {
+    const { zone } = monterSuppr(async () => { throw new ErreurServeur(409, "lieu x encore cité par : unité Essai"); });
+    choisir(zone, "cache");
+    clic(bouton(zone, "Supprimer le lieu"));
+    clic(bouton(zone, "Confirmer la suppression"));
+    await attendre();
+    expect(alerte(zone)).toContain("lieu x encore cité par : unité Essai");
+    expect(zone.querySelector("[data-sel='lieu:cache']")!.classList.contains("sel")).toBe(true);
+    expect(zone.querySelector(".carte-panneau [data-lieu='cache']")).not.toBeNull();
+  });
+
+  it("longueurs_lieu_alignees_sur_le_serveur", () => {
+    const { zone } = monterSuppr(async () => sansCache());
+    choisir(zone, "cache");
+    const max = (c: string) => champ(zone, c).getAttribute("maxlength");
+    expect([max("nom"), max("texte"), max("texte_joueurs")]).toEqual(["120", "3000", "3000"]);
+  });
+});

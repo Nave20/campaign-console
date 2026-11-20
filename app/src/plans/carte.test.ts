@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
-import { GEO } from "../domaine/carte";
+import { GEO, quartierEn, versLonLat } from "../domaine/carte";
 import { carte, lieu, quartier } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Carte } from "../types";
-import { ouvrirCarte } from "./carte";
+import { ouvrirCarte, pointCarte } from "./carte";
 
 const carteEssai = (): Carte => carte({
   factions: { cercle: { nom: "Cercle d'essai", couleur: "#2f5aa8", groupe: "Autres", motif: "", ordre: 1 } },
@@ -143,5 +143,220 @@ describe("plan Carte", () => {
     clic(zone.querySelector("[data-montrer]"));
     await attendre();
     expect(api.montrer).toHaveBeenCalledTimes(1);
+  });
+});
+
+type Ecrire = (bloc: string, id: string, doc: object) => Promise<Carte>;
+
+describe("plan Carte, poser un lieu", () => {
+  const POSE = "Clique sur la carte pour poser le lieu (Entrée : au centre de la vue, Échap : annuler).";
+  function monterPose(ecrire: Ecrire = async () => carteEssai(), k: Carte = carteEssai()) {
+    const m = new Magasin();
+    m.carte = k;
+    const ecrireElementCarte = vi.fn(ecrire);
+    const api = { montrer: vi.fn(async () => ({ seq: 1 })), ecrireElementCarte, supprimerElementCarte: vi.fn() } as unknown as Api;
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    ouvrirCarte(zone, m, api);
+    const svg = zone.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: GEO.W, height: GEO.H, right: GEO.W, bottom: GEO.H, toJSON: () => ({}) });
+    return { m, zone, svg, ecrireElementCarte };
+  }
+  const btnPose = (z: HTMLElement) => [...z.querySelectorAll<HTMLButtonElement>(".carte-outils button")].find((b) => b.textContent === "Poser un lieu") ?? null;
+  const clicEn = (el: Element, x: number, y: number) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+  const champ = (z: HTMLElement, c: string) => z.querySelector<HTMLInputElement & HTMLSelectElement>(`.carte-panneau [data-champ=${c}]`)!;
+  const saisir = (z: HTMLElement, c: string, v: string) => {
+    const e = champ(z, c);
+    e.value = v;
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const boutonPanneau = (z: HTMLElement, t: string) => [...z.querySelectorAll<HTMLButtonElement>(".carte-panneau button")].find((b) => b.textContent === t) ?? null;
+  const formNouveau = (z: HTMLElement) => z.querySelector(".carte-panneau [data-lieu='__nouveau']");
+  /** Un quartier dont le centre (cx, cy) est bien dans son tracé. */
+  const quartierSur = () => Object.entries(GEO.qu).find(([c, g]) => quartierEn(g.cx, g.cy) === c)!;
+
+  it("pose_au_clic", async () => {
+    const [code, g] = quartierSur();
+    const { zone, svg, ecrireElementCarte } = monterPose();
+    clic(btnPose(zone));
+    expect(btnPose(zone)!.getAttribute("aria-pressed")).toBe("true");
+    expect(zone.querySelector("[role=status]")!.textContent).toBe(POSE);
+    clicEn(zone.querySelector(`path[data-qu='${code}']`) ?? svg, g.cx, g.cy);
+    expect(formNouveau(zone)).not.toBeNull();
+    expect(champ(zone, "nom").value).toBe("");
+    expect(champ(zone, "type").value).toBe("autre");
+    expect(zone.querySelector(".reperes g.provisoire")).not.toBeNull();
+    expect(btnPose(zone)!.getAttribute("aria-pressed")).toBe("false");
+    saisir(zone, "nom", "Lieu d'essai");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledTimes(1);
+    const [bloc, id, doc] = ecrireElementCarte.mock.calls[0] as [string, string, Record<string, unknown>];
+    expect([bloc, id]).toEqual(["lieux", "lieu-d-essai"]);
+    const [lon, lat] = versLonLat(g.cx, g.cy);
+    expect(doc).toEqual({ nom: "Lieu d'essai", type: "autre", faction: "", lon: expect.closeTo(lon, 6), lat: expect.closeTo(lat, 6), arr: GEO.qu[code].ar, texte: "", texte_joueurs: "", pj: false });
+  });
+
+  it("creation_selectionne_le_lieu_cree", async () => {
+    const [, g] = quartierSur();
+    let doc: Record<string, unknown> = {};
+    const { zone, svg } = monterPose(async (_b, id, d) => {
+      doc = d as Record<string, unknown>;
+      const k = carteEssai();
+      return { ...k, version: 2, lieux: { ...k.lieux, [id]: d as Carte["lieux"][string] } };
+    });
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Lieu d'essai");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect(doc.nom).toBe("Lieu d'essai");
+    expect(zone.querySelector("[role=status]")!.textContent).toBe("Lieu créé (caché aux joueurs).");
+    expect(zone.querySelector(".carte-panneau [data-lieu='lieu-d-essai']")).not.toBeNull();
+    expect(zone.querySelector("[data-sel='lieu:lieu-d-essai']")!.classList.contains("sel")).toBe(true);
+    expect(zone.querySelector(".reperes g.provisoire")).toBeNull();
+  });
+
+  it("nom_obligatoire", async () => {
+    const [, g] = quartierSur();
+    const { zone, svg, ecrireElementCarte } = monterPose();
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect(ecrireElementCarte).not.toHaveBeenCalled();
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("Le lieu a besoin d'un nom.");
+  });
+
+  it("entree_dans_le_nom_cree_sans_envoyer_l_id_interne", async () => {
+    const [, g] = quartierSur();
+    const { zone, svg, ecrireElementCarte } = monterPose();
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Lieu d'essai");
+    champ(zone, "nom").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await attendre();
+    expect(ecrireElementCarte.mock.calls.map((c) => c[1])).toEqual(["lieu-d-essai"]);
+  });
+
+  it("annuler_abandonne_le_brouillon", () => {
+    const [, g] = quartierSur();
+    const { zone, svg, ecrireElementCarte } = monterPose();
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Nom abandonné");
+    clic(boutonPanneau(zone, "Annuler"));
+    expect(formNouveau(zone)).toBeNull();
+    expect(zone.querySelector(".reperes g.provisoire")).toBeNull();
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    expect(champ(zone, "nom").value).toBe("");
+    expect(ecrireElementCarte).not.toHaveBeenCalled();
+  });
+
+  it("brouillon_neuf_survit_a_une_notification_et_a_un_detour", () => {
+    const [, g] = quartierSur();
+    const { m, zone, svg } = monterPose();
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Nom en cours");
+    m.appliquerCarte({ ...carteEssai(), version: 2 });
+    expect(champ(zone, "nom").value).toBe("Nom en cours");
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    expect(formNouveau(zone)).toBeNull();
+    clic(zone.querySelector(".reperes g.provisoire"));
+    expect(champ(zone, "nom").value).toBe("Nom en cours");
+  });
+
+  it("pose_sous_zoom", () => {
+    const { svg } = monterPose();
+    expect(pointCarte(svg, { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 }, 0, 0)).toEqual([100, 100]);
+    const [x, y] = pointCarte(svg, { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 }, GEO.W, GEO.H);
+    expect(x).toBeCloseTo(100 + GEO.W / 2, 6);
+    expect(y).toBeCloseTo(100 + GEO.H / 2, 6);
+  });
+
+  it("pose_hors_paris_refusee", () => {
+    const { zone, svg } = monterPose();
+    expect(versLonLat(1400, 100)[0]).toBeGreaterThan(2.55);
+    clic(btnPose(zone));
+    clicEn(svg, 1400, 100);
+    expect(formNouveau(zone)).toBeNull();
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("Hors de Paris : pose impossible ici.");
+    expect(btnPose(zone)!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("pose_hors_quartier_arr_0", async () => {
+    const { zone, svg, ecrireElementCarte } = monterPose();
+    expect(quartierEn(2, 2)).toBeNull();
+    clic(btnPose(zone));
+    clicEn(svg, 2, 2);
+    expect(formNouveau(zone)).not.toBeNull();
+    expect(zone.querySelector(".carte-panneau [data-sel='arr:0']")).toBeNull();
+    saisir(zone, "nom", "Lieu du bois");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect((ecrireElementCarte.mock.calls[0][2] as { arr: number }).arr).toBe(0);
+  });
+
+  it("glisser_ne_pose_pas", () => {
+    const { zone, svg } = monterPose();
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    const avant = svg.getAttribute("viewBox");
+    clic(btnPose(zone));
+    svg.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 300, clientY: 200 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 310, clientY: 200 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 310, clientY: 200 }));
+    clicEn(svg, 310, 200);
+    expect(formNouveau(zone)).toBeNull();
+    expect(svg.getAttribute("viewBox")).not.toBe(avant);
+  });
+
+  it("id_unique_a_la_creation", async () => {
+    const [, g] = quartierSur();
+    const k = carteEssai();
+    k.lieux["lieu-d-essai"] = lieu({ nom: "Lieu d'essai" });
+    const { zone, svg, ecrireElementCarte } = monterPose(async () => k, k);
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Lieu d'essai");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect(ecrireElementCarte.mock.calls[0][1]).toBe("lieu-d-essai-2");
+  });
+
+  it("entree_pose_au_centre", async () => {
+    const { zone, ecrireElementCarte } = monterPose();
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    clic(btnPose(zone));
+    const plan = zone.querySelector<HTMLElement>(".carte-plan-svg")!;
+    plan.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(formNouveau(zone)).not.toBeNull();
+    saisir(zone, "nom", "Lieu central");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    const [vx, vy, vw, vh] = zone.querySelector("svg")!.getAttribute("viewBox")!.split(" ").map(Number);
+    const [lon, lat] = versLonLat(vx + vw / 2, vy + vh / 2);
+    const doc = ecrireElementCarte.mock.calls[0][2] as { lon: number; lat: number };
+    expect(doc.lon).toBeCloseTo(lon, 4);
+    expect(doc.lat).toBeCloseTo(lat, 4);
+  });
+
+  it("echap_et_second_clic_quittent_la_pose", () => {
+    const { zone } = monterPose();
+    clic(btnPose(zone));
+    zone.querySelector(".carte-plan-svg")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(btnPose(zone)!.getAttribute("aria-pressed")).toBe("false");
+    expect(zone.querySelector("[role=status]")!.textContent).toBe("");
+    clic(btnPose(zone));
+    clic(btnPose(zone));
+    expect(btnPose(zone)!.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("pas_de_pose_en_apercu", () => {
+    const { zone } = monterPose();
+    expect(btnPose(zone)).not.toBeNull();
+    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    expect(btnPose(zone)).toBeNull();
   });
 });
