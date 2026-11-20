@@ -550,6 +550,65 @@ mod tests {
     }
 
     #[test]
+    fn yaml_casse_trouve_par_titre() {
+        let v = Vault::nouvelle("yamlcasse");
+        v.ecrire("Projets/Jean Cassé.md", "---
+::::
+clan: [
+---
+Texte.
+");
+        let mut idx = Index::new(&v.reglages());
+        idx.rafraichir();
+        let r = idx.chercher("jean casse", 10);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].titre, "Jean Cassé");
+        assert!(idx.note("Projets/Jean Cassé.md").unwrap().note.yaml_illisible);
+    }
+
+    #[test]
+    fn image_en_double_premier_dossier_gagne() {
+        let v = Vault::nouvelle("doublon");
+        let premier = v.ecrire("ImagesA/Jean Essai.jpg", "a");
+        v.ecrire("ImagesB/Jean Essai.jpg", "b");
+        let mut r = v.reglages();
+        r.dossiers_images = vec![v.racine.join("ImagesA"), v.racine.join("ImagesB")];
+        let mut idx = Index::new(&r);
+        idx.rafraichir();
+        assert_eq!(idx.image("[[Jean Essai.jpg]]"), Some(premier));
+    }
+
+    #[test]
+    fn reglages_liste_vide_ou_refusee_ne_elargit_pas() {
+        let v = Vault::nouvelle("vides");
+        let racine = v.racine.to_string_lossy().to_string();
+        // Clé présente mais vide, ou dont tout est refusé : liste vide, pas de repli sur la racine.
+        for (nom, liste) in [("vide", serde_json::json!([])), ("refuse", serde_json::json!(["..", "C:\\Ailleurs", "\\Racine"]))] {
+            let json = serde_json::json!({ "racine": racine, "dossiers_images": liste, "dossiers_notes": liste });
+            let f = v.ecrire(&format!("{nom}.json"), &json.to_string());
+            let r = Reglages::charger(&f);
+            assert!(r.dossiers_images.is_empty(), "{nom} : images");
+            assert!(r.dossiers_notes.is_empty(), "{nom} : notes");
+        }
+        // Clé absente : valeurs par défaut.
+        let f = v.ecrire("absent.json", &serde_json::json!({ "racine": racine }).to_string());
+        let r = Reglages::charger(&f);
+        assert_eq!(r.dossiers_images, vec![v.racine.clone()]);
+        assert_eq!(r.dossiers_notes, vec![v.racine.join("Projets")]);
+        // Un index sans dossier d'images n'en résout aucune.
+        let mut idx = Index::new(&r_vide(&v));
+        idx.rafraichir();
+        assert_eq!(idx.image("Quoi.jpg"), None);
+    }
+
+    fn r_vide(v: &Vault) -> Reglages {
+        let mut r = v.reglages();
+        r.dossiers_images = vec![];
+        r.dossiers_notes = vec![];
+        r
+    }
+
+    #[test]
     fn reglages_depuis_json() {
         let v = Vault::nouvelle("json");
         let json = serde_json::json!({
@@ -571,7 +630,7 @@ mod tests {
         let f = v.ecrire("vault2.json", &json.to_string());
         let r = Reglages::charger(&f);
         assert_eq!(r.dossiers_images, vec![v.racine.join("Images")]);
-        assert_eq!(r.dossiers_notes, vec![v.racine.join("Projets")]);
+        assert!(r.dossiers_notes.is_empty());
         // JSON illisible : valeurs par défaut.
         let casse = v.ecrire("casse.json", "{pas du json");
         assert_eq!(Reglages::charger(&casse).campagne, None);

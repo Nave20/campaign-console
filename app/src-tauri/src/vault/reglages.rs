@@ -37,14 +37,10 @@ impl Reglages {
         let relatifs = |v: Vec<PathBuf>| {
             v.into_iter().filter(|d| relatif_sur(d)).map(|d| racine.join(d)).collect::<Vec<_>>()
         };
-        let dossiers_notes = match brut.dossiers_notes.map(relatifs) {
-            Some(v) if !v.is_empty() => v,
-            _ => vec![racine.join("Projets")],
-        };
-        let dossiers_images = match brut.dossiers_images.map(relatifs) {
-            Some(v) if !v.is_empty() => v,
-            _ => vec![racine.clone()],
-        };
+        // Clé absente : valeur par défaut. Clé présente : la liste filtrée est gardée telle quelle,
+        // même vide (une liste vide ou entièrement refusée n'élargit jamais l'accès à la racine).
+        let dossiers_notes = brut.dossiers_notes.map(relatifs).unwrap_or_else(|| vec![racine.join("Projets")]);
+        let dossiers_images = brut.dossiers_images.map(relatifs).unwrap_or_else(|| vec![racine.clone()]);
         Reglages {
             dossiers_notes,
             dossiers_images,
