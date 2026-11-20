@@ -133,7 +133,7 @@ describe("plan Carte, édition d'un lieu", () => {
     expect(zone.querySelector(".carte-panneau")!.textContent).not.toContain("secret du MJ");
   });
 
-  it("saisie_abandonnee_oubliee", () => {
+  it("brouillon_garde_jusqu_a_l_enregistrement_et_champs_non_modifies_frais", () => {
     const { m, zone } = monter();
     choisir(zone, "cache");
     const t = champ(zone, "texte");
@@ -141,7 +141,115 @@ describe("plan Carte, édition d'un lieu", () => {
     saisir(zone, "texte", "brouillon");
     t.blur();
     const k = m.carte!;
-    m.appliquerCarte({ ...k, version: 2, lieux: { ...k.lieux, cache: { ...k.lieux.cache, texte: "version serveur" } } });
-    expect(champ(zone, "texte").value).toBe("version serveur");
+    m.appliquerCarte({ ...k, version: 2, lieux: { ...k.lieux, cache: { ...k.lieux.cache, texte: "version serveur", nom: "Nom du serveur" } } });
+    expect(champ(zone, "texte").value).toBe("brouillon");
+    expect(champ(zone, "nom").value).toBe("Nom du serveur");
+  });
+
+  it("echap_dans_un_champ_garde_brouillon_et_selection", () => {
+    const { zone } = monter();
+    choisir(zone, "cache");
+    const t = champ(zone, "texte");
+    t.focus();
+    saisir(zone, "texte", "brouillon");
+    t.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.activeElement).not.toBe(t);
+    expect(champ(zone, "texte")).not.toBeNull();
+    expect(champ(zone, "texte").value).toBe("brouillon");
+    // Échap hors champ : la sélection est levée
+    zone.querySelector(".carte-panneau")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(zone.querySelector(".carte-panneau [data-champ=texte]")).toBeNull();
+  });
+
+  it("brouillon_garde_apres_un_detour_par_un_autre_lieu", () => {
+    const { zone } = monter();
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Nom en cours");
+    choisir(zone, "vu");
+    expect(champ(zone, "nom").value).toBe("Phare révélé");
+    choisir(zone, "cache");
+    expect(champ(zone, "nom").value).toBe("Nom en cours");
+  });
+
+  it("brouillon_garde_apres_un_detour_par_un_quartier", () => {
+    const { zone } = monter();
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Nom en cours");
+    clic(zone.querySelector("[data-sel^='qu:']"));
+    expect(zone.querySelector(".carte-panneau [data-champ=nom]")).toBeNull();
+    choisir(zone, "cache");
+    expect(champ(zone, "nom").value).toBe("Nom en cours");
+  });
+
+  it("apercu_bascule_avec_brouillon", () => {
+    const { zone } = monter();
+    choisir(zone, "vu");
+    saisir(zone, "texte", "secret du brouillon");
+    const bascule = () => clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    bascule();
+    const p = zone.querySelector(".carte-panneau")!;
+    expect(p.querySelectorAll("input, textarea, select")).toHaveLength(0);
+    expect(p.textContent).not.toContain("secret du brouillon");
+    expect(p.textContent).not.toContain("Description (MJ)");
+    bascule();
+    expect(champ(zone, "texte").value).toBe("secret du brouillon");
+  });
+
+  it("reveler_envoie_le_formulaire_complet", async () => {
+    const { m, zone, ecrireElementCarte } = monter();
+    const avant = m.carte!.lieux.cache;
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Nouveau nom");
+    saisir(zone, "texte", "Nouvelle description");
+    clic(bouton(zone, "Révéler aux joueurs"));
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledWith("lieux", "cache", { ...avant, nom: "Nouveau nom", texte: "Nouvelle description", pj: true });
+  });
+
+  it("serveur_change_le_nom_pendant_que_le_mj_edite_le_texte", async () => {
+    const { m, zone, ecrireElementCarte } = monter();
+    choisir(zone, "cache");
+    const t = champ(zone, "texte");
+    t.focus();
+    saisir(zone, "texte", "ma note");
+    const k = m.carte!;
+    m.appliquerCarte({ ...k, version: 2, lieux: { ...k.lieux, cache: { ...k.lieux.cache, nom: "Nom du serveur" } } });
+    clic(bouton(zone, "Enregistrer"));
+    await attendre();
+    const doc = ecrireElementCarte.mock.calls[0][2] as { nom: string; texte: string };
+    expect([doc.nom, doc.texte]).toEqual(["Nom du serveur", "ma note"]);
+  });
+
+  it("ecriture_d_un_lieu_n_efface_pas_le_brouillon_d_un_autre_et_b_pas_ignore", async () => {
+    let fin!: (k: Carte) => void;
+    let n = 0;
+    const { m, zone, ecrireElementCarte } = monter(() => (n++ === 0 ? new Promise<Carte>((r) => { fin = r; }) : Promise.resolve(carteEssai())));
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Brouillon A");
+    clic(bouton(zone, "Enregistrer")); // écriture de A en cours
+    choisir(zone, "vu");
+    saisir(zone, "nom", "Brouillon B");
+    clic(bouton(zone, "Enregistrer")); // B n'est pas ignoré
+    await attendre();
+    expect(ecrireElementCarte.mock.calls.map((c) => c[1])).toEqual(["cache", "vu"]);
+    fin({ ...carteEssai(), version: 2 });
+    await attendre();
+    // le brouillon de B a été envoyé puis nettoyé, celui de A aussi ; un nouveau brouillon de B survit à la fin de A
+    saisir(zone, "texte", "encore B");
+    m.appliquerCarte({ ...carteEssai(), version: 3 });
+    expect(champ(zone, "texte").value).toBe("encore B");
+  });
+
+  it("deuxieme_enregistrement_du_meme_lieu_signale_en_cours", async () => {
+    let fin!: (k: Carte) => void;
+    const { zone, ecrireElementCarte } = monter(() => new Promise<Carte>((r) => { fin = r; }));
+    choisir(zone, "cache");
+    saisir(zone, "nom", "Nom");
+    clic(bouton(zone, "Enregistrer"));
+    clic(bouton(zone, "Enregistrer"));
+    expect(statut(zone)).toBe("Enregistrement en cours…");
+    expect(ecrireElementCarte).toHaveBeenCalledTimes(1);
+    fin(carteEssai());
+    await attendre();
   });
 });

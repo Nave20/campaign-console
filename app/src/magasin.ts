@@ -39,6 +39,7 @@ export class Magasin {
 
   /** Applique la campagne renvoyée par une écriture, sans attendre la prochaine interrogation. */
   appliquer(c: Campagne): void {
+    if (this.campagne && c.version < this.campagne.version) return; // jamais de retour en arrière
     const change = c.version !== this.campagne?.version;
     this.campagne = c;
     this.derniereSynchro = new Date();
@@ -47,6 +48,7 @@ export class Magasin {
 
   /** Applique les unités renvoyées par une écriture. */
   appliquerUnites(u: Unites): void {
+    if (this.unites && u.version < this.unites.version) return;
     const change = u.version !== this.unites?.version;
     this.unites = u;
     this.derniereSynchro = new Date();
@@ -55,6 +57,7 @@ export class Magasin {
 
   /** Applique la carte renvoyée par une écriture. */
   appliquerCarte(k: Carte): void {
+    if (this.carte && k.version < this.carte.version) return;
     const change = k.version !== this.carte?.version;
     this.carte = k;
     this.derniereSynchro = new Date();

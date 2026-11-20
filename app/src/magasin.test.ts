@@ -100,6 +100,21 @@ describe("Magasin", () => {
     expect(m.carte?.version).toBe(5);
   });
 
+  it("appliquer ignore un document de version plus ancienne", () => {
+    const m = new Magasin();
+    const abonne = vi.fn();
+    const k = (version: number) => ({ version, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} });
+    m.appliquerCarte(k(5));
+    m.abonner(abonne);
+    abonne.mockClear();
+    m.appliquerCarte(k(4));
+    expect(m.carte!.version).toBe(5);
+    expect(abonne).not.toHaveBeenCalled();
+    m.appliquerUnites({ version: 5, maj: "", unites: {} } as never);
+    m.appliquerUnites({ version: 4, maj: "", unites: {} } as never);
+    expect(m.unites!.version).toBe(5);
+  });
+
   it("appliquerUnites et appliquerCarte préviennent seulement si la version change", () => {
     const m = new Magasin();
     const abonne = vi.fn();

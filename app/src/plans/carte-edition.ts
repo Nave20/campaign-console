@@ -1,6 +1,8 @@
 // Plan Carte : formulaire d'un lieu existant (nom, type, faction, textes) et boutons Révéler / Cacher.
 // Version 3a : pas de pose ni de suppression de lieu. `lon`, `lat` et `arr` ne changent jamais.
 // Le panneau n'est jamais refait sous un champ de texte en cours de frappe ; le plan Carte ne l'appelle pas en aperçu.
+// Un brouillon est gardé par lieu jusqu'à l'enregistrement réussi de ce lieu : changer de lieu, de quartier ou
+// passer en aperçu ne l'efface pas. Les champs non modifiés viennent toujours de la copie la plus récente du magasin.
 import { ErreurServeur, type Api } from "../api";
 import { TYPES_LIEU } from "../domaine/carte";
 import { cleFocus, esc, rendreFocus } from "../outils";
@@ -28,11 +30,11 @@ interface Etat {
   el: HTMLElement;
   ctx: ContexteEdition;
   id: string | null;
-  saisies: Map<Champ, string>; // texte tapé pas encore enregistré
-  enVol: Set<Champ>; // champs en cours d'écriture
-  echecs: Set<Champ>; // dernière écriture refusée : le texte tapé reste
+  brouillons: Map<string, Map<Champ, string>>; // par lieu : champs modifiés pas encore enregistrés
+  rendu: Partial<Champs>; // valeurs écrites dans le formulaire affiché
+  rendId: string | null; // lieu du formulaire affiché
+  occupes: Set<string>; // lieux dont une écriture est en cours
   reporte: boolean; // un rendu attend la sortie du champ en cours de frappe
-  occupe: boolean;
   ferme: boolean;
   ecouteurs: [string, EventListener][];
 }
@@ -45,7 +47,10 @@ type ChampHtml = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const champDe = (el: HTMLElement, c: Champ) => el.querySelector<ChampHtml>(`[data-champ=${c}]`);
 
 function formulaire(id: string, l: Lieu, k: Carte, st: Etat): string {
-  const v = (c: Champ) => st.saisies.get(c) ?? String(l[c] ?? "");
+  const b = st.brouillons.get(id);
+  const v = (c: Champ) => b?.get(c) ?? String(l[c] ?? "");
+  st.rendu = Object.fromEntries(CHAMPS.map((c) => [c, v(c)])) as Champs;
+  st.rendId = id;
   const factions = Object.entries(k.factions ?? {}).sort((a, b) => (a[1].ordre ?? 99) - (b[1].ordre ?? 99));
   const fac = v("faction");
   const inconnue = fac && !k.factions?.[fac] ? `<option value="${esc(fac)}" selected>${esc(fac)}</option>` : "";
@@ -74,11 +79,26 @@ function saisieEnCours(st: Etat): boolean {
     && st.el.contains(a) && a.value !== a.defaultValue;
 }
 
+/** Range dans le brouillon du lieu affiché les champs modifiés dans le formulaire (même sans événement `input`). */
+function capter(st: Etat) {
+  const id = st.rendId;
+  if (!id) return;
+  for (const c of CHAMPS) {
+    const e = champDe(st.el, c);
+    if (!e || st.rendu[c] === undefined || e.value === st.rendu[c]) continue;
+    let b = st.brouillons.get(id);
+    if (!b) st.brouillons.set(id, (b = new Map()));
+    b.set(c, e.value);
+  }
+}
+
 function dessiner(st: Etat, k: Carte) {
   const { el } = st;
+  capter(st);
   const l = st.id ? k.lieux?.[st.id] : undefined;
   st.reporte = false;
   if (!st.id || !l) {
+    st.rendId = null;
     el.innerHTML = '<p class="doux">Ce lieu n\'existe plus.</p>';
     return;
   }
@@ -98,64 +118,54 @@ function rerendre(st: Etat) {
   dessiner(st, k);
 }
 
-function lireChamps(el: HTMLElement): Champs | null {
-  const r: Partial<Champs> = {};
-  for (const c of CHAMPS) {
-    const e = champDe(el, c);
-    if (!e) return null;
-    r[c] = e.value;
-  }
-  return r as Champs;
-}
-
-/** Écrit le lieu complet à partir de la copie la plus récente du magasin. */
-async function ecrire(st: Etat, champs: Champ[], pj: boolean | null, ok: string) {
-  const { ctx, el } = st;
+/** Écrit le lieu complet (ce que le MJ voit) à partir de la copie la plus récente du magasin. */
+async function ecrire(st: Etat, pj: boolean | null, ok: string) {
+  const { ctx } = st;
   const id = st.id;
-  if (!id || st.occupe) return;
-  const brut = lireChamps(el);
-  if (!brut) return;
-  ctx.erreur("");
-  ctx.message("");
-  if (pj === null && !brut.nom.trim()) {
-    ctx.erreur("Donne un nom au lieu.");
+  if (!id) return;
+  if (st.occupes.has(id)) {
+    ctx.message("Enregistrement en cours…");
     return;
   }
+  ctx.erreur("");
+  ctx.message("");
   const l = ctx.courante()?.lieux?.[id];
   if (!l) {
     ctx.erreur("Ce lieu n'existe plus.");
     return;
   }
-  const maj: Partial<Lieu> = pj === null
-    ? { nom: brut.nom.trim(), type: brut.type as TypeLieu, faction: brut.faction, texte: brut.texte, texte_joueurs: brut.texte_joueurs }
-    : { pj, texte_joueurs: brut.texte_joueurs };
-  for (const c of champs) {
-    st.saisies.set(c, brut[c]);
-    st.enVol.add(c);
-    st.echecs.delete(c);
+  capter(st);
+  const b = st.brouillons.get(id);
+  const v = Object.fromEntries(CHAMPS.map((c) => [c, b?.get(c) ?? String(l[c] ?? "")])) as Champs;
+  if (!v.nom.trim()) {
+    ctx.erreur("Donne un nom au lieu.");
+    return;
   }
-  st.occupe = true;
+  const doc: Lieu = { ...l, nom: v.nom.trim(), type: v.type as TypeLieu, faction: v.faction, texte: v.texte, texte_joueurs: v.texte_joueurs };
+  if (pj !== null) doc.pj = pj;
+  st.occupes.add(id);
   try {
-    const r = await ctx.api.ecrireElementCarte("lieux", id, { ...l, ...maj });
+    const r = await ctx.api.ecrireElementCarte("lieux", id, doc);
     if (r) ctx.appliquer(r);
-    for (const c of champs) st.saisies.delete(c);
+    const reste = st.brouillons.get(id);
+    if (reste) {
+      for (const c of CHAMPS) if (reste.get(c) === v[c]) reste.delete(c);
+      if (!reste.size) st.brouillons.delete(id);
+    }
     ctx.message(ok);
   } catch (e) {
-    for (const c of champs) st.echecs.add(c);
     ctx.erreur(message(e));
   } finally {
-    for (const c of champs) st.enVol.delete(c);
-    st.occupe = false;
+    st.occupes.delete(id);
   }
   if (!st.ferme && st.id === id) rerendre(st);
 }
 
-const TOUS: Champ[] = [...CHAMPS];
-const enregistrer = (st: Etat) => ecrire(st, TOUS, null, "Lieu enregistré.");
-const reveler = (st: Etat, v: boolean) => ecrire(st, ["texte_joueurs"], v, v ? "Lieu révélé aux joueurs." : "Lieu caché aux joueurs.");
+const enregistrer = (st: Etat) => ecrire(st, null, "Lieu enregistré.");
+const reveler = (st: Etat, v: boolean) => ecrire(st, v, v ? "Lieu révélé aux joueurs." : "Lieu caché aux joueurs.");
 
 function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
-  const st: Etat = { el, ctx, id: null, saisies: new Map(), enVol: new Set(), echecs: new Set(), reporte: false, occupe: false, ferme: false, ecouteurs: [] };
+  const st: Etat = { el, ctx, id: null, brouillons: new Map(), rendu: {}, rendId: null, occupes: new Set(), reporte: false, ferme: false, ecouteurs: [] };
   const sur = (type: string, f: (e: never) => void) => {
     el.addEventListener(type, f as EventListener);
     st.ecouteurs.push([type, f as EventListener]);
@@ -174,11 +184,20 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
   sur("input", (e: Event) => {
     const t = e.target;
     const c = t instanceof HTMLElement ? (t.dataset.champ as Champ | undefined) : undefined;
-    if (c && CHAMPS.includes(c)) st.saisies.set(c, (t as ChampHtml).value);
+    if (!c || !CHAMPS.includes(c) || !st.id) return;
+    let b = st.brouillons.get(st.id);
+    if (!b) st.brouillons.set(st.id, (b = new Map()));
+    b.set(c, (t as ChampHtml).value);
   });
 
   sur("keydown", (e: KeyboardEvent) => {
     const t = e.target;
+    if (e.key === "Escape" && (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type === "text"))) {
+      // Échap dans un champ : le champ perd le focus, la sélection du plan reste
+      e.stopPropagation();
+      t.blur();
+      return;
+    }
     if (e.key === "Enter" && t instanceof HTMLInputElement && t.dataset.champ === "nom") {
       e.preventDefault();
       void enregistrer(st);
@@ -188,8 +207,6 @@ function installer(el: HTMLElement, ctx: ContexteEdition): Etat {
   sur("focusout", (e: FocusEvent) => {
     const vers = e.relatedTarget;
     if (vers instanceof Node && el.contains(vers)) return; // un clic en cours dans le panneau : rendu après l'action
-    // le focus quitte le formulaire : saisie abandonnée, le serveur reprend la main (sauf écriture en cours ou refusée)
-    for (const c of [...st.saisies.keys()]) if (!st.enVol.has(c) && !st.echecs.has(c)) st.saisies.delete(c);
     if (st.reporte) rerendre(st);
   });
 
@@ -202,10 +219,8 @@ export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: Contexte
   const st = etats.get(el) ?? installer(el, ctx);
   st.ctx = ctx;
   if (st.id !== id) {
+    capter(st);
     st.id = id;
-    st.saisies.clear();
-    st.enVol.clear();
-    st.echecs.clear();
     st.reporte = false;
   } else if (saisieEnCours(st)) {
     st.reporte = true;
@@ -214,14 +229,14 @@ export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: Contexte
   dessiner(st, k);
 }
 
-/** Le panneau affiche autre chose qu'un lieu modifiable : les brouillons sont oubliés. */
+/** Le panneau affiche autre chose qu'un lieu modifiable : les brouillons sont gardés pour le retour au lieu. */
 export function libererLieu(el: HTMLElement): void {
   const st = etats.get(el);
   if (!st) return;
+  capter(st);
   st.id = null;
+  st.rendId = null;
   st.reporte = false;
-  st.saisies.clear();
-  st.echecs.clear();
 }
 
 /** Retire les écouteurs du panneau (fermeture du plan). */
