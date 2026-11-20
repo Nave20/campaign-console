@@ -431,7 +431,10 @@ export function ouvrirReserve(
   const surAnnulation = () => void (glisse && finirGlisse());
 
   const surEchap = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && glisse) finirGlisse();
+    if (e.key !== "Escape" || !glisse) return;
+    e.preventDefault(); // l'Orbite ne doit pas fermer le plan : Échap n'annule ici que le glisser
+    e.stopPropagation();
+    finirGlisse();
   };
 
   // ---------- événements ----------
@@ -525,7 +528,7 @@ export function ouvrirReserve(
   document.addEventListener("pointermove", surDeplacement);
   document.addEventListener("pointerup", surLacher);
   document.addEventListener("pointercancel", surAnnulation);
-  document.addEventListener("keydown", surEchap);
+  document.addEventListener("keydown", surEchap, true); // capture : avant l'Orbite
   const fin = m.abonner(surMagasin);
   rendre();
   return () => {
@@ -539,7 +542,7 @@ export function ouvrirReserve(
     document.removeEventListener("pointermove", surDeplacement);
     document.removeEventListener("pointerup", surLacher);
     document.removeEventListener("pointercancel", surAnnulation);
-    document.removeEventListener("keydown", surEchap);
+    document.removeEventListener("keydown", surEchap, true);
     report.oublier();
     finirGlisse();
     zone.replaceChildren();

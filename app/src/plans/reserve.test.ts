@@ -3,6 +3,7 @@ import { ErreurServeur, type Api } from "../api";
 import { campagne, carte, crise, lieu, unite } from "../domaine/essai";
 import { deplacer, groupeDe } from "../domaine/reserve";
 import { Magasin } from "../magasin";
+import { Orbite } from "../orbite/orbite";
 import type { Campagne, Carte, Unite, Unites } from "../types";
 import { ouvrirReserve } from "./reserve";
 
@@ -433,5 +434,46 @@ describe("glisser-déposer", () => {
     expect(document.querySelector(".fantome")).toBeNull();
     evt("pointerup", 40, 40);
     expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+});
+
+describe("Échap et Orbite", () => {
+  const evt = (type: string, x: number, y: number, cible: EventTarget = document) =>
+    cible.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+  const echap = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  const monterOrbite = () => {
+    const m = new Magasin();
+    m.appliquer(campagne({ date_jeu: "2019-04-20" }));
+    m.appliquerUnites(lot(DEUX_GROUPES()));
+    m.appliquerCarte(carte());
+    const api = { modifierUnite: vi.fn(async () => lot(DEUX_GROUPES())), supprimerUnite: vi.fn(), ecrireEtat: vi.fn() };
+    const racine = document.createElement("div");
+    document.body.replaceChildren(racine);
+    const resume = () => ({ lignes: ["Essai"], chiffres: "" });
+    const o = new Orbite(racine, [{ id: "reserve", titre: "Réserve", resume, ouvrir: (z, mag) => ouvrirReserve(z, mag, api as unknown as Api, () => null) }], m);
+    o.ouvrir("reserve");
+    return { o, api };
+  };
+
+  it("echap_pendant_glisser_garde_la_reserve", async () => {
+    const { o, api } = monterOrbite();
+    const c = document.querySelector<HTMLElement>(".ucarte[data-uid=a]")!;
+    evt("pointerdown", 10, 10, c.querySelector(".nom-unite")!);
+    evt("pointermove", 30, 10);
+    expect(document.querySelector(".fantome")).not.toBeNull();
+    echap();
+    expect(o.actif).toBe("reserve");
+    evt("pointerup", 30, 10);
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+    expect(document.querySelector(".fantome")).toBeNull();
+    o.detruire();
+  });
+
+  it("echap_sans_glisser_revient_a_l_accueil", () => {
+    const { o } = monterOrbite();
+    echap();
+    expect(o.actif).toBeNull();
+    o.detruire();
   });
 });
