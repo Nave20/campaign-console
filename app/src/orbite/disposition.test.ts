@@ -68,8 +68,10 @@ describe("anneau du centre", () => {
   });
 
   it("taille_coeur_generique", () => {
-    const rs = dispositionAccueil(10, 1536, 864);
-    const S = tailleCoeur(rs, 1536, 864);
-    if (S !== 260) for (const r of rs) expect(distance(r, 768, 432)).toBeGreaterThanOrEqual(S / 2 + 13 - 0.01);
+    const rs = dispositionAccueil(10, 1100, 700);
+    const S = tailleCoeur(rs, 1100, 700);
+    expect(S).toBeGreaterThan(260);
+    expect(S).toBeLessThan(470);
+    for (const r of rs) expect(distance(r, 550, 350)).toBeGreaterThanOrEqual(S / 2 + 13 - 0.01);
   });
 });

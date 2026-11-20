@@ -6,6 +6,7 @@ import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
 import type { Plan } from "../plans";
 import { Orbite } from "./orbite";
+import { dispositionAccueil, tailleCoeur } from "./disposition";
 
 const resume = () => ({ lignes: ["Essai"], chiffres: "" });
 
@@ -114,9 +115,26 @@ describe("Orbite", () => {
   it("taille_du_coeur_posee_sur_la_scene", () => {
     const o = monter(plansFactices(3));
     const scene = document.querySelector<HTMLElement>(".scene")!;
-    expect(scene.style.getPropertyValue("--taille-coeur")).toBe("260px");
-    touche("2");
-    expect(scene.style.getPropertyValue("--taille-coeur")).toBe("260px");
+    const taille = (L: number, H: number) => {
+      Object.defineProperty(scene, "clientWidth", { value: L, configurable: true });
+      Object.defineProperty(scene, "clientHeight", { value: H, configurable: true });
+    };
+    const attendu = (L: number, H: number) => `${tailleCoeur(dispositionAccueil(3, L, H), L, H)}px`;
+    const lu = () => scene.style.getPropertyValue("--taille-coeur");
+    expect(lu()).toBe("260px");
+    taille(1536, 760);
+    o.ouvrir("p2");
+    o.accueil();
+    expect(lu()).toBe(attendu(1536, 760));
+    expect(lu()).not.toBe("260px");
+    const pose = lu();
+    o.ouvrir("p2");
+    taille(900, 500);
+    window.dispatchEvent(new Event("resize"));
+    expect(lu()).toBe(pose);
+    o.accueil();
+    expect(lu()).toBe(attendu(900, 500));
+    expect(lu()).not.toBe(pose);
     o.detruire();
   });
 
