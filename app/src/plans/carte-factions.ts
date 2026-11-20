@@ -3,6 +3,7 @@
 // Mêmes règles que carte-edition : chaque écriture part de la copie la plus récente du magasin, une saisie refusée
 // garde son texte, un brouillon reste jusqu'à l'enregistrement réussi, jamais de rendu sous un champ en cours de frappe.
 import { ErreurServeur } from "../api";
+import { factionsParOrdre } from "../domaine/carte";
 import { nouvelId } from "../domaine/ids";
 import { cleFocus, esc, rendreFocus } from "../outils";
 import { creerReport, type Report } from "../outils/report";
@@ -27,7 +28,6 @@ interface Etat {
 
 const etats = new WeakMap<HTMLElement, Etat>();
 const message = (e: unknown) => (e instanceof ErreurServeur ? e.message : String(e));
-const parOrdre = (k: Carte) => Object.entries(k.factions ?? {}).sort((a, b) => (a[1].ordre ?? 99) - (b[1].ordre ?? 99) || a[1].nom.localeCompare(b[1].nom, "fr"));
 
 /** Un champ du panneau a le focus avec une saisie pas encore enregistrée (ou une liste ouverte). */
 function saisieEnCours(st: Etat): boolean {
@@ -39,7 +39,7 @@ function saisieEnCours(st: Etat): boolean {
 
 function dessiner(st: Etat, k: Carte) {
   st.report.oublier();
-  const lignes = parOrdre(k);
+  const lignes = factionsParOrdre(k);
   const groupes = [...new Set(lignes.map(([, f]) => f.groupe).filter((g) => g && g !== "Autres")), "Autres"];
   const bn = st.brouillons.get(NOUVELLE);
   const groupe = bn?.groupe ?? "Autres";

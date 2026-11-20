@@ -8,7 +8,7 @@
 // de sélection ou passer en aperçu ne l'efface pas. Les champs non modifiés viennent toujours de la copie la plus
 // récente du magasin.
 import { ErreurServeur, type Api } from "../api";
-import { controleQuartier, GEO, STATUTS, TYPES_LIEU } from "../domaine/carte";
+import { controleQuartier, factionsParOrdre, GEO, STATUTS, TYPES_LIEU } from "../domaine/carte";
 import { nouvelId } from "../domaine/ids";
 import { cleFocus, esc, rendreFocus } from "../outils";
 import { creerReport, type Report } from "../outils/report";
@@ -62,7 +62,7 @@ const lien = (sel: string, texte: string) => `<button type="button" class="lien"
 
 /** Options d'un contrôle : la première, une faction inconnue gardée telle quelle, puis les factions par `ordre`. */
 function optionsControle(k: Carte, val: string, premiere: string): string {
-  const fs = Object.entries(k.factions ?? {}).sort((a, b) => (a[1].ordre ?? 99) - (b[1].ordre ?? 99));
+  const fs = factionsParOrdre(k);
   const inconnue = val && !k.factions?.[val] ? `<option value="${esc(val)}" selected>${esc(val)}</option>` : "";
   return `<option value="">${esc(premiere)}</option>${inconnue}`
     + fs.map(([f, fa]) => `<option value="${esc(f)}"${f === val ? " selected" : ""}>${esc(fa.nom)}</option>`).join("");

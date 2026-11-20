@@ -1,5 +1,5 @@
 // Règles pures de la carte : projection, contrôle des territoires, vue des joueurs, recherche de lieux.
-import type { Carte, Lieu, StatutTerritoire, TypeLieu } from "../types";
+import type { Carte, Faction, Lieu, StatutTerritoire, TypeLieu } from "../types";
 import geo from "../carte/paris-geo.json";
 
 export interface Geo {
@@ -100,3 +100,7 @@ export function chercherLieux(k: Carte, requete: string): [string, Lieu][] {
     return mots.every((m) => texte.includes(m));
   });
 }
+
+/** Les factions d'une carte dans l'ordre d'affichage commun (panneau Factions, liste « Contrôle ») : `ordre`, puis nom. */
+export const factionsParOrdre = (k: Carte): [string, Faction][] =>
+  Object.entries(k.factions ?? {}).sort((a, b) => (a[1].ordre ?? 99) - (b[1].ordre ?? 99) || a[1].nom.localeCompare(b[1].nom, "fr"));

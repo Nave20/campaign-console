@@ -191,6 +191,22 @@ describe("plan Carte, factions de la carte", () => {
     expect(apres.selectionStart).toBe(4);
   });
 
+  it("meme_ordre_que_la_liste_controle", () => {
+    const dep = () => carte({
+      factions: {
+        a: { nom: "Zèbre d'essai", couleur: "#2f5aa8", groupe: "Autres", motif: "", ordre: 1 },
+        b: { nom: "Alpha d'essai", couleur: "#aa3322", groupe: "Autres", motif: "", ordre: 1 },
+      },
+      lieux: { l1: lieu({ nom: "Lieu d'essai", arr: 5, lon: 2.3, lat: 48.85 }) },
+    });
+    const { zone } = monter(undefined, undefined, dep);
+    const panneau = [...zone.querySelectorAll<HTMLInputElement>(".carte-panneau [data-f=nom]")].map((i) => i.value);
+    zone.querySelector("[data-sel='lieu:l1']")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const controle = [...sel<HTMLSelectElement>(zone, "[data-champ=faction]").options].map((o) => o.textContent).filter((t) => t?.endsWith("d'essai"));
+    expect(panneau).toEqual(["Alpha d'essai", "Zèbre d'essai"]);
+    expect(controle).toEqual(panneau);
+  });
+
   it("double_clic_une_seule_ecriture", async () => {
     const d = differe();
     const { zone, ecrireElementCarte } = monter(() => d.p);

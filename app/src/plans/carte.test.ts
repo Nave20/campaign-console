@@ -465,7 +465,7 @@ describe("plan Carte, poser un lieu", () => {
     clic(btnPose(zone));
     clicEn(svg, g.cx, g.cy);
     saisir(zone, "nom", "Lieu d'essai");
-    boutonPanneau(zone, "Créer le lieu").focus(); // comme un vrai clic : le focus est sur le bouton
+    boutonPanneau(zone, "Créer le lieu")!.focus(); // comme un vrai clic : le focus est sur le bouton
     clic(boutonPanneau(zone, "Créer le lieu"));
     await attendre();
     expect(zone.querySelector("[data-lieu='lieu-d-essai']")).not.toBeNull();
