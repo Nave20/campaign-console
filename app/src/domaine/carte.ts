@@ -32,7 +32,7 @@ let anneauxQuartiers: [string, Anneau[]][] | null = null;
 function anneaux(d: string): Anneau[] {
   const res: Anneau[] = [];
   let cur: Anneau = [];
-  for (const [, cmd, args] of d.matchAll(/([MLZ])([^MLZ]*)/gi)) {
+  for (const [, cmd, args] of d.matchAll(/([MLZ])([^MLZ]*)/g)) {
     if (cmd.toUpperCase() === "Z") { if (cur.length) res.push(cur); cur = []; continue; }
     const nombres = args.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.map(Number) ?? [];
     if (cmd.toUpperCase() === "M") { if (cur.length) res.push(cur); cur = []; }

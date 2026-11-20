@@ -79,9 +79,17 @@ describe("projection inverse et quartier sous un point", () => {
     expect(lat).toBeCloseTo(48.86, 9);
   });
   it("quartier_au_centre", () => {
-    const surs = Object.entries(GEO.qu).filter(([code, q]) => quartierEn(q.cx, q.cy) === code).slice(0, 3);
-    expect(surs).toHaveLength(3);
-    for (const [code, q] of surs) expect(quartierEn(q.cx, q.cy)).toBe(code);
+    const tous = Object.entries(GEO.qu);
+    const trouves = tous.filter(([code, q]) => quartierEn(q.cx, q.cy) === code);
+    expect(tous).toHaveLength(80);
+    expect(trouves).toHaveLength(80);
+    for (const [, q] of tous) {
+      const r = quartierEn(q.cx, q.cy);
+      if (r !== null) expect(GEO.qu[r].ar).toBe(q.ar);
+    }
+  });
+  it("traces_en_M_L_Z", () => {
+    for (const q of Object.values(GEO.qu)) expect(q.d).not.toMatch(/[^MLZ\d\s,.\-eE]/);
   });
   it("hors_de_paris", () => {
     expect(quartierEn(-1000, -1000)).toBeNull();
