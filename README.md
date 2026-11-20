@@ -14,6 +14,12 @@ Le serveur fait foi : il garde dans un seul fichier JSON les unités, la carte d
 - `python tools/migrer_artefacts.py <export> [--donnees CHEMIN] [--essai] [--forcer]` : importe un export des artefacts (un fichier JSON par document) dans le fichier de données. Tout ou rien, avec une copie `avant-migration-….json`. `--essai` valide et affiche les comptes sans rien écrire ; la migration est refusée si elle supprimerait des documents absents de l'export, sauf avec `--forcer`.
 - `python tools/verifier_migration.py <export> [--donnees CHEMIN] [--avant COPIE]` : compare l'export au fichier migré, document par document ; `--avant` donne la copie d'avant la migration (code de sortie 0 : aucune différence, 1 : différences, 2 : vérification impossible).
 
+## Tracés de Paris
+
+`app/src/carte/paris-geo.json` contient les contours des 20 arrondissements, des 80 quartiers et de la Seine (géographie publique). Source : données ouvertes de la Ville de Paris (opendata.paris.fr), licence ODbL.
+
+- `python tools/extraire_geo.py <page.html> <sortie.json>` : extrait ces tracés de la page « Paris occulte » (ligne `const GEO = {…};`), sans rien copier d'autre de la page. Code de sortie 1 si `GEO` est introuvable.
+
 ## Lancer les tests
 
 ```

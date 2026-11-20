@@ -1,5 +1,5 @@
 // Données de test inventées (aucune donnée de campagne réelle dans le dépôt).
-import type { Campagne, Carte, Crise, Direction, Front, Lieu, Presage, Unite } from "../types";
+import type { Arrondissement, Campagne, Carte, Crise, Direction, Front, Lieu, Presage, Quartier, Unite } from "../types";
 
 export function presage(p: Partial<Presage>): Presage {
   return { t: "Présage d'essai", prevu: "", fait: false, bloque: false, fin: false, date: "", ...p };
@@ -40,4 +40,12 @@ export function lieu(l: Partial<Lieu> = {}): Lieu {
 
 export function carte(k: Partial<Carte> = {}): Carte {
   return { version: 1, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {}, ...k };
+}
+
+export function arrondissement(a: Partial<Arrondissement> = {}): Arrondissement {
+  return { controle: "", pj: false, titre: "", resume: "", notes: "", statut: "a_definir", lieux: "", ...a };
+}
+
+export function quartier(q: Partial<Quartier> = {}): Quartier {
+  return { ar: 1, nom: "Quartier d'essai", controle: "", pj: false, titre: "", resume: "", notes: "", statut: "a_definir", ...q };
 }
