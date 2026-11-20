@@ -59,4 +59,19 @@ describe("creerReport", () => {
     expect(b.rendre).not.toHaveBeenCalled();
     expect(b.r.enAttente).toBe(false);
   });
+
+  it("sortie_sans_cible_rend_quand_un_rendu_attend", () => {
+    const { r, rendre } = mise(true);
+    r.demander();
+    r.sortie(sortie(null));
+    expect(rendre).toHaveBeenCalledTimes(1);
+  });
+
+  it("rien_ne_rend_quand_rien_n_attend", async () => {
+    const { r, rendre } = mise(false);
+    r.sortie(sortie(null));
+    r.apresClic();
+    await Promise.resolve();
+    expect(rendre).not.toHaveBeenCalled();
+  });
 });

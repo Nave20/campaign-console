@@ -121,6 +121,22 @@ describe("plan Carte, édition d'un lieu", () => {
     expect(document.activeElement).toBe(t);
   });
 
+  it("perte_de_focus_de_la_fenetre_ne_refait_pas_le_panneau_sous_le_champ_actif", () => {
+    const { m, zone } = monter();
+    choisir(zone, "cache");
+    const t = champ(zone, "texte");
+    t.focus();
+    saisir(zone, "texte", "ma note en cours");
+    t.setSelectionRange(3, 6);
+    const k = m.carte!;
+    m.appliquerCarte({ ...k, version: 2, lieux: { ...k.lieux, cache: { ...k.lieux.cache, nom: "Autre nom" } } });
+    t.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null })); // Alt-Tab : le champ garde le focus
+    expect(champ(zone, "texte")).toBe(t);
+    expect(t.value).toBe("ma note en cours");
+    expect(t.selectionStart).toBe(3);
+    expect(document.activeElement).toBe(t);
+  });
+
   it("apercu_pendant_une_ecriture_ne_montre_pas_le_formulaire", async () => {
     let fin!: (k: Carte) => void;
     const { zone } = monter(() => new Promise<Carte>((r) => { fin = r; }));

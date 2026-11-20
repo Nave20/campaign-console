@@ -133,9 +133,10 @@ function affichable(st: Etat): Carte | null {
   return st.ferme || !st.id || !k || !st.ctx.actif(st.id) ? null : k;
 }
 
+/** Rendu reporté : jamais sous un champ actif (Alt-Tab : focusout sans nouvelle cible, le champ garde le focus). */
 function rendreMaintenant(st: Etat) {
   const k = affichable(st);
-  if (k) dessiner(st, k);
+  if (k && !saisieEnCours(st)) dessiner(st, k);
 }
 
 /** Écrit le lieu complet (ce que le MJ voit) à partir de la copie la plus récente du magasin. */
