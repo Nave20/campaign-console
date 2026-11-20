@@ -18,8 +18,15 @@ describe("rendreMarkdown", () => {
     expect(rendreMarkdown("a\n\nb")).toBe("<p>a</p>\n<p>b</p>");
   });
   it("lien de note en bouton", () => {
-    expect(rendreMarkdown("[[Jean Essai|Jean]]")).toContain('<button class="lien-note" data-note="Jean Essai">Jean</button>');
+    expect(rendreMarkdown("[[Jean Essai|Jean]]")).toContain('<button type="button" class="lien-note" data-note="Jean Essai">Jean</button>');
     expect(rendreMarkdown("[[Seul]]")).toContain('data-note="Seul">Seul</button>');
+  });
+  it("lien au texte vide : montre la cible", () => {
+    expect(rendreMarkdown("[[a|]]")).toContain('data-note="a">a</button>');
+  });
+  it("lien vide : pas de bouton", () => {
+    expect(rendreMarkdown("[[]]")).not.toContain("<button");
+    expect(rendreMarkdown("[[|x]]")).not.toContain("<button");
   });
   it("échappe l'attribut du lien", () => {
     const h = rendreMarkdown('[[a"b]]');
