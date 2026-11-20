@@ -87,6 +87,7 @@ export interface Unite {
   /** filtrés pour les joueurs */
   repere?: string;
   residence?: string;
+  lieu?: string;
   insigne?: string;
   composition?: string[];
 }
@@ -125,8 +126,10 @@ export interface Arrondissement {
   titre: string;
   resume: string;
   notes: string;
-  statut: StatutTerritoire;
-  lieux: string[];
+  /** valeurs connues : StatutTerritoire ; le serveur accepte tout texte de 40 signes au plus */
+  statut: StatutTerritoire | string;
+  /** texte libre (le serveur stocke du texte, pas une liste) */
+  lieux: string;
 }
 
 export interface Quartier {
@@ -137,7 +140,8 @@ export interface Quartier {
   titre: string;
   resume: string;
   notes: string;
-  statut: StatutTerritoire;
+  /** valeurs connues : StatutTerritoire ; le serveur accepte tout texte de 40 signes au plus */
+  statut: StatutTerritoire | string;
 }
 
 export interface Carte {
