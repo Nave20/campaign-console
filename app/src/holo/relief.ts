@@ -56,6 +56,8 @@ const Z_NOM = Z_LIEU + 32;
 const OPACITE = { controle: 0.2, neutre: 0.07, aretes: 0.85, seine: 0.9, lieux: 0.75, anneau: 0.5 };
 const INCLINAISON = 0.64;
 const DISTANCE = { centre: 940, apercu: 640 };
+/** Format (largeur / hauteur) pour lequel les distances de base sont réglées. */
+const FORMAT_REF = { centre: 420 / 250, apercu: 900 / 480 };
 const ROTATION_AUTO = 0.0016;
 const INCL_MIN = 0.35;
 const INCL_MAX = 1.45;
@@ -93,6 +95,8 @@ export function creerRelief(
   const apercu = o.mode === "apercu";
   const depart = { rotation: 0, inclinaison: INCLINAISON, distance: apercu ? DISTANCE.apercu : DISTANCE.centre };
   const vue = { ...depart };
+  /** Boîte plus étroite que le format de référence : la caméra recule pour garder la ville entière. */
+  let facteurFormat = 1;
   let accent = lireAccent();
   if (accent) m.couleurAccent(accent);
 
@@ -107,7 +111,7 @@ export function creerRelief(
     raf = 0;
     if (!boucleActive(etat)) return;
     if (etat.tourne) vue.rotation += ROTATION_AUTO;
-    m.orienter(vue.rotation, vue.inclinaison, vue.distance);
+    m.orienter(vue.rotation, vue.inclinaison, vue.distance * facteurFormat);
     m.rendre();
     if (noms.length) placerNoms();
     etat.sale = false;
@@ -131,7 +135,14 @@ export function creerRelief(
   obsTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   // Taille : suit la boîte.
-  const dimensionner = (l: number, h: number) => { if (l > 0 && h > 0) { m.taille(l, h); salir(); } };
+  const dimensionner = (l: number, h: number) => {
+    if (l > 0 && h > 0) {
+      const ref = FORMAT_REF[o.mode];
+      facteurFormat = l / h < ref ? ref / (l / h) : 1;
+      m.taille(l, h);
+      salir();
+    }
+  };
   let obsTaille: ResizeObserver | null = null;
   if (typeof ResizeObserver === "function") {
     obsTaille = new ResizeObserver((entrees) => {

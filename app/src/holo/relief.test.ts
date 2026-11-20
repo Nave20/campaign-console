@@ -209,6 +209,44 @@ describe("creerRelief", () => {
     expect(debranche).toBe(1);
   });
 
+  describe("distance_adaptee_au_format", () => {
+    function distanceApres(mode: "centre" | "apercu", l: number, h: number, apres?: (r: NonNullable<ReturnType<typeof creerRelief>>) => void) {
+      let rappel: ResizeObserverCallback = () => {};
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(cb: ResizeObserverCallback) { rappel = cb; }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      });
+      const f = fauxMoteur();
+      const r = creerRelief(boite, { mode }, f.fabrique)!;
+      rappel([{ contentRect: { width: l, height: h } } as ResizeObserverEntry], {} as ResizeObserver);
+      apres?.(r);
+      images();
+      const d = dernier(f.appels.orient)[2];
+      r.detruire();
+      return d;
+    }
+
+    it("boite_etroite_en_apercu_eloigne_la_camera", () => {
+      expect(distanceApres("apercu", 330, 536)).toBeGreaterThan(640);
+      expect(distanceApres("apercu", 330, 536)).toBeCloseTo(640 * (900 / 480) / (330 / 536), 5);
+    });
+
+    it("boite_au_format_de_reference_garde_la_distance_de_base", () => {
+      expect(distanceApres("apercu", 900, 480)).toBe(640);
+      expect(distanceApres("apercu", 1200, 536)).toBe(640);
+      expect(distanceApres("centre", 420, 250)).toBe(940);
+    });
+
+    it("le_zoom_s_applique_par_dessus_le_facteur_et_les_bornes_portent_sur_la_base", () => {
+      const facteur = (900 / 480) / (330 / 536);
+      expect(distanceApres("apercu", 330, 536, (r) => r.zoomer(1))).toBeCloseTo(640 * 0.85 * facteur, 5);
+      // Bornes sur la distance de base : 20 zooms avant s'arrêtent à 380, puis le facteur s'applique.
+      expect(distanceApres("apercu", 330, 536, (r) => { for (let k = 0; k < 20; k++) r.zoomer(1); })).toBeCloseTo(380 * facteur, 5);
+    });
+  });
+
   it("perte_de_contexte", () => {
     const f = fauxMoteur();
     const surPerte = vi.fn();

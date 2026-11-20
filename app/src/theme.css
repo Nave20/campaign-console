@@ -219,7 +219,8 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .plan-ouvert .centre { display: none; }
 
 /* Cœur : anneaux et relief sous la date, jamais sur les données. */
-.centre { z-index: 1; }
+/* La date occupe le haut du cœur (vers 20 % de sa hauteur) ; le relief commence plus bas. */
+.centre { z-index: 1; top: calc(50% - var(--taille-coeur) * 0.3); }
 .coeur {
   position: absolute;
   left: 50%;
@@ -242,9 +243,9 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .coeur-relief {
   position: absolute;
   left: 5.5%;
-  top: 30%;
+  top: 32%;
   width: 89%;
-  height: 55%;
+  height: 52%;
   pointer-events: none;
 }
 
