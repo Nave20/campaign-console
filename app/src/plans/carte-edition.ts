@@ -54,15 +54,18 @@ function optionsControle(k: Carte, val: string, premiere: string): string {
     + fs.map(([f, fa]) => `<option value="${esc(f)}"${f === val ? " selected" : ""}>${esc(fa.nom)}</option>`).join("");
 }
 
-/** Options du statut : une valeur inconnue (même vide) apparaît telle quelle en première option. */
-function optionsStatut(val: string): string {
+/**
+ * Options du statut : la valeur du serveur, si elle est inconnue (même vide), apparaît telle quelle en première option,
+ * même quand le brouillon a choisi un statut connu (le MJ peut y revenir sans enregistrer).
+ */
+function optionsStatut(val: string, serveur: string): string {
   const connus = Object.entries(STATUTS);
-  const inconnue = connus.some(([s]) => s === val) ? "" : `<option value="${esc(val)}" selected>${esc(val)}</option>`;
-  return inconnue + connus.map(([s, mot]) => `<option value="${esc(s)}"${s === val ? " selected" : ""}>${esc(mot)}</option>`).join("");
+  const inconnues = [...new Set([serveur, val])].filter((x) => !connus.some(([s]) => s === x));
+  return inconnues.map((x) => `<option value="${esc(x)}"${x === val ? " selected" : ""}>${esc(x)}</option>`).join("") + connus.map(([s, mot]) => `<option value="${esc(s)}"${s === val ? " selected" : ""}>${esc(mot)}</option>`).join("");
 }
 
-const texte = (c: string, label: string, v: (c: string) => string, rows: number) =>
-  `<label>${label} <textarea data-champ="${c}" rows="${rows}" maxlength="2000">\n${esc(v(c))}</textarea></label>`;
+const texte = (c: string, label: string, v: (c: string) => string, rows: number, max = 2000) =>
+  `<label>${label} <textarea data-champ="${c}" rows="${rows}" maxlength="${max}">\n${esc(v(c))}</textarea></label>`;
 const ligne = (c: string, label: string, v: (c: string) => string, max: number) =>
   `<label>${label} <input type="text" data-champ="${c}" maxlength="${max}" autocomplete="off" value="${esc(v(c))}"></label>`;
 
@@ -114,14 +117,14 @@ const GENRES: Record<Bloc, Genre> = {
       const titre = String(e.titre ?? "");
       const qs = Object.entries(GEO.qu).filter(([, g]) => g.ar === n);
       return `<p class="doux">${esc(GEO.arr[id].nom)}</p>
-    <h3>${titre ? esc(titre) : `Paris ${n}<sup>e</sup>`}</h3>
+    <h3>${titre ? esc(titre) : `Paris ${n}<sup>${n === 1 ? "er" : "e"}</sup>`}</h3>
     <div class="lieu-form" data-zone="arrondissements:${esc(id)}">
       <label>Contrôle <select data-champ="controle">${optionsControle(k, v("controle"), "À définir")}</select></label>
-      <label>Statut <select data-champ="statut">${optionsStatut(v("statut"))}</select></label>
+      <label>Statut <select data-champ="statut">${optionsStatut(v("statut"), String(e.statut ?? ""))}</select></label>
       ${ligne("titre", "Titre de la fiche", v, 120)}
-      ${texte("resume", "Situation", v, 4)}
-      ${texte("lieux", "Lieux et repères de la campagne", v, 3)}
-      ${texte("notes", "Notes du MJ", v, 4)}
+      ${texte("resume", "Situation", v, 4, 3000)}
+      ${texte("lieux", "Lieux et repères de la campagne", v, 3, 1000)}
+      ${texte("notes", "Notes du MJ", v, 4, 3000)}
       <div class="actions"><button type="button" data-action="enregistrer">Enregistrer</button></div>
     </div>
     <h4>Quartiers</h4><ul>${qs.map(([c, g]) => `<li>${lien(`qu:${c}`, g.nom)} <span class="doux">${esc(ctrlLu(k, controleQuartier(k, c)))}</span></li>`).join("")}</ul>
@@ -147,10 +150,10 @@ const GENRES: Record<Bloc, Genre> = {
     <h3>${esc(String(e.titre ?? "") || g.nom)}</h3>
     <div class="lieu-form" data-zone="quartiers:${esc(id)}">
       <label>Contrôle <select data-champ="controle">${optionsControle(k, v("controle"), `Comme l'arrondissement (${herite})`)}</select></label>
-      <label>Statut <select data-champ="statut">${optionsStatut(v("statut"))}</select></label>
-      ${ligne("titre", "Titre de la fiche", v, 120)}
-      ${texte("resume", "Situation", v, 4)}
-      ${texte("notes", "Notes du MJ", v, 4)}
+      <label>Statut <select data-champ="statut">${optionsStatut(v("statut"), String(e.statut ?? ""))}</select></label>
+      ${ligne("titre", "Titre", v, 120)}
+      ${texte("resume", "Situation", v, 4, 3000)}
+      ${texte("notes", "Notes du MJ", v, 4, 3000)}
       <div class="actions"><button type="button" data-action="enregistrer">Enregistrer</button></div>
     </div>
     <h4>Lieux de l'arrondissement</h4>${listeLieux(k, g.ar)}`;

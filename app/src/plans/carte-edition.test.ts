@@ -401,6 +401,45 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
     expect((ecrireElementCarte.mock.calls[0][2] as { statut: string }).statut).toBe("provisoire");
   });
 
+  it("titre_premier_arrondissement", () => {
+    const { zone } = monterZones();
+    zone_(zone, "arr:1");
+    expect(zone.querySelector(".carte-panneau h3")!.innerHTML).toBe("Paris 1<sup>er</sup>");
+    zone_(zone, "arr:3");
+    expect(zone.querySelector(".carte-panneau h3")!.innerHTML).toBe("Paris 3<sup>e</sup>");
+  });
+
+  it("libelle_titre_quartier", () => {
+    const { zone } = monterZones();
+    zone_(zone, "qu:10");
+    expect(champ(zone, "titre").closest("label")!.firstChild!.textContent!.trim()).toBe("Titre");
+    zone_(zone, "arr:3");
+    expect(champ(zone, "titre").closest("label")!.firstChild!.textContent!.trim()).toBe("Titre de la fiche");
+  });
+
+  it("longueurs_alignees_sur_le_serveur", () => {
+    const { zone } = monterZones();
+    const max = (c: string) => champ(zone, c).getAttribute("maxlength");
+    zone_(zone, "arr:3");
+    expect([max("titre"), max("resume"), max("notes"), max("lieux")]).toEqual(["120", "3000", "3000", "1000"]);
+    zone_(zone, "qu:10");
+    expect([max("titre"), max("resume"), max("notes")]).toEqual(["120", "3000", "3000"]);
+  });
+
+  it("statut_inconnu_reste_propose_apres_un_choix_connu", () => {
+    const { m, zone } = monterZones();
+    zone_(zone, "arr:4");
+    const s = champ(zone, "statut");
+    s.value = "valide";
+    s.dispatchEvent(new Event("input", { bubbles: true }));
+    m.appliquerCarte({ ...m.carte!, version: 2 }); // le panneau est refait avec le brouillon « valide »
+    const s2 = champ(zone, "statut");
+    expect(s2).not.toBe(s);
+    expect(s2.value).toBe("valide");
+    expect([...s2.options].map((o) => o.textContent)).toEqual(["provisoire", "À définir", "En discussion", "Validé"]);
+    expect(s2.options[0].selected).toBe(false);
+  });
+
   it("brouillon_zone_garde", () => {
     const { m, zone } = monterZones();
     zone_(zone, "arr:3");
