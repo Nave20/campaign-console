@@ -218,6 +218,36 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .centre .acte { font-family: var(--police-mono); color: var(--texte-doux); margin-top: 4px; }
 .plan-ouvert .centre { display: none; }
 
+/* Cœur : anneaux et relief sous la date, jamais sur les données. */
+.centre { z-index: 1; }
+.coeur {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--taille-coeur);
+  height: var(--taille-coeur);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.plan-ouvert .coeur { display: none; }
+.anneaux { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.anneaux .tourne { transform-origin: 50% 50%; animation: tourne-anneau 70s linear infinite; }
+.anneaux .tourne-inverse { transform-origin: 50% 50%; animation: tourne-anneau 110s linear infinite reverse; }
+.anneaux .runes { font-size: 15px; fill: var(--accent); opacity: 0.85; }
+@keyframes tourne-anneau { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .anneaux .tourne, .anneaux .tourne-inverse { animation: none; }
+}
+/* Taille fixe : le relief observe sa boîte, une hauteur automatique créerait une boucle. */
+.coeur-relief {
+  position: absolute;
+  left: 5.5%;
+  top: 30%;
+  width: 89%;
+  height: 55%;
+  pointer-events: none;
+}
+
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }
 

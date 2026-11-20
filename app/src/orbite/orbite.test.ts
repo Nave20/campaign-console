@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { GEO } from "../domaine/carte";
+import { carte, quartier } from "../domaine/essai";
+import type { Relief, FabriqueRelief, OptionsRelief } from "../holo/relief";
+import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
 import type { Plan } from "../plans";
 import { Orbite } from "./orbite";
@@ -9,10 +13,10 @@ function plansFactices(n: number): Plan[] {
   return Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, titre: `Plan ${i + 1}`, resume, arrive: "plan 3" }));
 }
 
-function monter(plans: Plan[], options?: { centre?: string }) {
+function monter(plans: Plan[], options?: { centre?: string; relief?: FabriqueRelief }, magasin = new Magasin()) {
   const racine = document.createElement("div");
   document.body.append(racine);
-  return new Orbite(racine, plans, new Magasin(), options);
+  return new Orbite(racine, plans, magasin, options);
 }
 
 const touche = (key: string, cible: EventTarget = document.body) =>
@@ -113,6 +117,88 @@ describe("Orbite", () => {
     expect(centre.tagName).toBe("DIV");
     centre.click();
     expect(o.actif).toBeNull();
+    o.detruire();
+  });
+});
+
+describe("Orbite : relief du centre", () => {
+  const plansCarte = (): Plan[] => [{ id: "carte", titre: "Carte", resume, ouvrir: () => () => {} }];
+  function fauxRelief() {
+    const j = { fabrique: 0, boite: null as HTMLElement | null, options: null as OptionsRelief | null,
+      maj: [] as SceneParis[], pauses: [] as boolean[], detruit: 0 };
+    const relief: Relief = {
+      maj: (s) => { j.maj.push(s); }, pause: (p) => { j.pauses.push(p); }, zoomer() {}, recentrer() {},
+      detruire: () => { j.detruit++; },
+    };
+    const fabrique: FabriqueRelief = (boite, o) => { j.fabrique++; j.boite = boite; j.options = o; return relief; };
+    return { j, fabrique };
+  }
+
+  it("relief_cree_au_centre", () => {
+    const { j, fabrique } = fauxRelief();
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
+    expect(j.fabrique).toBe(1);
+    expect(j.boite).toBe(document.querySelector(".coeur-relief"));
+    expect(j.options).toEqual({ mode: "centre", surPerte: expect.any(Function) });
+    expect(document.querySelector(".coeur")!.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector(".coeur .runes")).not.toBeNull();
+    expect(document.querySelector(".coeur")!.nextElementSibling).toBe(document.querySelector(".centre"));
+    o.detruire();
+  });
+
+  it("relief_en_pause_plan_ouvert", () => {
+    const { j, fabrique } = fauxRelief();
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
+    o.ouvrir("carte");
+    expect(j.pauses).toEqual([true]);
+    o.accueil();
+    expect(j.pauses).toEqual([true, false]);
+    o.detruire();
+  });
+
+  it("relief_suit_la_carte", () => {
+    const { j, fabrique } = fauxRelief();
+    const m = new Magasin();
+    const code = Object.keys(GEO.qu)[0];
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
+    expect(j.maj).toHaveLength(1);
+    m.appliquerCarte(carte({
+      version: 5,
+      factions: { "essai-a": { nom: "Faction d'essai", couleur: "#123456", groupe: "Autres", motif: "", ordre: 1 } },
+      quartiers: { [code]: quartier({ ar: GEO.qu[code].ar, controle: "essai-a" }) },
+    }));
+    expect(j.maj).toHaveLength(2);
+    expect(j.maj[1].quartiers.find((q) => q.code === code)!.couleur).toBe("#123456");
+    (m as unknown as { prevenir(): void }).prevenir(); // même carte : pas de nouvelle maj
+    expect(j.maj).toHaveLength(2);
+    o.detruire();
+  });
+
+  it("relief_detruit", () => {
+    const { j, fabrique } = fauxRelief();
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
+    o.detruire();
+    expect(j.detruit).toBe(1);
+  });
+
+  it("relief_perdu_date_seule", () => {
+    const { j, fabrique } = fauxRelief();
+    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
+    j.options!.surPerte!();
+    expect(j.detruit).toBe(1);
+    o.ouvrir("carte");
+    o.accueil();
+    o.detruire();
+    expect(j.pauses).toEqual([]);
+    expect(j.detruit).toBe(1);
+  });
+
+  it("sans_webgl_date_seule", () => {
+    const o = monter(plansCarte(), { centre: "carte", relief: () => null });
+    const centre = document.querySelector<HTMLElement>(".centre")!;
+    expect(centre.textContent).toContain("En attente du serveur");
+    centre.click();
+    expect(o.actif).toBe("carte");
     o.detruire();
   });
 });
