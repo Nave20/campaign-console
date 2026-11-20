@@ -113,7 +113,30 @@ export function ouvrirVault(zone: HTMLElement, m: Magasin, appel: Appel = appelT
     }
   };
 
-  const chercher = async (requete: string): Promise<Resultat[] | null> => {
+  /** Recherche partie et pas encore revenue (la dernière lancée). */
+  let enVol: Promise<Resultat[] | null> | null = null;
+
+  const chercher = (requete: string): Promise<Resultat[] | null> => {
+    const p = lancerRecherche(requete);
+    enVol = p;
+    void p.finally(() => { if (enVol === p) enVol = null; });
+    return p;
+  };
+
+  /** Vrai si la liste affichée ne correspond pas encore à la frappe (délai en cours ou réponse attendue). */
+  const perimee = () => minuterie !== null || enVol !== null;
+
+  /** Résultats de la frappe en cours : lance tout de suite la recherche en attente, ou attend celle en vol. */
+  const resultatsAJour = (): Promise<Resultat[] | null> => {
+    if (minuterie !== null) {
+      clearTimeout(minuterie);
+      minuterie = null;
+      return chercher(champ.value.trim());
+    }
+    return enVol ?? Promise.resolve(resultats);
+  };
+
+  const lancerRecherche = async (requete: string): Promise<Resultat[] | null> => {
     const n = ++numRecherche;
     try {
       const r = (await appel("vault_chercher", { requete })) as Resultat[];
@@ -221,12 +244,19 @@ export function ouvrirVault(zone: HTMLElement, m: Magasin, appel: Appel = appelT
   const surTouche = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      // Liste périmée : on n'y choisit rien ; la recherche en attente part sans attendre le délai.
+      if (perimee()) return void resultatsAJour();
       if (!resultats.length) return;
       const pas = e.key === "ArrowDown" ? 1 : -1;
       choisi = choisi < 0 ? (pas > 0 ? 0 : resultats.length - 1) : (choisi + pas + resultats.length) % resultats.length;
       rendreResultats();
     } else if (e.key === "Enter") {
       e.preventDefault();
+      if (perimee()) {
+        // Entrée avant la réponse : on ouvre le premier résultat de la frappe en cours, pas celui de l'ancienne liste.
+        void resultatsAJour().then((r) => { if (r?.[0] && !fini) void ouvrirNote(r[0].chemin); });
+        return;
+      }
       const r = resultats[choisi >= 0 ? choisi : 0];
       if (r) void ouvrirNote(r.chemin);
     }

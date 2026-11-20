@@ -261,6 +261,50 @@ describe("plan Vault", () => {
     expect(zone.childElementCount).toBe(0);
   });
 
+  // « jeanne » plutôt que « jean » : le premier prioritaire est déjà Jean Essai, le test ne verrait pas l'erreur.
+  it("taper puis Entrée sans attendre le délai : ouvre le résultat de la frappe", async () => {
+    const appel = appelFactice();
+    const { zone } = monter(appel);
+    await vi.advanceTimersByTimeAsync(0);
+    taper(recherche(zone), "jeanne");
+    touche(recherche(zone), "Enter");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appel).toHaveBeenCalledWith("vault_chercher", { requete: "jeanne" });
+    expect(appelsDe(appel, "vault_note")).toEqual([["vault_note", { chemin: "PNJ/Jeanne Exemple.md" }]]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(appelsDe(appel, "vault_chercher").filter((c) => (c[1] as Args).requete === "jeanne")).toHaveLength(1);
+  });
+
+  it("Entrée pendant une recherche en vol : attend sa réponse", async () => {
+    let repondre!: (r: Resultat[]) => void;
+    const appel = appelFactice({
+      vault_chercher: (a) => (a.requete ? new Promise((r) => (repondre = r)) : RESULTATS.filter((x) => x.prioritaire)),
+    });
+    const { zone } = monter(appel);
+    await vi.advanceTimersByTimeAsync(0);
+    taper(recherche(zone), "jeanne");
+    await vi.advanceTimersByTimeAsync(150);
+    touche(recherche(zone), "Enter");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appelsDe(appel, "vault_note")).toHaveLength(0);
+    repondre([RESULTATS[1]]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appelsDe(appel, "vault_note")).toEqual([["vault_note", { chemin: "PNJ/Jeanne Exemple.md" }]]);
+  });
+
+  it("↓ pendant une frappe en attente : ignorée, la recherche part tout de suite", async () => {
+    const appel = appelFactice();
+    const { zone } = monter(appel);
+    await vi.advanceTimersByTimeAsync(0);
+    taper(recherche(zone), "jeanne");
+    touche(recherche(zone), "ArrowDown");
+    expect(zone.querySelector("[role=option][aria-selected=true]")).toBeNull();
+    expect(appel).toHaveBeenCalledWith("vault_chercher", { requete: "jeanne" });
+    await vi.advanceTimersByTimeAsync(0);
+    touche(recherche(zone), "ArrowDown");
+    expect(zone.querySelector("[role=option][aria-selected=true]")?.textContent).toContain("Jeanne Exemple");
+  });
+
   it("touche 6 : le plan Vault s'ouvre, focus dans #recherche-vault", async () => {
     const appel = appelFactice();
     const plans = PLANS.map((p) => (p.id === "vault" ? { ...p, ouvrir: (z: HTMLElement, m: Magasin) => ouvrirVault(z, m, appel as Appel) } : p));
