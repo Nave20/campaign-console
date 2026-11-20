@@ -231,9 +231,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .carte-plan .ligne { color: var(--texte-doux); font-size: 0.9em; }
 .carte-plan .chiffres { font-family: var(--police-mono); font-size: 0.78rem; color: var(--texte-doux); margin-top: 6px; }
 .carte-plan .ouvert { display: none; }
-.carte-plan.actif { cursor: default; overflow: auto; }
+.carte-plan.actif { cursor: default; display: flex; flex-direction: column; overflow: hidden; }
 .carte-plan.actif .reduit { display: none; }
-.carte-plan.actif .ouvert { display: block; }
+.carte-plan.actif .ouvert { display: block; flex: 1; min-height: 0; overflow: auto; }
 .carte-plan.actif h2 { font-size: 1.4rem; }
 
 .centre {
