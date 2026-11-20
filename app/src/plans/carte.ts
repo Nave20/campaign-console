@@ -442,7 +442,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     if (t.closest("[data-poser]")) return modePose(!pose);
     if (t.closest("[aria-label='Aperçu joueurs']")) {
       etat.apercu = !etat.apercu;
-      if (etat.apercu) modePose(false);
+      if (pose) modePose(false);
       return rendre();
     }
     if (t.closest("[data-montrer]")) return void montrer();

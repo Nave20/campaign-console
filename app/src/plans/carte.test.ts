@@ -4,7 +4,7 @@ import { GEO, quartierEn, versLonLat } from "../domaine/carte";
 import { carte, lieu, quartier } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Carte } from "../types";
-import { ouvrirCarte, pointCarte } from "./carte";
+import { etatsCarte, ouvrirCarte, pointCarte } from "./carte";
 
 const carteEssai = (): Carte => carte({
   factions: { cercle: { nom: "Cercle d'essai", couleur: "#2f5aa8", groupe: "Autres", motif: "", ordre: 1 } },
@@ -274,6 +274,35 @@ describe("plan Carte, poser un lieu", () => {
     const [x, y] = pointCarte(svg, { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 }, GEO.W, GEO.H);
     expect(x).toBeCloseTo(100 + GEO.W / 2, 6);
     expect(y).toBeCloseTo(100 + GEO.H / 2, 6);
+  });
+
+  it("pose_sous_zoom_au_clic", async () => {
+    const { zone, svg, ecrireElementCarte } = monterPose();
+    etatsCarte.get(zone)!.vue = { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 };
+    clic(btnPose(zone));
+    clicEn(svg, 0, 0);
+    expect(zone.querySelector(".reperes g.provisoire")!.getAttribute("data-pos")).toBe("100.0 100.0");
+    saisir(zone, "nom", "Lieu zoomé");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    const [lon, lat] = versLonLat(100, 100);
+    const doc = ecrireElementCarte.mock.calls[0][2] as { lon: number; lat: number };
+    expect(doc.lon).toBeCloseTo(lon, 6);
+    expect(doc.lat).toBeCloseTo(lat, 6);
+  });
+
+  it("creation_refusee_garde_le_brouillon", async () => {
+    const [, g] = quartierSur();
+    const { zone, svg } = monterPose(async () => { throw new ErreurServeur(400, "refus d'essai"); });
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Nom refusé");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("refus d'essai");
+    expect(formNouveau(zone)).not.toBeNull();
+    expect(champ(zone, "nom").value).toBe("Nom refusé");
+    expect(zone.querySelector(".reperes g.provisoire")).not.toBeNull();
   });
 
   it("pose_hors_paris_refusee", () => {
