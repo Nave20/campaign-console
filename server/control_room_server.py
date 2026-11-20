@@ -51,6 +51,7 @@ TYPES_LIEU = ("siege", "node", "refuge", "acces", "porte", "usine", "evenement",
 COULEUR = re.compile(r"#[0-9a-fA-F]{6}")
 BORNES = {"lon": (2.15, 2.55), "lat": (48.78, 48.95)}
 TAILLE_CARTE = 600_000  # octets au plus pour PUT /carte
+BLOCS_CARTE = ("lieux", "factions", "arrondissements", "quartiers")
 TAILLE_DOCUMENT = 100_000  # octets au plus pour les routes /campagne et /etat
 
 
@@ -311,18 +312,65 @@ class Magasin:
         return self.campagne()
 
     def remplacer_carte(self, carte) -> dict:
-        """La carte envoyée remplace entièrement la précédente (le serveur fait foi une fois la carte reçue)."""
+        """Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel."""
         propre = valider_carte(carte)
+        envoyes = [k for k in BLOCS_CARTE if k in carte]
+        if not envoyes:
+            raise ValueError("aucun bloc de carte envoyé")
         with self._verrouille():
             d = self._lire()
             avant = d.get("carte") or {}
-            change = any(avant.get(k, {}) != propre[k] for k in propre)
-            version = avant.get("version", 0)
-            if change:
-                version += 1
-                d["carte"] = {"version": version, "maj": time.strftime("%Y-%m-%dT%H:%M:%S"), **propre}
-                self._ecrire(d)
-            return {"version": version, "change": change, "lieux": len(propre["lieux"])}
+            fusion = {k: (propre[k] if k in envoyes else avant.get(k, {})) for k in BLOCS_CARTE}
+            return self._enregistrer_carte(d, fusion)
+
+    def _enregistrer_carte(self, d: dict, fusion: dict) -> dict:
+        """Écrit la carte fusionnée si elle diffère de l'actuelle (version + 1, nouveau maj) ; à appeler sous verrou."""
+        avant = d.get("carte") or {}
+        change = any(avant.get(k, {}) != fusion[k] for k in BLOCS_CARTE)
+        version = avant.get("version", 0)
+        if change:
+            version += 1
+            d["carte"] = {"version": version, "maj": time.strftime("%Y-%m-%dT%H:%M:%S"), **fusion}
+            self._ecrire(d)
+        return {"version": version, "change": change, "lieux": len(fusion["lieux"])}
+
+    @staticmethod
+    def _verifier_bloc(bloc: str):
+        if bloc not in BLOCS_CARTE:
+            raise ValueError(f"bloc de carte inconnu : {bloc} (parmi {', '.join(BLOCS_CARTE)})")
+
+    def ecrire_element(self, bloc: str, eid: str, doc: dict) -> dict:
+        """Crée ou remplace un lieu, une faction, un arrondissement ou un quartier ; toute la carte est revalidée. Renvoie carte()."""
+        self._verifier_bloc(bloc)
+        eid = str(int(eid)) if bloc in ("arrondissements", "quartiers") and str(eid).isdigit() else eid
+        with self._verrouille():
+            d = self._lire()
+            carte = {k: dict((d.get("carte") or {}).get(k, {})) for k in BLOCS_CARTE}
+            carte[bloc][eid] = doc
+            self._enregistrer_carte(d, valider_carte(carte))
+        return self.carte()
+
+    def supprimer_element(self, bloc: str, eid: str) -> dict:
+        """Supprime un lieu ou une faction encore non cité ; renvoie carte()."""
+        if bloc not in ("lieux", "factions"):
+            raise ValueError(f"suppression impossible pour {bloc}")
+        with self._verrouille():
+            d = self._lire()
+            carte = {k: dict((d.get("carte") or {}).get(k, {})) for k in BLOCS_CARTE}
+            if bloc == "lieux":
+                citeurs = [f"unité {u.get('nom', k)}" for k, u in d["unites"].items()
+                           if eid in (u.get("repere"), u.get("residence"))]
+                libelle = "lieu"
+            else:
+                citeurs = [f"lieu {x.get('nom', k)}" for k, x in carte["lieux"].items() if x.get("faction") == eid]
+                citeurs += [f"arrondissement {k}" for k, x in carte["arrondissements"].items() if x.get("controle") == eid]
+                citeurs += [f"quartier {k}" for k, x in carte["quartiers"].items() if x.get("controle") == eid]
+                libelle = "faction"
+            if citeurs:
+                raise ValueError(f"{libelle} {eid} encore cité{'e' if bloc == 'factions' else ''} par : {', '.join(citeurs)}")
+            if carte[bloc].pop(eid, None) is not None:
+                self._enregistrer_carte(d, carte)
+        return self.carte()
 
 
 PLANETES = ("mercure", "venus", "terre", "mars", "jupiter", "saturne", "uranus", "neptune", "pluton")
@@ -578,6 +626,22 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 self._repondre(400, {"erreur": str(e)})
             return True
 
+        def _carte_element(self, methode: str):
+            """Routes /carte/<bloc>/<id> ; renvoie False si le chemin n'en est pas une."""
+            m = re.fullmatch(r"/carte/([^/]+)/([^/]+)", self.path)
+            if not m or m.group(1) not in BLOCS_CARTE or (methode == "DELETE" and m.group(1) not in ("lieux", "factions")):
+                return False
+            try:
+                if methode == "PUT":
+                    self._repondre(200, magasin.ecrire_element(m.group(1), m.group(2), self._corps_objet()))
+                else:
+                    self._repondre(200, magasin.supprimer_element(m.group(1), m.group(2)))
+            except CorpsTropGrand as e:
+                self._repondre(413, {"erreur": str(e)})
+            except ValueError as e:
+                self._repondre(400, {"erreur": str(e)})
+            return True
+
         def do_OPTIONS(self):
             if self._origine_refusee():
                 return
@@ -604,6 +668,8 @@ def fabriquer_gestionnaire(magasin: Magasin):
             if self._origine_refusee():
                 return
             if self._campagne("PUT"):
+                return
+            if self._carte_element("PUT"):
                 return
             if self.path == "/carte":
                 try:
@@ -638,7 +704,7 @@ def fabriquer_gestionnaire(magasin: Magasin):
         def do_DELETE(self):
             if self._origine_refusee():
                 return
-            if self._campagne("DELETE"):
+            if self._campagne("DELETE") or self._carte_element("DELETE"):
                 return
             m = re.fullmatch(r"/unites/([^/]+)", self.path)
             if not m:
@@ -715,10 +781,10 @@ OUTILS = [
     {"name": "lire_carte", "description": "Carte de Paris de la table de contrôle : lieux, factions, arrondissements, quartiers.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire la carte"}},
-    {"name": "synchroniser_carte", "description": "Remplace entièrement la carte de Paris par la carte envoyée : lieux { id: { nom, type, faction, lon, lat, arr, texte, texte_joueurs, pj } }, factions { id: { nom, couleur, groupe, motif, ordre } }, arrondissements { n: { controle, pj, titre, resume } }, quartiers { code: { ar, nom, controle, pj } }.",
-     "inputSchema": {"type": "object", "required": ["lieux"], "additionalProperties": False, "properties": {
+    {"name": "synchroniser_carte", "description": "Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel. Attention : un bloc envoyé remplace tout ce bloc (envoyer `lieux` remplace tous les lieux). Formes : lieux { id: { nom, type, faction, lon, lat, arr, texte, texte_joueurs, pj } }, factions { id: { nom, couleur, groupe, motif, ordre } }, arrondissements { n: { controle, pj, titre, resume } }, quartiers { code: { ar, nom, controle, pj } }.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
          "lieux": {"type": "object"}, "factions": {"type": "object"}, "arrondissements": {"type": "object"}, "quartiers": {"type": "object"}}},
-     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Synchroniser la carte"}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": True, "title": "Synchroniser la carte"}},
     {"name": "lire_campagne", "description": "Lit toute la campagne : date en jeu, dernier événement, fronts, décisions, directions, crises et journal.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire la campagne"}},

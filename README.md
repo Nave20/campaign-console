@@ -6,7 +6,7 @@ Outils pour le MJ d'une campagne de jeu de rôle. Pour l'instant : le serveur ce
 
 Le serveur fait foi : il garde dans un seul fichier JSON les unités, la carte de Paris et la campagne (fronts, décisions, directions, crises, journal, date en jeu). Ses clients sont Foundry, l'application Campaign Console et Claude. Deux modes lisent et écrivent le même fichier (verrou de fichier, écriture atomique, sauvegardes datées) :
 
-- `python server/control_room_server.py http [--port 30010] [--donnees CHEMIN]` : API HTTP sur 127.0.0.1 (ou double-clic sur `start-server.cmd`). Routes principales : `GET /sante`, `GET /unites`, `PUT` ou `DELETE /unites/<id>`, `GET` ou `PUT /carte`, `GET /campagne`, `PUT` ou `DELETE /campagne/<collection>/<id>`, `POST /campagne/decisions`, `PUT /etat`.
+- `python server/control_room_server.py http [--port 30010] [--donnees CHEMIN]` : API HTTP sur 127.0.0.1 (ou double-clic sur `start-server.cmd`). Routes principales : `GET /sante`, `GET /unites`, `PUT` ou `DELETE /unites/<id>`, `GET` ou `PUT /carte` (blocs envoyés seulement), `PUT` ou `DELETE /carte/<bloc>/<id>` (bloc : lieux, factions, arrondissements, quartiers ; `DELETE` seulement pour lieux et factions), `GET /campagne`, `PUT` ou `DELETE /campagne/<collection>/<id>`, `POST /campagne/decisions`, `PUT /etat`.
 - `python server/control_room_server.py mcp [--donnees CHEMIN]` : serveur MCP local, lancé par l'application Claude. Outils : `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `ajouter_decision`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
 
 ## Migration des artefacts

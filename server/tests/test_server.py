@@ -180,6 +180,66 @@ class TestCarte(unittest.TestCase):
                 self.m.remplacer_carte(c)
             c["arrondissements"]["3"][champ] = ""
 
+    def test_ecrire_lieu(self):
+        self.m.remplacer_carte(CARTE)
+        v = self.m.carte()["version"]
+        lieu = {"nom": "Lieu neuf", "type": "refuge", "lon": 2.3, "lat": 48.85}
+        c = self.m.ecrire_element("lieux", "lieu-neuf", lieu)
+        self.assertIn("lieu-neuf", c["lieux"])
+        self.assertEqual(c["version"], v + 1)
+        self.assertEqual(self.m.ecrire_element("lieux", "lieu-neuf", lieu)["version"], v + 1)
+
+    def test_ecrire_lieu_garde_les_autres(self):
+        self.m.remplacer_carte(CARTE)
+        avant = self.m.carte()
+        lieu = dict(CARTE["lieux"]["porte-fictive"], pj=True)
+        c = self.m.ecrire_element("lieux", "porte-fictive", lieu)
+        self.assertTrue(c["lieux"]["porte-fictive"]["pj"])
+        for k in ("factions", "arrondissements", "quartiers"):
+            self.assertEqual(c[k], avant[k])
+        self.assertEqual(c["lieux"]["siege-essai"], avant["lieux"]["siege-essai"])
+
+    def test_element_invalide(self):
+        self.m.remplacer_carte(CARTE)
+        v = self.m.carte()["version"]
+        mauvais = [("lieux", "siege-essai", dict(CARTE["lieux"]["siege-essai"], lon=3.0)),
+                   ("factions", "cercle", dict(CARTE["factions"]["cercle"], couleur="rouge")),
+                   ("quartiers", "81", {"ar": 18, "nom": "Hors limites"})]
+        for bloc, eid, doc in mauvais:
+            with self.assertRaises(ValueError, msg=bloc):
+                self.m.ecrire_element(bloc, eid, doc)
+        with self.assertRaises(ValueError):
+            self.m.ecrire_element("inconnu", "x", {})
+        self.assertEqual(self.m.carte()["version"], v)
+
+    def test_suppression_refusee_si_cite(self):
+        self.m.remplacer_carte(CARTE)
+        self.m.modifier("garde", {"nom": "Garde d'essai", "residence": "siege-essai"})
+        with self.assertRaises(ValueError) as e:
+            self.m.supprimer_element("lieux", "siege-essai")
+        self.assertIn("unité Garde d'essai", str(e.exception))
+        with self.assertRaises(ValueError) as e:
+            self.m.supprimer_element("factions", "cercle")
+        self.assertIn("lieu Lieu fictif", str(e.exception))
+        self.assertIn("arrondissement 18", str(e.exception))
+        self.assertIn("quartier 72", str(e.exception))
+        c = self.m.supprimer_element("lieux", "porte-fictive")
+        self.assertNotIn("porte-fictive", c["lieux"])
+        with self.assertRaises(ValueError):
+            self.m.supprimer_element("arrondissements", "18")
+
+    def test_synchro_par_blocs(self):
+        self.m.remplacer_carte(CARTE)
+        self.m.remplacer_carte({"lieux": {}})
+        c = self.m.carte()
+        self.assertEqual(c["lieux"], {})
+        self.assertEqual(c["factions"], self.m.carte()["factions"])
+        self.assertIn("cercle", c["factions"])
+        self.assertIn("72", c["quartiers"])
+        with self.assertRaises(ValueError) as e:
+            self.m.remplacer_carte({"version": 9})
+        self.assertIn("aucun bloc de carte envoyé", str(e.exception))
+
 
 CARTE_DEPLOIEMENT = {
     "lieux": {
@@ -324,6 +384,21 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(self.appel("PUT", "/carte", {"lieux": []})[0], 400)
         self.assertEqual(self.appel("GET", "/carte", origine="https://site-pirate.example")[0], 403)
 
+    def test_carte_element(self):
+        self.appel("PUT", "/carte", CARTE)
+        lieu = {"nom": "Lieu neuf", "type": "refuge", "lon": 2.3, "lat": 48.85}
+        code, corps, _ = self.appel("PUT", "/carte/lieux/lieu-neuf", lieu)
+        self.assertEqual(code, 200)
+        self.assertEqual(corps["lieux"]["lieu-neuf"]["nom"], "Lieu neuf")
+        self.assertEqual(self.appel("PUT", "/carte/lieux/lieu-neuf", {"nom": "x", "type": "refuge", "lon": 3.0, "lat": 48.85})[0], 400)
+        self.assertEqual(self.appel("PUT", "/carte/inconnu/x", lieu)[0], 404)
+        self.assertEqual(self.appel("DELETE", "/carte/arrondissements/18")[0], 404)
+        self.assertEqual(self.appel("DELETE", "/carte/factions/cercle")[0], 400)
+        self.assertEqual(self.appel("DELETE", "/carte/lieux/lieu-neuf")[0], 200)
+        gros = dict(lieu, texte="x" * 100_000)
+        self.assertEqual(self.appel("PUT", "/carte/lieux/gros", gros)[0], 413)
+        self.assertEqual(self.appel("PUT", "/carte/lieux/lieu-neuf", lieu, origine="https://site-pirate.example")[0], 403)
+
     def test_refus(self):
         self.assertEqual(self.appel("PUT", "/unites/garde", {"force": 99})[0], 400)
         self.assertEqual(self.appel("GET", "/unites", origine="https://site-pirate.example")[0], 403)
@@ -465,6 +540,19 @@ class TestMCP(unittest.TestCase):
         self.assertIn(sortie["id"], self.outil("lire_campagne")["structuredContent"]["decisions"])
         r = self.outil("ajouter_decision", {"titre": "Autre", "date": "2019-07-02"})
         self.assertEqual(r["structuredContent"]["decision"]["date"], "2019-07-02")
+
+    def test_synchroniser_carte_par_blocs(self):
+        self.m.remplacer_carte(CARTE)
+        r = self.outil("synchroniser_carte", {"lieux": {}})
+        self.assertNotIn("isError", r)
+        c = self.m.carte()
+        self.assertEqual(c["lieux"], {})
+        self.assertIn("cercle", c["factions"])
+        outil = next(o for o in traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
+                     if o["name"] == "synchroniser_carte")
+        self.assertIs(outil["annotations"]["destructiveHint"], True)
+        self.assertNotIn("required", outil["inputSchema"])
+        self.assertTrue(self.outil("synchroniser_carte", {})["isError"])
 
     def test_decision_sans_date_ni_date_jeu(self):
         r = self.outil("ajouter_decision", {"titre": "Sans date"})
