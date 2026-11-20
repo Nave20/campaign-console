@@ -509,6 +509,44 @@ class TestHTTP(unittest.TestCase):
         self.assertIn("pirate", corps["erreur"])
 
 
+class TestDiffusion(unittest.TestCase):
+    setUpClass = classmethod(TestHTTP.setUpClass.__func__)
+    tearDownClass = classmethod(TestHTTP.tearDownClass.__func__)
+    appel = TestHTTP.appel
+
+    def test_diffusion_carte(self):
+        version = self.appel("GET", "/campagne")[1]["version"]
+        c1, a, _ = self.appel("POST", "/diffusion", {"quoi": "carte"})
+        c2, b, _ = self.appel("POST", "/diffusion", {"quoi": "carte"})
+        self.assertEqual((c1, c2, a["seq"], b["seq"], b["quoi"]), (201, 201, a["seq"], a["seq"] + 1, "carte"))
+        self.assertRegex(b["quand"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
+        self.assertEqual(self.appel("GET", "/diffusion")[1], b)
+        self.assertEqual(self.appel("GET", "/campagne")[1]["version"], version)
+
+    def test_diffusion_initiale_puis_premier_envoi(self):
+        m = Magasin(Path(self.dossier.name) / "autre.json")
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), fabriquer_gestionnaire(m))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = f"http://127.0.0.1:{srv.server_address[1]}/diffusion"
+        with urllib.request.urlopen(url) as r:
+            self.assertEqual(json.loads(r.read()), {"seq": 0, "quoi": "", "quand": ""})
+        req = urllib.request.Request(url, method="POST", data=b'{"quoi": "carte"}',
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req) as r:
+            self.assertEqual(json.loads(r.read())["seq"], 1)
+
+    def test_diffusion_refusee(self):
+        avant = self.appel("GET", "/diffusion")[1]
+        code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "image"})
+        self.assertEqual((code, corps["erreur"]), (400, "quoi : valeur parmi carte"))
+        self.assertEqual(self.appel("POST", "/diffusion", {})[0], 400)
+        self.assertEqual(self.appel("POST", "/diffusion", {"quoi": "carte"}, origine="https://site-pirate.example")[0], 403)
+        self.assertEqual(self.appel("GET", "/diffusion", origine="https://site-pirate.example")[0], 403)
+        self.assertEqual(self.appel("GET", "/diffusion")[1], avant)
+
+
 class TestMCP(unittest.TestCase):
     def setUp(self):
         self.dossier = tempfile.TemporaryDirectory()

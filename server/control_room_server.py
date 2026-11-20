@@ -24,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import datetime, timezone
 import urllib.request
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -533,11 +534,18 @@ def valider(champs: dict, lieux: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- HTTP (Foundry)
 
+QUOI_DIFFUSION = ("carte",)  # le plan 4 y ajoutera "image"
+
+
 class CorpsTropGrand(Exception):
     """Corps de requête au-delà de la limite de la route (réponse 413)."""
 
 
 def fabriquer_gestionnaire(magasin: Magasin):
+    # Diffusion « Montrer aux joueurs » : en mémoire seulement, jamais dans data.json
+    diffusion = {"seq": 0, "quoi": "", "quand": ""}
+    verrou_diffusion = threading.Lock()
+
     def gardien(methode):
         """Verrou non obtenu, disque en erreur ou données illisibles : 503 plutôt qu'une connexion coupée sans réponse."""
         def enveloppe(self):
@@ -642,6 +650,21 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 self._repondre(400, {"erreur": str(e)})
             return True
 
+        def _diffuser(self):
+            try:
+                quoi = self._corps_objet().get("quoi")
+                if quoi not in QUOI_DIFFUSION:
+                    raise ValueError("quoi : valeur parmi " + ", ".join(QUOI_DIFFUSION))
+            except CorpsTropGrand as e:
+                return self._repondre(413, {"erreur": str(e)})
+            except ValueError as e:
+                return self._repondre(400, {"erreur": str(e)})
+            with verrou_diffusion:
+                diffusion.update(seq=diffusion["seq"] + 1, quoi=quoi,
+                                 quand=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+                etat = dict(diffusion)
+            self._repondre(201, etat)
+
         def do_OPTIONS(self):
             if self._origine_refusee():
                 return
@@ -661,6 +684,9 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 return self._repondre(200, magasin.public())
             if self.path == "/carte":
                 return self._repondre(200, magasin.carte())
+            if self.path == "/diffusion":
+                with verrou_diffusion:
+                    return self._repondre(200, dict(diffusion))
             self._repondre(404, {"erreur": "inconnu"})
 
         @gardien
@@ -697,6 +723,8 @@ def fabriquer_gestionnaire(magasin: Magasin):
         def do_POST(self):
             if self._origine_refusee():
                 return
+            if self.path == "/diffusion":
+                return self._diffuser()
             if not self._campagne("POST"):
                 self._repondre(404, {"erreur": "inconnu"})
 
