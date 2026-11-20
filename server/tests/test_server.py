@@ -538,7 +538,7 @@ class TestDiffusion(unittest.TestCase):
         self.addCleanup(srv.shutdown)
         url = f"http://127.0.0.1:{srv.server_address[1]}/diffusion"
         with urllib.request.urlopen(url) as r:
-            self.assertEqual(json.loads(r.read()), {"seq": 0, "quoi": "", "quand": ""})
+            self.assertEqual(json.loads(r.read()), {"seq": 0, "quoi": "", "quand": "", "image": ""})
         req = urllib.request.Request(url, method="POST", data=b'{"quoi": "carte"}',
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req) as r:
@@ -546,12 +546,38 @@ class TestDiffusion(unittest.TestCase):
 
     def test_diffusion_refusee(self):
         avant = self.appel("GET", "/diffusion")[1]
-        code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "image"})
-        self.assertEqual((code, corps["erreur"]), (400, "quoi : valeur parmi carte"))
+        code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "musique"})
+        self.assertEqual((code, corps["erreur"]), (400, "quoi : valeur parmi carte, image"))
         self.assertEqual(self.appel("POST", "/diffusion", {})[0], 400)
         self.assertEqual(self.appel("POST", "/diffusion", {"quoi": "carte"}, origine="https://site-pirate.example")[0], 403)
         self.assertEqual(self.appel("GET", "/diffusion", origine="https://site-pirate.example")[0], 403)
         self.assertEqual(self.appel("GET", "/diffusion")[1], avant)
+
+    def test_diffusion_image(self):
+        chemin = "campaign-console/portraits/0123456789abcdef.png"
+        avant = self.appel("GET", "/diffusion")[1]["seq"]
+        code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "image", "image": chemin})
+        self.assertEqual((code, corps["seq"], corps["quoi"], corps["image"]), (201, avant + 1, "image", chemin))
+        self.assertEqual(self.appel("GET", "/diffusion")[1], corps)
+
+    def test_diffusion_image_refusee(self):
+        avant = self.appel("GET", "/diffusion")[1]
+        for corps in ({"quoi": "image", "image": "../x.jpg"},
+                      {"quoi": "image", "image": "C:/x.jpg"},
+                      {"quoi": "image", "image": "campaign-console/portraits/x.gif"},
+                      {"quoi": "image", "image": "campaign-console/portraits/0123456789ABCDEF.png"},
+                      {"quoi": "image", "image": 12},
+                      {"quoi": "image", "image": "campaign-console/portraits/" + "a" * 200 + ".png"},
+                      {"quoi": "image"}):
+            code, rep, _ = self.appel("POST", "/diffusion", corps)
+            self.assertEqual(code, 400, corps)
+            self.assertIn("image", rep["erreur"])
+        self.assertEqual(self.appel("GET", "/diffusion")[1], avant)
+
+    def test_diffusion_carte_sans_image(self):
+        code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "carte", "image": "campaign-console/portraits/0123456789abcdef.png"})
+        self.assertEqual((code, corps["image"]), (201, ""))
+        self.assertEqual(self.appel("GET", "/diffusion")[1]["image"], "")
 
 
 class TestMCP(unittest.TestCase):
