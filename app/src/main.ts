@@ -1,6 +1,9 @@
 // Point d'entrée de l'interface : en-tête (titre, voyant, thème) et orbite des plans.
+import "@fontsource/im-fell-english-sc";
+import "@fontsource/noto-sans-runic";
 import "./theme.css";
 import { Magasin } from "./magasin";
+import { creerRelief } from "./holo/relief";
 import { Orbite } from "./orbite/orbite";
 import { PLANS } from "./plans";
 import { Voyant, type PontTauri } from "./voyant";
@@ -54,8 +57,13 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
 
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
+  const cadre = document.createElement("div");
+  cadre.className = "cadre-visee";
+  cadre.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 4; i++) cadre.append(document.createElement("i"));
+  zone.append(cadre);
   racine.append(zone);
-  new Orbite(zone, PLANS, magasin, { centre: "carte" });
+  new Orbite(zone, PLANS, magasin, { centre: "carte", relief: creerRelief });
 
   if (options.interroger !== false) {
     voyant.brancher();

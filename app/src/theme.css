@@ -28,11 +28,21 @@
   --attitude-allie: #2f5aa8;
   --police-titre: "IM Fell English SC", Georgia, serif;
   --police-texte: "Segoe UI", system-ui, sans-serif;
+  --police-runes: "Noto Sans Runic", serif;
   --police-mono: "Cascadia Mono", Consolas, monospace;
   --taille-base: 15px;
   --lueur: 0 0 14px rgba(138, 92, 246, 0.35);
   --coin: 12px;
   --duree: 0.5s;
+  --balayage: 0.28;
+  --balayage-teinte: 7%;
+  --cadre-taille: 26px;
+  --cadre-opacite: 0.65;
+  --liseré-largeur: 38%;
+  --liseré-lueur: 8px;
+  --coin-deco: 10px;
+  --coin-deco-opacite: 0.7;
+  --taille-coeur: min(470px, 52vh, 40vw);
 }
 
 :root[data-theme="holographique"] {
@@ -48,6 +58,9 @@
   --lueur: 0 0 14px rgba(56, 225, 255, 0.35);
 }
 
+:root[data-theme="holographique"] .runes { display: none; }
+.runes { font-family: var(--police-runes); }
+
 @media (prefers-reduced-motion: reduce) {
   :root { --duree: 0s; }
 }
@@ -62,7 +75,18 @@ html, body {
   font: var(--taille-base) / 1.4 var(--police-texte);
 }
 
-#app { display: flex; flex-direction: column; height: 100vh; }
+/* Lignes de balayage : décor pur, sous l'interface (#app est au-dessus), jamais sur les données. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--balayage);
+  z-index: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent) var(--balayage-teinte), transparent) 3px 4px);
+}
+
+#app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100vh; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -117,6 +141,42 @@ input, select, textarea {
   box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35);
 }
 
+/* Liseré lumineux et petit coin : décor sous le texte, sans pointeur. */
+.panneau::before {
+  content: "";
+  position: absolute;
+  left: var(--coin);
+  top: 0;
+  width: var(--liseré-largeur);
+  height: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 var(--liseré-lueur) var(--accent);
+  pointer-events: none;
+}
+.panneau::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: var(--coin-deco);
+  height: var(--coin-deco);
+  border-right: 1px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
+  opacity: var(--coin-deco-opacite);
+  pointer-events: none;
+}
+
+/* Un panneau dans un plan ouvert (fiche d'un front, formulaire de décision) ancre son liseré sur lui-même, pas sur la carte de l'orbite. */
+.ouvert .panneau { position: relative; }
+
+/* Cadre de visée : quatre coins, décor pur. */
+.cadre-visee { position: absolute; inset: 6px; pointer-events: none; z-index: 1; }
+.cadre-visee i { position: absolute; width: var(--cadre-taille); height: var(--cadre-taille); border: 2px solid var(--accent); opacity: var(--cadre-opacite); }
+.cadre-visee i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+.cadre-visee i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+.cadre-visee i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+.cadre-visee i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+
 .carte-plan {
   position: absolute;
   padding: 10px 14px;
@@ -134,6 +194,8 @@ input, select, textarea {
   display: flex;
   justify-content: space-between;
 }
+:root[data-theme="holographique"] .carte-plan h2,
+:root[data-theme="holographique"] .entete h1 { text-transform: uppercase; letter-spacing: 0.1em; }
 .carte-plan .touche { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
 .carte-plan .ligne-forte { font-weight: 600; }
 .carte-plan .ligne { color: var(--texte-doux); font-size: 0.9em; }
@@ -158,6 +220,38 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .centre .date-jeu { font: 1.8rem var(--police-titre); color: var(--accent); text-shadow: var(--lueur); }
 .centre .acte { font-family: var(--police-mono); color: var(--texte-doux); margin-top: 4px; }
 .plan-ouvert .centre { display: none; }
+
+/* Cœur : anneaux et relief sous la date, jamais sur les données. */
+/* La date occupe le haut du cœur (vers 20 % de sa hauteur) ; le relief commence plus bas. Sans cœur, elle reste centrée. */
+.centre { z-index: 1; }
+.coeur + .centre { top: calc(50% - var(--taille-coeur) * 0.3); }
+.coeur {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--taille-coeur);
+  height: var(--taille-coeur);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.plan-ouvert .coeur { display: none; }
+.anneaux { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.anneaux .tourne { transform-origin: 50% 50%; animation: tourne-anneau 70s linear infinite; }
+.anneaux .tourne-inverse { transform-origin: 50% 50%; animation: tourne-anneau 110s linear infinite reverse; }
+.anneaux .runes { font-size: 15px; fill: var(--accent); opacity: 0.85; }
+@keyframes tourne-anneau { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .anneaux .tourne, .anneaux .tourne-inverse { animation: none; }
+}
+/* Taille fixe : le relief observe sa boîte, une hauteur automatique créerait une boucle. */
+.coeur-relief {
+  position: absolute;
+  left: 5.5%;
+  top: 32%;
+  width: 89%;
+  height: 52%;
+  pointer-events: none;
+}
 
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }
