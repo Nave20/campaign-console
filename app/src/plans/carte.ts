@@ -2,6 +2,7 @@
 // zoom et déplacement, « Aperçu joueurs » et « Montrer aux joueurs ».
 // En aperçu, tout (repères, couleurs, panneau, recherche) est rendu à partir de vueJoueurs(k) : un lieu caché
 // et les textes du MJ n'atteignent jamais le DOM.
+import { panneauLieu, libererLieu, fermerEdition, type ContexteEdition } from "./carte-edition";
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { chercherLieux, controleQuartier, GEO, TYPES_LIEU, versXY, vueJoueurs } from "../domaine/carte";
 import type { Magasin } from "../magasin";
@@ -181,7 +182,24 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     for (const e of zone.querySelectorAll("[data-sel]")) e.classList.toggle("sel", c !== "" && e.getAttribute("data-sel") === c);
   };
 
+  const ctxEdition: ContexteEdition = {
+    api,
+    appliquer: (k) => m.appliquerCarte(k),
+    message: (t) => (statut.textContent = t),
+    erreur: (t) => (alerte.textContent = t),
+    courante: () => m.carte,
+    actif: (id) => !etat.apercu && etat.selection?.type === "lieu" && etat.selection.id === id,
+  };
+
   const rendrePanneau = (k = src()) => {
+    const s = etat.selection;
+    // hors aperçu, le panneau d'un lieu existant est le formulaire d'édition ; l'aperçu reste la vue des joueurs
+    if (!etat.apercu && s?.type === "lieu" && k.lieux?.[s.id]) {
+      panneauLieu(panneau, s.id, k, ctxEdition);
+      marquer();
+      return;
+    }
+    libererLieu(panneau);
     const focus = cleFocus(zone);
     panneau.innerHTML = contenu(k);
     marquer();
@@ -386,6 +404,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     ferme = true;
     zone.removeEventListener("click", surClic);
     zone.removeEventListener("keydown", surTouche);
+    fermerEdition(panneau);
     desabonner();
     clearTimeout(minuteur);
     finGlisse?.();
