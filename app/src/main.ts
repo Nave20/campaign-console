@@ -55,7 +55,7 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
   racine.append(zone);
-  new Orbite(zone, PLANS, magasin);
+  new Orbite(zone, PLANS, magasin, { centre: "carte" });
 
   if (options.interroger !== false) {
     voyant.brancher();

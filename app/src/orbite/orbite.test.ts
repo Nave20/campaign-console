@@ -9,10 +9,10 @@ function plansFactices(n: number): Plan[] {
   return Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, titre: `Plan ${i + 1}`, resume, arrive: "plan 3" }));
 }
 
-function monter(plans: Plan[]) {
+function monter(plans: Plan[], options?: { centre?: string }) {
   const racine = document.createElement("div");
   document.body.append(racine);
-  return new Orbite(racine, plans, new Magasin());
+  return new Orbite(racine, plans, new Magasin(), options);
 }
 
 const touche = (key: string, cible: EventTarget = document.body) =>
@@ -94,6 +94,25 @@ describe("Orbite", () => {
     o.ouvrir("a");
     o.accueil();
     expect(nettoye).toBe(true);
+    o.detruire();
+  });
+
+  it("centre_ouvre_la_carte", () => {
+    const o = monter([{ id: "carte", titre: "Carte", resume, ouvrir: () => () => {} }], { centre: "carte" });
+    const centre = document.querySelector<HTMLElement>(".centre")!;
+    expect(centre.tagName).toBe("BUTTON");
+    expect(centre.getAttribute("aria-label")).toBe("Ouvrir la carte");
+    centre.click();
+    expect(o.actif).toBe("carte");
+    o.detruire();
+  });
+
+  it("centre_inerte_sans_option", () => {
+    const o = monter([{ id: "carte", titre: "Carte", resume, ouvrir: () => () => {} }]);
+    const centre = document.querySelector<HTMLElement>(".centre")!;
+    expect(centre.tagName).toBe("DIV");
+    centre.click();
+    expect(o.actif).toBeNull();
     o.detruire();
   });
 });

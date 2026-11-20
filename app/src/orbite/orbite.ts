@@ -14,6 +14,7 @@ export class Orbite {
   actif: string | null = null;
   private scene: HTMLElement;
   private centre: HTMLElement;
+  private contenuCentre: HTMLElement;
   private cartes = new Map<string, HTMLElement>();
   private nettoyer: (() => void) | null = null;
   private finAbonnement: () => void;
@@ -21,13 +22,27 @@ export class Orbite {
   private surTouche = (e: KeyboardEvent) => this.touche(e);
   private surRedim = () => this.disposer();
 
-  constructor(private racine: HTMLElement, private plans: Plan[], private magasin: Magasin) {
+  constructor(private racine: HTMLElement, private plans: Plan[], private magasin: Magasin, options: { centre?: string } = {}) {
     this.scene = document.createElement("div");
     this.scene.className = "scene";
     this.scene.setAttribute("role", "list");
-    this.centre = document.createElement("div");
+    const idCentre = options.centre;
+    const ouvrable = idCentre !== undefined && !!plans.find((p) => p.id === idCentre)?.ouvrir;
+    if (ouvrable) {
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.setAttribute("aria-label", "Ouvrir la carte");
+      bouton.addEventListener("click", () => this.ouvrir(idCentre));
+      this.centre = bouton;
+      this.contenuCentre = document.createElement("span");
+      this.contenuCentre.setAttribute("aria-live", "polite");
+      bouton.append(this.contenuCentre);
+    } else {
+      this.centre = document.createElement("div");
+      this.centre.setAttribute("aria-live", "polite");
+      this.contenuCentre = this.centre;
+    }
     this.centre.className = "centre";
-    this.centre.setAttribute("aria-live", "polite");
     this.scene.append(this.centre);
 
     const accueil = document.createElement("button");
@@ -149,9 +164,9 @@ export class Orbite {
     const c = this.magasin.campagne;
     if (c?.date_jeu) {
       const a = acteDe(c.date_jeu);
-      this.centre.innerHTML = `<div class="date-jeu">${esc(dateLongue(c.date_jeu))}</div><div class="acte">Acte ${esc(a.numero)} · ${esc(a.titre)}</div>`;
+      this.contenuCentre.innerHTML = `<div class="date-jeu">${esc(dateLongue(c.date_jeu))}</div><div class="acte">Acte ${esc(a.numero)} · ${esc(a.titre)}</div>`;
     } else {
-      this.centre.innerHTML = `<div class="acte">${esc(this.magasin.erreur ?? "En attente du serveur")}</div>`;
+      this.contenuCentre.innerHTML = `<div class="acte">${esc(this.magasin.erreur ?? "En attente du serveur")}</div>`;
     }
   }
 

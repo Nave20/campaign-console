@@ -41,6 +41,12 @@ describe("plan Factions", () => {
     expect(zone.querySelector("[role=img][aria-label*='Avancée : 2']")).not.toBeNull();
   });
 
+  it("factions_sans_tradition", () => {
+    const { zone } = monter({ x: direction({ nom: "Delta", groupe: "Autres", ordre: 1 }) });
+    expect(texte(zone)).toContain("Aucune Tradition dans les données.");
+    expect(texte(zone)).not.toContain("Sur 0");
+  });
+
   it("changer_attitude", async () => {
     const d = trois();
     const { zone, api } = monter(d);

@@ -152,6 +152,9 @@ input, select, textarea {
   text-align: center;
   pointer-events: none;
 }
+button.centre { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
+button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 6px; }
+.centre span { display: block; }
 .centre .date-jeu { font: 1.8rem var(--police-titre); color: var(--accent); text-shadow: var(--lueur); }
 .centre .acte { font-family: var(--police-mono); color: var(--texte-doux); margin-top: 4px; }
 .plan-ouvert .centre { display: none; }

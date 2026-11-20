@@ -42,6 +42,10 @@ export function ouvrirFactions(zone: HTMLElement, m: Magasin, api: Api = defautA
 
   const rendreEquilibre = (ds: Direction[]) => {
     const e = equilibre(ds);
+    if (!e.total && ds.length) {
+      q("#fac-equilibre").innerHTML = `<h2>L'équilibre du Conseil</h2><p class="doux">Aucune Tradition dans les données.</p>`;
+      return;
+    }
     if (!e.total) {
       q("#fac-equilibre").innerHTML = `<h2>L'équilibre du Conseil</h2><p class="doux">Les directions des factions s'afficheront ici.</p>`;
       return;
