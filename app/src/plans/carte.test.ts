@@ -456,4 +456,49 @@ describe("plan Carte, poser un lieu", () => {
     clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
     expect(btnPose(zone)).toBeNull();
   });
+  it("focus_apres_creation", async () => {
+    const [, g] = quartierSur();
+    const { zone, svg } = monterPose(async (_b, id, d) => {
+      const k = carteEssai();
+      return { ...k, version: 2, lieux: { ...k.lieux, [id]: d as Carte["lieux"][string] } };
+    });
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Lieu d'essai");
+    boutonPanneau(zone, "Créer le lieu").focus(); // comme un vrai clic : le focus est sur le bouton
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect(zone.querySelector("[data-lieu='lieu-d-essai']")).not.toBeNull();
+    expect(document.activeElement).toBe(champ(zone, "nom"));
+  });
+
+  it("apercu_vide_alerte_et_statut", async () => {
+    const [, g] = quartierSur();
+    const { zone, svg } = monterPose(async () => { throw new ErreurServeur(400, "refus d'essai"); });
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Nom refusé");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    await attendre();
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("refus d'essai");
+    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("");
+    expect(zone.querySelector("[role=status]")!.textContent).toBe("");
+  });
+
+  it("ecriture_resolue_pendant_apercu_reste_muette", async () => {
+    const [, g] = quartierSur();
+    let fin!: (k: Carte) => void;
+    const { zone, svg } = monterPose(() => new Promise<Carte>((r) => { fin = r; }));
+    clic(btnPose(zone));
+    clicEn(svg, g.cx, g.cy);
+    saisir(zone, "nom", "Lieu d'essai");
+    clic(boutonPanneau(zone, "Créer le lieu"));
+    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
+    const k = carteEssai();
+    fin({ ...k, version: 2, lieux: { ...k.lieux, "lieu-d-essai": lieu({ nom: "Lieu d'essai" }) } });
+    await attendre();
+    expect(zone.querySelector("[role=status]")!.textContent).toBe("");
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("");
+  });
 });

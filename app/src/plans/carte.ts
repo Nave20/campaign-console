@@ -213,8 +213,9 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const ctxEdition: ContexteEdition = {
     api,
     appliquer: (k) => m.appliquerCarte(k),
-    message: (t) => (statut.textContent = t),
-    erreur: (t) => (alerte.textContent = t),
+    // en aperçu joueurs, aucun message du MJ (une écriture peut revenir pendant l'aperçu)
+    message: (t) => { if (!etat.apercu) statut.textContent = t; },
+    erreur: (t) => { if (!etat.apercu) alerte.textContent = t; },
     courante: () => (m.carte ? avecNouveau(m.carte) : null),
     actif: (c) => {
       const s = cibleEdition(avecNouveau(m.carte ?? VIDE));
@@ -224,6 +225,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       nouveau = null;
       etat.selection = { type: "lieu", id };
       rendre();
+      panneau.querySelector<HTMLElement>("[data-champ=nom]")?.focus(); // le bouton « Créer » a disparu : le focus va au nom du lieu créé
     },
     nouveauAnnule: () => {
       nouveau = null;
@@ -460,6 +462,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     if (t.closest("[data-poser]")) return modePose(!pose);
     if (t.closest("[aria-label='Aperçu joueurs']")) {
       etat.apercu = !etat.apercu;
+      if (etat.apercu) {
+        alerte.textContent = "";
+        statut.textContent = "";
+      }
       if (pose) modePose(false);
       return rendre();
     }
