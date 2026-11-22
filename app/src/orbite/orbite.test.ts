@@ -5,7 +5,7 @@ import type { Relief, FabriqueRelief, OptionsRelief } from "../holo/relief";
 import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
 import type { Plan } from "../plans";
-import { DUREE_OUVERTURE_MS, Orbite } from "./orbite";
+import { DUREE_ECRIT_MS, DUREE_OUVERTURE_MS, Orbite } from "./orbite";
 import { dispositionAccueil, tailleCoeur } from "./disposition";
 
 const resume = () => ({ lignes: ["Essai"], chiffres: "" });
@@ -463,10 +463,26 @@ describe("Orbite : avance de la date", () => {
     o.detruire();
   });
 
+  it("ecrit_retire_apres_la_duree", () => {
+    vi.useFakeTimers();
+    const { m, o } = depart();
+    vi.advanceTimersByTime(50);
+    m.appliquer(campagne({ version: 2, date_jeu: "2019-04-21" }));
+    expect(date().classList.contains("ecrit")).toBe(true);
+    vi.advanceTimersByTime(DUREE_ECRIT_MS);
+    expect(date().classList.contains("ecrit")).toBe(false);
+    o.ouvrir("p1");
+    o.accueil();
+    expect(date().classList.contains("ecrit")).toBe(false);
+    o.detruire();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
   it("centre_non_reconstruit_si_inchange", () => {
     const { m, o } = depart();
     const avant = date();
-    m.appliquerUnites({ version: 2, unites: { u1: unite() } } as never);
+    m.appliquerUnites({ version: 2, unites: { u1: unite() }, date_jeu: "2019-04-20" });
     expect(date()).toBe(avant);
     o.detruire();
   });

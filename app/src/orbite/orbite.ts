@@ -16,6 +16,8 @@ export const DUREE_OUVERTURE_MS = 900;
 /** Rotation de l'anneau par jour de jeu écoulé, et plafond de jours pris en compte d'un coup. */
 export const CRAN_DEGRES = 15;
 export const CRAN_JOURS_MAX = 6;
+/** Durée de la classe passagère `ecrit` sur la date. */
+export const DUREE_ECRIT_MS = 600;
 const ID_DECISIONS = "decisions";
 const NS = "http://www.w3.org/2000/svg";
 const RUNES = "ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ ᛗ ᛚ ᛜ ᛞ ᛟ ᛫ ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ";
@@ -54,6 +56,7 @@ export class Orbite {
   private coeur: HTMLElement | null = null;
   private relief: Relief | null = null;
   private minuterieOuverture: ReturnType<typeof setTimeout> | null = null;
+  private minuterieEcrit: ReturnType<typeof setTimeout> | null = null;
   private htmlCentre = "";
   private dateVue: string | null = null; // date montrée au MJ à l'accueil
   private rotationCran = 0;
@@ -164,6 +167,8 @@ export class Orbite {
 
   detruire(): void {
     this.retirerOuverture();
+    if (this.minuterieEcrit !== null) clearTimeout(this.minuterieEcrit);
+    this.minuterieEcrit = null;
     this.fermerZone();
     this.finAbonnement();
     this.relief?.detruire();
@@ -310,7 +315,12 @@ export class Orbite {
     this.dateVue = d;
     if (avant === null || avant === d) return;
     const el = this.contenuCentre.querySelector<HTMLElement>(".date-jeu");
-    if (el) rejouer(el, "ecrit");
+    if (this.minuterieEcrit !== null) clearTimeout(this.minuterieEcrit);
+    this.minuterieEcrit = null;
+    if (el) {
+      rejouer(el, "ecrit");
+      this.minuterieEcrit = setTimeout(() => { el.classList.remove("ecrit"); this.minuterieEcrit = null; }, DUREE_ECRIT_MS);
+    }
     const cran = this.coeur?.querySelector<SVGGElement>(".cran");
     if (cran) {
       const jours = Math.max(-CRAN_JOURS_MAX, Math.min(CRAN_JOURS_MAX, joursEntre(avant, d)));
