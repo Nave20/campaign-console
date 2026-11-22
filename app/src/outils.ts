@@ -21,3 +21,9 @@ export function cleFocus(zone: HTMLElement): string | null {
 export function rendreFocus(zone: HTMLElement, cle: string | null): void {
   if (cle) zone.querySelector<HTMLElement>(cle)?.focus();
 }
+
+/** Puissance sur quatre ronds (pleins puis vides), avec son libellé pour les lecteurs d'écran. */
+export function ronds(n: number | undefined): string {
+  const f = Math.max(0, Math.min(4, Math.round(n ?? 0)));
+  return `<span class="ronds" role="img" aria-label="Puissance ${f}">${"●".repeat(f)}${"○".repeat(4 - f)}</span>`;
+}

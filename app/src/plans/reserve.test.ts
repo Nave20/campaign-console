@@ -59,25 +59,11 @@ describe("plan Réserve", () => {
     expect(t).toContain("Revenue le 19 avril 2019");
   });
 
-  it("engager_depuis_crise", async () => {
-    const c = campagne({ date_jeu: "2019-04-20", crises: { c1: crise({ date: "2019-05-01", menaces: [{ t: "Menace d'essai", front: "fa", force: 2 }] }) } });
-    const { zone, api } = monter({ a: unite({ nom: "A", force: 1 }) }, c);
-    const s = zone.querySelector<HTMLSelectElement>("select[data-crise]")!;
-    expect([...s.options].map((o) => o.textContent)).toContain("Engager une unité…");
-    choisir(s, "a");
-    await attendre();
-    expect(api.modifierUnite).toHaveBeenCalledWith("a", { statut: "engage", affectation: { crise: "c1", menace: 0 }, mission: "Menace d'essai", retour: "2019-05-15" });
-    expect(api.ecrireEtat).toHaveBeenCalledWith({ dernier: { front: "fa", texte: "A engagée : Menace d'essai", date: "2019-04-20" } });
-  });
-
-  it("couverture et retrait", async () => {
-    const c = campagne({ date_jeu: "2019-04-20", crises: { c1: crise({ date: "2019-04-20", menaces: [{ t: "Menace", front: "", force: 3 }] }) } });
-    const { zone, api } = monter({ a: unite({ nom: "A", force: 1, statut: "engage", affectation: { crise: "c1", menace: 0 }, retour: "2019-05-01" }) }, c);
-    expect(texte(zone)).toContain("Cette nuit");
-    expect(texte(zone)).toContain("Insuffisant");
-    parLabel<HTMLButtonElement>(zone, "Retirer A").click();
-    await attendre();
-    expect(api.modifierUnite).toHaveBeenCalledWith("a", { statut: "disponible", affectation: null, mission: "", retour: "" });
+  it("reserve_sans_nuits_de_crise", () => {
+    const c = campagne({ date_jeu: "2019-04-20", crises: { c1: crise({ date: "2019-05-01", menaces: [{ t: "Menace", front: "", force: 2 }] }) } });
+    const { zone } = monter({ a: unite({ nom: "A" }) }, c);
+    expect(texte(zone)).not.toContain("Nuits de crise");
+    expect(zone.querySelector("select[data-crise]")).toBeNull();
   });
 
   it("statut_vide", async () => {
@@ -183,21 +169,21 @@ describe("plan Réserve", () => {
   });
 
   it("clic_preserve_apres_champ_modifie", async () => {
-    const c = campagne({ date_jeu: "2019-04-20", crises: { c1: crise({ date: "2019-04-20", menaces: [{ t: "Menace", front: "", force: 3 }] }) } });
-    const u = { a: unite({ nom: "A", force: 1, statut: "engage", affectation: { crise: "c1", menace: 0 }, retour: "2019-05-01" }) };
-    const { m, zone, api } = monter(u, c);
+    const u = { a: unite({ nom: "A", force: 1, statut: "engage", retour: "2019-05-01" }) };
+    const { m, zone, api } = monter(u);
     const t = zone.querySelector<HTMLTextAreaElement>("textarea[data-mission]")!;
     t.focus();
     t.value = "en route";
     t.dispatchEvent(new Event("input", { bubbles: true }));
     m.appliquerUnites(lot({ ...u, z: unite({ nom: "Zèbre" }) }, 2));
-    const retirer = parLabel<HTMLButtonElement>(zone, "Retirer A");
-    t.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: retirer }));
+    const supprimer = bouton(zone, "Supprimer");
+    t.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: supprimer }));
     await attendre();
-    expect(retirer.isConnected).toBe(true);
-    retirer.click();
+    expect(supprimer.isConnected).toBe(true);
+    supprimer.click();
     await attendre();
-    expect(api.modifierUnite).toHaveBeenCalledWith("a", { statut: "disponible", affectation: null, mission: "", retour: "" });
+    expect(bouton(zone, "Confirmer la suppression")).toBeDefined();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
   });
 
   it("saisie_refusee_gardee", async () => {

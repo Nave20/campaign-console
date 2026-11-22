@@ -1,13 +1,14 @@
 // Configuration des plans de l'orbite. Ajouter un plan revient à ajouter une entrée à PLANS :
 // l'orbite, la disposition, le clavier et le centre n'en connaissent ni le nombre ni les identifiants.
 import {
-  resumeCarte, resumeDecisions, resumeFactions, resumeFronts, resumeReserve, resumeVault,
+  resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeFronts, resumeReserve, resumeVault,
   type Donnees, type ResumePlan,
 } from "./domaine/reduits";
 import { defautApi } from "./api";
 import { creerRelief } from "./holo/relief";
 import type { Magasin } from "./magasin";
 import { ouvrirCarte } from "./plans/carte";
+import { ouvrirCrises } from "./plans/crises";
 import { ouvrirDecisions } from "./plans/decisions";
 import { ouvrirFactions } from "./plans/factions";
 import { ouvrirFronts } from "./plans/fronts";
@@ -34,4 +35,5 @@ export const PLANS: Plan[] = [
   { id: "reserve", titre: "Réserve", resume: resumeReserve, ouvrir: (zone, m) => ouvrirReserve(zone, m) },
   { id: "carte", titre: "Carte", resume: resumeCarte, ouvrir: (zone, m) => ouvrirCarte(zone, m, defautApi, creerRelief) },
   { id: "vault", titre: "Vault", resume: resumeVault, ouvrir: (zone, m) => ouvrirVault(zone, m), focus: "#recherche-vault" },
+  { id: "crises", titre: "Crises", resume: resumeCrises, ouvrir: (zone, m) => ouvrirCrises(zone, m) },
 ];

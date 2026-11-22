@@ -1,0 +1,16 @@
+.crise { border: 1px solid var(--liseré); padding: 8px 12px; margin-bottom: 8px; }
+.crise.passee { opacity: 0.6; }
+.entete-crise { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.titre-crise { font: 1rem var(--police-titre); color: var(--accent-2); }
+.menace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.menace .mt { font-weight: 600; }
+.menace .mm { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.85rem; color: var(--texte-doux); }
+.menace .affectes { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.puce { font-family: var(--police-mono); font-size: 0.72rem; border: 1px solid var(--liseré); padding: 0 5px; }
+.puce-unite { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--liseré); padding: 0 0 0 6px; }
+.couv { font-family: var(--police-mono); font-size: 0.8rem; border: 1px solid var(--liseré); padding: 1px 8px; align-self: start; }
+.couv.personne { color: var(--declenche); border-color: var(--declenche); }
+.couv.insuffisant { color: var(--alerte); border-color: var(--alerte); }
+.couv.couverte { color: var(--ok); border-color: var(--ok); }
+.crises { display: flex; flex-direction: column; gap: 10px; }
+.crises :is(button, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
