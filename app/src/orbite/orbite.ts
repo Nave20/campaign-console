@@ -10,6 +10,8 @@ import { dispositionAccueil, dispositionOuverte, tailleCoeur, type Rect } from "
 
 /** Touches 1 à 9 : les neuf premiers plans de la liste. */
 const TOUCHES_MAX = 9;
+/** Durée de la classe passagère `ouverture` : fondu du résumé puis apparition du plan. */
+export const DUREE_OUVERTURE_MS = 900;
 const ID_DECISIONS = "decisions";
 const NS = "http://www.w3.org/2000/svg";
 const RUNES = "ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ ᛗ ᛚ ᛜ ᛞ ᛟ ᛫ ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ";
@@ -47,6 +49,7 @@ export class Orbite {
   private observateur: ResizeObserver | null = null;
   private coeur: HTMLElement | null = null;
   private relief: Relief | null = null;
+  private minuterieOuverture: ReturnType<typeof setTimeout> | null = null;
   private derniereVersion: number | null | undefined = undefined;
   private surTouche = (e: KeyboardEvent) => this.touche(e);
   private surRedim = () => this.disposer();
@@ -121,6 +124,7 @@ export class Orbite {
     this.relief?.pause(true);
     this.racine.classList.add("plan-ouvert");
     for (const [pid, carte] of this.cartes) carte.classList.toggle("actif", pid === id);
+    this.marquerOuverture(id);
     const zone = this.cartes.get(id)!.querySelector<HTMLElement>(".ouvert")!;
     if (plan.ouvrir) {
       this.nettoyer = plan.ouvrir(zone, this.magasin);
@@ -141,11 +145,13 @@ export class Orbite {
     this.relief?.pause(false);
     this.racine.classList.remove("plan-ouvert");
     for (const carte of this.cartes.values()) carte.classList.remove("actif");
+    this.retirerOuverture();
     this.majRelief(); // la carte a pu changer pendant l'ouverture d'un plan
     this.disposer();
   }
 
   detruire(): void {
+    this.retirerOuverture();
     this.fermerZone();
     this.finAbonnement();
     this.relief?.detruire();
@@ -209,6 +215,19 @@ export class Orbite {
     } catch {
       this.retirerCoeur();
     }
+  }
+
+  /** Classe passagère : retirée par minuterie, car les plans reconstruisent leur racine à chaque mise à jour. */
+  private marquerOuverture(id: string) {
+    this.retirerOuverture();
+    this.cartes.get(id)?.classList.add("ouverture");
+    this.minuterieOuverture = setTimeout(() => this.retirerOuverture(), DUREE_OUVERTURE_MS);
+  }
+
+  private retirerOuverture() {
+    if (this.minuterieOuverture !== null) clearTimeout(this.minuterieOuverture);
+    this.minuterieOuverture = null;
+    for (const carte of this.cartes.values()) carte.classList.remove("ouverture");
   }
 
   private fermerZone() {

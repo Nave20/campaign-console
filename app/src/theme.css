@@ -239,6 +239,30 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 .carte-plan.actif .ouvert { display: block; flex: 1; min-height: 0; overflow: auto; }
 .carte-plan.actif h2 { font-size: 1.4rem; }
 
+@keyframes apparait { from { opacity: 0; } }
+@keyframes efface { to { opacity: 0; } }
+@keyframes monte { from { opacity: 0; transform: translateY(10px); } }
+
+.scene.anime .carte-plan h2 { transition: font-size var(--duree) ease; }
+/* Le résumé reste le temps de s'effacer ; au retrait de la classe, la règle de repos (display: none) reprend. */
+:root:not([data-animation="aucune"]) .carte-plan.ouverture .reduit {
+  display: block; position: absolute; left: 14px; right: 14px; pointer-events: none;
+  animation: efface 0.18s ease both;
+}
+:root:not([data-animation="aucune"]) .carte-plan.ouverture .ouvert { animation: apparait 0.2s ease 0.34s both; }
+:root:not([data-animation="aucune"]) .carte-plan:not(.actif) .reduit { animation: apparait 0.2s ease; }
+/* Cascade : les six premiers blocs de la racine du plan. */
+:root[data-animation="complete"] .carte-plan.ouverture .ouvert > * > *:nth-child(-n+6) {
+  animation: monte 0.32s ease-out both;
+  animation-delay: calc(0.34s + var(--rang) * 0.06s);
+}
+.carte-plan .ouvert > * > *:nth-child(1) { --rang: 0; }
+.carte-plan .ouvert > * > *:nth-child(2) { --rang: 1; }
+.carte-plan .ouvert > * > *:nth-child(3) { --rang: 2; }
+.carte-plan .ouvert > * > *:nth-child(4) { --rang: 3; }
+.carte-plan .ouvert > * > *:nth-child(5) { --rang: 4; }
+.carte-plan .ouvert > * > *:nth-child(6) { --rang: 5; }
+
 .centre {
   position: absolute;
   left: 50%;

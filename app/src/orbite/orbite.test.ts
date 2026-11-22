@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GEO } from "../domaine/carte";
 import { carte, lieu, quartier } from "../domaine/essai";
 import type { Relief, FabriqueRelief, OptionsRelief } from "../holo/relief";
 import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
 import type { Plan } from "../plans";
-import { Orbite } from "./orbite";
+import { DUREE_OUVERTURE_MS, Orbite } from "./orbite";
 import { dispositionAccueil, tailleCoeur } from "./disposition";
 
 const resume = () => ({ lignes: ["Essai"], chiffres: "" });
@@ -334,6 +334,60 @@ describe("Orbite : relief du centre", () => {
     expect(centre.textContent).toContain("En attente du serveur");
     centre.click();
     expect(o.actif).toBe("carte");
+    o.detruire();
+  });
+});
+
+describe("Orbite : ouverture en fondu enchaîné", () => {
+  const carteDe = (id: string) => document.querySelector<HTMLElement>(`.carte-plan[data-plan="${id}"]`)!;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("ouverture_classe_passagere", () => {
+    vi.useFakeTimers();
+    const o = monter(plansFactices(3));
+    o.ouvrir("p1");
+    expect(carteDe("p1").classList.contains("ouverture")).toBe(true);
+    vi.advanceTimersByTime(DUREE_OUVERTURE_MS);
+    expect(carteDe("p1").classList.contains("ouverture")).toBe(false);
+    o.detruire();
+  });
+
+  it("ouverture_echange_rapide", () => {
+    vi.useFakeTimers();
+    const o = monter(plansFactices(3));
+    o.ouvrir("p1");
+    vi.advanceTimersByTime(100);
+    o.ouvrir("p2");
+    expect(carteDe("p1").classList.contains("ouverture")).toBe(false);
+    expect(carteDe("p2").classList.contains("ouverture")).toBe(true);
+    vi.advanceTimersByTime(100);
+    o.accueil();
+    expect(document.querySelectorAll(".ouverture")).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+    o.detruire();
+  });
+
+  it("detruire_annule_la_minuterie_d_ouverture", () => {
+    vi.useFakeTimers();
+    const o = monter(plansFactices(3));
+    vi.advanceTimersByTime(50); // laisse passer le requestAnimationFrame du constructeur (classe « anime »)
+    o.ouvrir("p1");
+    expect(vi.getTimerCount()).toBe(1);
+    o.detruire();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("focus_immediat_a_l_ouverture", () => {
+    vi.useFakeTimers();
+    const o = monter([{
+      id: "p1", titre: "Plan 1", resume, focus: "#champ",
+      ouvrir: (zone) => { zone.innerHTML = '<input id="champ">'; return () => zone.replaceChildren(); },
+    }]);
+    o.ouvrir("p1");
+    expect(document.activeElement?.id).toBe("champ");
     o.detruire();
   });
 });
