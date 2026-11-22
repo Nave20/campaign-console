@@ -95,6 +95,22 @@ describe("rendreMarkdown", () => {
     expect(rendreMarkdown("a %%caché%% b")).toBe("<p>a  b</p>");
     expect(rendreMarkdown("a\n%%\ncaché\n%%\nb")).not.toContain("caché");
   });
+  it("entrees_hostiles_echappees", () => {
+    const entrees = [
+      "| h |\n|---|\n| <img src=x onerror=alert(1)> |",
+      '> [!a"onload=x] <b>t</b>',
+      '```"><script>\n<i>x</i>\n```',
+      "> > <script>x</script>",
+    ];
+    for (const e of entrees) {
+      const h = rendreMarkdown(e);
+      expect(h).toContain("&lt;");
+      for (const interdit of ["<img", "<script", "<b>", "<i>"]) expect(h).not.toContain(interdit);
+      expect(h).not.toMatch(/<[^>]*\son\w+=/);
+      expect(h).not.toContain("onload=x]");
+    }
+    expect(rendreMarkdown('> [!a"onload=x] t')).toContain('class="encadre encadre-aonloadx"');
+  });
   it("code_en_ligne_protège_son_contenu", () => {
     expect(rendreMarkdown("`**a** ==b==`")).toBe("<p><code>**a** ==b==</code></p>");
   });
