@@ -1,5 +1,6 @@
 // Voyant d'état : serveur (gardien Rust), Foundry et dernière synchronisation. Toujours en mots, jamais par la seule couleur.
 import type { Magasin } from "./magasin";
+import { rejouer } from "./mouvement";
 import { esc } from "./outils";
 
 export type EtatServeur =
@@ -27,6 +28,8 @@ const MOTS: Record<EtatServeur["etat"], [string, "ok" | "attente" | "alerte"]> =
 
 const INTERVALLE_FOUNDRY = 10_000;
 const INTERVALLE_SYNCHRO = 1_000;
+/** Durée de l'onde de la pastille ; la classe passagère `bat` est retirée à l'échéance. */
+export const DUREE_ONDE_MS = 900;
 
 export class Voyant {
   private serveur: HTMLElement;
@@ -35,6 +38,8 @@ export class Voyant {
   private message: HTMLElement;
   private minuteries: ReturnType<typeof setInterval>[] = [];
   private finEcoute: (() => void) | null = null;
+  private derniereSynchroVue: number | null = null;
+  private minuterieOnde: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private el: HTMLElement, private magasin: Magasin, private tauri: PontTauri) {
     el.classList.add("voyant");
@@ -80,9 +85,27 @@ export class Voyant {
       ? this.magasin.erreur
       : d ? `synchro il y a ${Math.max(0, Math.round((Date.now() - d.getTime()) / 1000))} s` : "pas encore de synchro";
     this.synchro.textContent = texte;
+    const heure = d ? d.getTime() : null;
+    if (heure !== this.derniereSynchroVue) {
+      this.derniereSynchroVue = heure;
+      if (heure !== null && !this.magasin.erreur) this.ondeSynchro();
+    }
+  }
+
+  /** Onde sur la pastille du serveur ; la classe est retirée de l'élément capturé (inoffensif s'il a été remplacé entre-temps). */
+  private ondeSynchro(): void {
+    const pastille = this.serveur.querySelector(".pastille");
+    if (!pastille) return;
+    if (this.minuterieOnde !== null) clearTimeout(this.minuterieOnde);
+    rejouer(pastille, "bat");
+    this.minuterieOnde = setTimeout(() => {
+      this.minuterieOnde = null;
+      pastille.classList.remove("bat");
+    }, DUREE_ONDE_MS);
   }
 
   detruire(): void {
+    if (this.minuterieOnde !== null) clearTimeout(this.minuterieOnde);
     this.minuteries.forEach(clearInterval);
     this.finEcoute?.();
     this.el.replaceChildren();

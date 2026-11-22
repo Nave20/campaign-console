@@ -149,6 +149,13 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 .pastille.ok { background: var(--ok); }
 .pastille.attente { background: var(--bloque); }
 .pastille.alerte { background: var(--alerte); }
+.pastille { position: relative; }
+.pastille.ok { color: var(--ok); }
+.pastille::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid currentColor; opacity: 0; }
+@keyframes onde { from { opacity: 0.9; transform: scale(1); } 99% { opacity: 0; transform: scale(3.4); } }
+@keyframes bat { 50% { opacity: 0.45; } }
+:root[data-animation="complete"] .pastille.ok.bat::after { animation: onde 0.9s ease-out; }
+:root[data-animation="complete"] .pastille.alerte { animation: bat 1.6s ease-in-out infinite; }
 .v-message { color: var(--alerte); font-family: var(--police-texte); }
 
 /* ---------- orbite ---------- */
