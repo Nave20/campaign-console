@@ -31,10 +31,10 @@ function anneauxSvg(): SVGSVGElement {
   svg.setAttribute("class", "anneaux");
   svg.setAttribute("viewBox", "0 0 470 470");
   svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = `<g class="tourne"><circle cx="235" cy="235" r="228" fill="none" stroke="var(--trait)" stroke-dasharray="2 6"/>${graduations()}</g>`
-    + `<g class="tourne-inverse"><circle cx="235" cy="235" r="206" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="70 18 8 18" opacity=".55"/>`
+  svg.innerHTML = `<g class="naissance"><g class="tourne"><circle cx="235" cy="235" r="228" fill="none" stroke="var(--trait)" stroke-dasharray="2 6"/>${graduations()}</g></g>`
+    + `<g class="naissance n2"><g class="tourne-inverse"><circle cx="235" cy="235" r="206" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="70 18 8 18" opacity=".55"/>`
     + `<path id="chemin-runes" d="M235,45 a190,190 0 1,1 -0.1,0" fill="none"/>`
-    + `<text class="runes"><textPath href="#chemin-runes">${RUNES}</textPath></text></g>`;
+    + `<text class="runes"><textPath href="#chemin-runes">${RUNES}</textPath></text></g></g>`;
   return svg;
 }
 
@@ -89,6 +89,10 @@ export class Orbite {
       const carte = document.createElement("section");
       carte.className = "carte-plan panneau";
       carte.dataset.plan = p.id;
+      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / plans.length;
+      carte.style.setProperty("--n", String(i));
+      carte.style.setProperty("--dx", `${(-22 * Math.cos(angle)).toFixed(1)}px`);
+      carte.style.setProperty("--dy", `${(-22 * Math.sin(angle)).toFixed(1)}px`);
       carte.tabIndex = 0;
       carte.setAttribute("role", "listitem");
       carte.setAttribute("aria-label", p.titre);

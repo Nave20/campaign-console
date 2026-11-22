@@ -161,6 +161,17 @@ describe("Orbite : relief du centre", () => {
     return { j, fabrique };
   }
 
+  it("cartes_portent_leur_rang_d_arrivee", () => {
+    const { fabrique } = fauxRelief();
+    const o = monter(plansFactices(6), { relief: fabrique });
+    const c = [...document.querySelectorAll<HTMLElement>(".carte-plan")];
+    expect(c.map((x) => x.style.getPropertyValue("--n"))).toEqual(["0", "1", "2", "3", "4", "5"]);
+    expect(parseFloat(c[0].style.getPropertyValue("--dx"))).toBeCloseTo(0, 5);
+    expect(parseFloat(c[0].style.getPropertyValue("--dy"))).toBeCloseTo(22, 5);
+    expect(document.querySelectorAll(".anneaux .naissance")).toHaveLength(2);
+    o.detruire();
+  });
+
   it("relief_cree_au_centre", () => {
     const { j, fabrique } = fauxRelief();
     const o = monter(plansCarte(), { centre: "carte", relief: fabrique });

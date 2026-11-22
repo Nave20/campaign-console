@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { demarrer } from "./main";
+import { DUREE_ALLUMAGE_MS, demarrer } from "./main";
 import { oublierChoixEnMemoire } from "./mouvement";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "hidden");
   localStorage.clear();
   oublierChoixEnMemoire();
   delete document.documentElement.dataset.animation;
@@ -72,5 +74,38 @@ describe("demarrer", () => {
     media.matches = false; garde.f!();
     expect(b.disabled).toBe(false);
     expect(b.textContent).toBe("Animations : légères");
+  });
+
+  it("allumage_pose_puis_retire", () => {
+    vi.useFakeTimers();
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(div.classList.contains("allumage")).toBe(true);
+    vi.advanceTimersByTime(DUREE_ALLUMAGE_MS);
+    expect(div.classList.contains("allumage")).toBe(false);
+  });
+
+  it("allumage_absent_si_fenetre_cachee", () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(div.classList.contains("allumage")).toBe(false);
+  });
+
+  it("allumage_absent_si_animations_reduites", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(div.classList.contains("allumage")).toBe(false);
+  });
+
+  it("allumage_absent_en_animations_legeres", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("campaign-console.animation", "legere");
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(div.classList.contains("allumage")).toBe(false);
   });
 });

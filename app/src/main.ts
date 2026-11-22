@@ -2,7 +2,7 @@
 import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";
 import "./theme.css";
-import { ecouterSysteme, lireChoix, NIVEAUX, poserChoix, suivreMouvement, systemeReduit, type Niveau } from "./mouvement";
+import { ecouterSysteme, lireChoix, NIVEAUX, niveau, poserChoix, suivreMouvement, systemeReduit, type Niveau } from "./mouvement";
 import { Magasin } from "./magasin";
 import { creerRelief } from "./holo/relief";
 import { Orbite } from "./orbite/orbite";
@@ -11,6 +11,8 @@ import { Voyant, type PontTauri } from "./voyant";
 
 const THEMES = ["arcanique", "holographique"] as const;
 const LIBELLES_NIVEAU: Record<Niveau, string> = { complete: "complètes", legere: "légères", aucune: "aucune" };
+/** Durée de la classe passagère `allumage` : séquence d'allumage au lancement. */
+export const DUREE_ALLUMAGE_MS = 2200;
 const CLE_THEME = "campaign-console.theme";
 
 export interface Options {
@@ -80,6 +82,10 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   zone.append(cadre);
   racine.append(zone);
   new Orbite(zone, PLANS, magasin, { centre: "carte", relief: creerRelief });
+  if (niveau() === "complete" && !document.hidden) {
+    racine.classList.add("allumage");
+    setTimeout(() => racine.classList.remove("allumage"), DUREE_ALLUMAGE_MS);
+  }
 
   if (options.interroger !== false) {
     voyant.brancher();
