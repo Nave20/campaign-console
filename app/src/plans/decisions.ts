@@ -14,6 +14,28 @@ function normaliser(t: string): string {
   return t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
+/** Choix des fronts liés (saisie et modification) : résumé, filtre, une case par front « F12 · Titre ». */
+function choixFronts(c: Campagne, coches: Set<string>): string {
+  const tries = frontsTries(c);
+  const codes = tries.filter(([id]) => coches.has(id)).map(([, f]) => f.code);
+  const resume = codes.length ? `Fronts liés (${codes.length}) : ${codes.join(", ")}` : "Fronts liés";
+  const lignes = tries.map(([id, f]) => `<label><input type="checkbox" value="${esc(id)}"${coches.has(id) ? " checked" : ""}><span class="code">${esc(f.code)}</span> · <span>${esc(f.titre)}</span></label>`).join("");
+  return `<details class="fronts-lies"><summary>${esc(resume)}</summary>
+    <input type="search" class="filtre-fronts" placeholder="Filtrer les fronts" aria-label="Filtrer les fronts" autocomplete="off">
+    <div class="puces">${lignes}</div></details>`;
+}
+
+/** Applique le terme du filtre (lignes masquées, cases conservées) et met à jour le résumé. */
+function majChoixFronts(d: HTMLElement) {
+  const terme = normaliser(d.querySelector<HTMLInputElement>(".filtre-fronts")!.value.trim());
+  const codes: string[] = [];
+  d.querySelectorAll<HTMLLabelElement>(".puces label").forEach((l) => {
+    l.hidden = !!terme && !normaliser(l.textContent ?? "").includes(terme);
+    if (l.querySelector("input")!.checked) codes.push(l.querySelector(".code")!.textContent ?? "");
+  });
+  d.querySelector("summary")!.textContent = codes.length ? `Fronts liés (${codes.length}) : ${codes.join(", ")}` : "Fronts liés";
+}
+
 function message(e: unknown): string {
   return e instanceof ErreurServeur ? e.message : String(e);
 }
@@ -22,7 +44,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   let ouverte: string | null = null;
   let aConfirmer: string | null = null;
   let editee: string | null = null;
-  let clesFronts = "";
+  let clesFronts: string | null = null;
   let enCours = false;
   let vuVersion: number | null = null;
   let vuErreur: string | null = null;
@@ -31,9 +53,10 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     <div class="saisie">
       <input id="saisie-decision" type="text" maxlength="160" autocomplete="off" aria-label="Nouvelle décision du Conseil">
       <button type="button" class="petit bouton-detail" aria-expanded="false">+ détail</button>
+      <button type="button" class="bouton-enregistrer" data-enregistrer>Enregistrer la décision</button>
     </div>
     <textarea class="saisie-detail" rows="3" maxlength="3000" placeholder="Détail (facultatif)" aria-label="Détail de la décision" hidden></textarea>
-    <details class="fronts-lies"><summary>Fronts liés</summary><div class="puces"></div></details>
+    <div class="hote-fronts"></div>
     <div role="alert" class="erreur"></div>
     <div class="edition" hidden></div>
     <div class="outils">
@@ -48,24 +71,30 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   const saisie = q<HTMLInputElement>("#saisie-decision");
   const detail = q<HTMLTextAreaElement>(".saisie-detail");
   const boutonDetail = q<HTMLButtonElement>(".bouton-detail");
-  const puces = q<HTMLElement>(".puces");
+  const hote = q<HTMLElement>(".hote-fronts");
+  const cochees = (r: ParentNode) => [...r.querySelectorAll<HTMLInputElement>(".puces input:checked")];
   const alerte = q<HTMLElement>("[role=alert]");
   const edition = q<HTMLElement>(".edition");
-  const recherche = q<HTMLInputElement>("input[type=search]");
+  const recherche = q<HTMLInputElement>(".outils input[type=search]");
   const filtre = q<HTMLSelectElement>(".filtre-front");
   const compteur = q<HTMLElement>(".compteur");
   const liste = q<HTMLElement>(".liste");
 
   const code = (c: Campagne, id: string) => c.fronts[id]?.code || id;
 
-  /** Puces de fronts et options du filtre : refaites seulement si la liste des fronts change, en gardant les choix. */
+  /** Choix des fronts et options du filtre : refaits seulement si la liste des fronts change, en gardant cases, terme du filtre et ouverture. */
   const majFronts = (c: Campagne) => {
     const tries = frontsTries(c);
     const cles = tries.map(([id, f]) => `${id}:${f.code}:${f.titre}`).join("|");
     if (cles === clesFronts) return;
     clesFronts = cles;
-    const coches = new Set([...puces.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value));
-    puces.innerHTML = tries.map(([id, f]) => `<label title="${esc(f.titre)}"><input type="checkbox" value="${esc(id)}"${coches.has(id) ? " checked" : ""}> ${esc(f.code)}</label>`).join("");
+    const avant = hote.querySelector<HTMLDetailsElement>("details");
+    const terme = avant?.querySelector<HTMLInputElement>(".filtre-fronts")!.value ?? "";
+    hote.innerHTML = choixFronts(c, new Set(cochees(hote).map((i) => i.value)));
+    const apres = hote.querySelector<HTMLDetailsElement>("details")!;
+    apres.open = !!avant?.open;
+    apres.querySelector<HTMLInputElement>(".filtre-fronts")!.value = terme;
+    majChoixFronts(apres);
     const choix = filtre.value;
     filtre.innerHTML = `<option value="">Tous les fronts</option>` + tries.map(([id, f]) => `<option value="${esc(id)}">${esc(f.code)} · ${esc(f.titre)}</option>`).join("");
     filtre.value = c.fronts[choix] ? choix : "";
@@ -80,7 +109,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       liste.innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
       return;
     }
-    saisie.placeholder = `Le Conseil décide que… (Entrée pour enregistrer, au ${dateLongue(c.date_jeu)})`;
+    saisie.placeholder = `Le Conseil décide que… (au ${dateLongue(c.date_jeu)})`;
     majFronts(c);
     const toutes = decisionsTriees(c);
     const terme = normaliser(recherche.value.trim());
@@ -93,7 +122,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       const entete = d.date !== date ? `<div class="date-groupe">${esc(dateLongue(d.date))}</div>` : "";
       date = d.date;
       const ouvert = ouverte === id;
-      const puces = d.fronts.map((x) => `<span class="puce">${esc(code(c, x))}</span>`).join("") + (d.analyse ? `<span class="puce analyse">Analyse</span>` : "");
+      const puces = d.fronts.map((x) => `<span class="puce" title="${esc(c.fronts[x]?.titre ?? "")}">${esc(code(c, x))}</span>`).join("") + (d.analyse ? `<span class="puce analyse">Analyse</span>` : "");
       return `${entete}<div class="ligne-dec" role="listitem">
         <button type="button" class="tete-dec" data-ouvrir="${esc(id)}" aria-expanded="${ouvert}"><span class="titre-dec">${esc(d.titre)}</span><span class="puces-dec">${puces}</span></button>
         ${ouvert ? corps(id, d) : ""}</div>`;
@@ -133,14 +162,16 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       afficherErreur(m.erreur ?? "En attente du serveur");
       return;
     }
-    const fronts = [...puces.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value);
+    const fronts = cochees(hote).map((i) => i.value);
     afficherErreur("");
     enCours = true;
     try {
       const r = await api.creerDecision({ date: c.date_jeu, titre, detail: detail.value.trim(), fronts });
       saisie.value = "";
       detail.value = "";
-      puces.querySelectorAll<HTMLInputElement>("input:checked").forEach((i) => (i.checked = false));
+      cochees(hote).forEach((i) => (i.checked = false));
+      const d = hote.querySelector<HTMLElement>("details");
+      if (d) majChoixFronts(d);
       m.appliquer(r.campagne);
     } catch (e) {
       afficherErreur(`Décision non enregistrée : ${message(e)}`);
@@ -165,7 +196,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       <label>Date <input type="date" name="date" value="${esc(d.date)}" min="2019-04-01" max="2020-04-30" required></label>
       <label>Titre <input type="text" name="titre" value="${esc(d.titre)}" maxlength="160"></label>
       <label>Détail <textarea name="detail" rows="3" maxlength="3000">${esc(d.detail)}</textarea></label>
-      <div class="puces">${frontsTries(c).map(([fid, f]) => `<label title="${esc(f.titre)}"><input type="checkbox" value="${esc(fid)}"${d.fronts.includes(fid) ? " checked" : ""}> ${esc(f.code)}</label>`).join("")}</div>
+      ${choixFronts(c, new Set(d.fronts))}
       <div class="actions"><button type="submit">Enregistrer les modifications</button><button type="button" data-annuler>Annuler</button></div></form>`;
     edition.querySelector<HTMLInputElement>("input[name=titre]")!.focus();
   };
@@ -185,7 +216,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement).value.trim();
     const titre = val("titre");
     if (!titre) return afficherErreur("Écris la décision avant d'enregistrer.");
-    const fronts = [...form.querySelectorAll<HTMLInputElement>(".puces input:checked")].map((i) => i.value);
+    const fronts = cochees(form).map((i) => i.value);
     afficherErreur("");
     try {
       m.appliquer(await api.ecrireDocument("decisions", id, { ...d, date: val("date"), titre, detail: val("detail"), fronts, modifie: new Date().toISOString() }));
@@ -224,6 +255,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       if (!detail.hidden) detail.focus();
       return;
     }
+    if (b.hasAttribute("data-enregistrer")) return void creer();
     if (b.dataset.ouvrir) {
       ouverte = ouverte === b.dataset.ouvrir ? null : b.dataset.ouvrir;
       aConfirmer = null;
@@ -238,11 +270,16 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     if (b.hasAttribute("data-annuler")) return fermerEdition();
   };
 
+  /** Entrée dans le filtre des fronts ne doit rien enregistrer (ni soumettre le formulaire de modification). */
   const surTouche = (e: KeyboardEvent) => {
-    if (e.target === saisie && e.key === "Enter") {
-      e.preventDefault();
-      void creer();
-    }
+    if (e.key === "Enter" && (e.target as HTMLElement).classList.contains("filtre-fronts")) e.preventDefault();
+  };
+
+  /** Filtre saisi ou case cochée : une seule écoute pour la saisie et le formulaire de modification. */
+  const surChoixFronts = (e: Event) => {
+    const t = e.target as HTMLElement;
+    const d = t.closest<HTMLElement>(".fronts-lies");
+    if (d && zone.contains(d) && (t.classList.contains("filtre-fronts") || t instanceof HTMLInputElement && t.type === "checkbox")) majChoixFronts(d);
   };
 
   const surSoumission = (e: SubmitEvent) => {
@@ -255,6 +292,8 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   filtre.addEventListener("change", rendreListe);
   zone.addEventListener("click", surClic);
   zone.addEventListener("keydown", surTouche);
+  zone.addEventListener("input", surChoixFronts);
+  zone.addEventListener("change", surChoixFronts);
   edition.addEventListener("submit", surSoumission);
   const fin = m.abonner(surMagasin);
   rendreListe();
@@ -262,6 +301,8 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     fin();
     zone.removeEventListener("click", surClic);
     zone.removeEventListener("keydown", surTouche);
+    zone.removeEventListener("input", surChoixFronts);
+    zone.removeEventListener("change", surChoixFronts);
     zone.replaceChildren();
   };
 }

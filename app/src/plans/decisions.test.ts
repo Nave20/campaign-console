@@ -24,14 +24,15 @@ function monter(c: Campagne) {
 
 const essai = (c: Partial<Campagne> = {}) => campagne({ date_jeu: "2019-04-20", fronts: { fa: front({ code: "FA" }) }, ...c });
 const entree = (el: HTMLElement) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+const clic = (zone: HTMLElement) => zone.querySelector<HTMLButtonElement>("[data-enregistrer]")!.click();
 const attendre = () => new Promise((r) => setTimeout(r, 0));
 const bouton = (zone: HTMLElement, texte: string) => [...zone.querySelectorAll("button")].find((b) => b.textContent?.trim() === texte)!;
 
 describe("plan Décisions", () => {
-  it("Entrée crée la décision à la date en jeu", async () => {
-    const { api, saisie } = monter(essai());
+  it("bouton_cree_la_decision_a_la_date_en_jeu", async () => {
+    const { api, saisie, zone } = monter(essai());
     saisie.value = "Essai de décision";
-    entree(saisie);
+    clic(zone);
     await attendre();
     expect(api.creerDecision).toHaveBeenCalledWith({ date: "2019-04-20", titre: "Essai de décision", detail: "", fronts: [] });
     expect(saisie.value).toBe("");
@@ -43,15 +44,15 @@ describe("plan Décisions", () => {
     const { api, saisie, zone } = monter(essai());
     api.creerDecision.mockRejectedValueOnce(new ErreurServeur(0, "Serveur injoignable"));
     saisie.value = "Essai de décision";
-    entree(saisie);
+    clic(zone);
     await attendre();
     expect(saisie.value).toBe("Essai de décision");
     expect(zone.querySelector("[role=alert]")!.textContent).toContain("Serveur injoignable");
   });
 
   it("un titre vide est refusé", async () => {
-    const { api, saisie, zone } = monter(essai());
-    entree(saisie);
+    const { api, zone } = monter(essai());
+    clic(zone);
     await attendre();
     expect(api.creerDecision).not.toHaveBeenCalled();
     expect(zone.querySelector("[role=alert]")!.textContent).toBe("Écris la décision avant d'enregistrer.");
@@ -70,7 +71,7 @@ describe("plan Décisions", () => {
 
   it("recherche sans accents", () => {
     const { zone } = monter(essai({ decisions: { a: dec({ titre: "Mission déléguée" }), b: dec({ titre: "Autre chose" }) } }));
-    const q = zone.querySelector<HTMLInputElement>("input[type=search]")!;
+    const q = zone.querySelector<HTMLInputElement>(".outils input[type=search]")!;
     q.value = "deleguee";
     q.dispatchEvent(new Event("input", { bubbles: true }));
     const lignes = [...zone.querySelectorAll(".ligne-dec")].map((l) => l.textContent);
@@ -117,7 +118,7 @@ describe("plan Décisions", () => {
     const { api, saisie, zone } = monter(essai());
     api.ecrireEtat.mockRejectedValueOnce(new ErreurServeur(503, "Serveur occupé"));
     saisie.value = "Essai de décision";
-    entree(saisie);
+    clic(zone);
     await attendre();
     await attendre();
     expect(saisie.value).toBe("");
@@ -126,11 +127,11 @@ describe("plan Décisions", () => {
     expect(msg).not.toContain("non enregistrée");
   });
 
-  it("deux Entrée de suite ne créent qu'une décision", async () => {
-    const { api, saisie } = monter(essai());
+  it("deux_clics_de_suite_ne_creent_qu_une_decision", async () => {
+    const { api, saisie, zone } = monter(essai());
     saisie.value = "Essai de décision";
-    entree(saisie);
-    entree(saisie);
+    clic(zone);
+    clic(zone);
     await attendre();
     expect(api.creerDecision).toHaveBeenCalledTimes(1);
   });
@@ -143,5 +144,63 @@ describe("plan Décisions", () => {
     expect((document.activeElement as HTMLElement).dataset.supprimer).toBe("a");
     m.appliquer(essai({ version: 5, decisions: { a: dec({}), b: dec({ titre: "Autre" }) } }));
     expect((document.activeElement as HTMLElement).dataset.supprimer).toBe("a");
+  });
+
+  const deux = () => essai({ fronts: { fa: front({ code: "F1", titre: "Front d'essai un" }), fb: front({ code: "F12", titre: "Front d'essai deux" }) } });
+  const case_ = (zone: HTMLElement, id: string) => zone.querySelector<HTMLInputElement>(`.fronts-lies input[value='${id}']`)!;
+  const cocher = (zone: HTMLElement, id: string) => case_(zone, id).click();
+
+  it("entree_n_enregistre_rien", async () => {
+    const { api, saisie, zone } = monter(deux());
+    saisie.value = "Essai de décision";
+    entree(saisie);
+    entree(zone.querySelector<HTMLInputElement>("[aria-label='Filtrer les fronts']")!);
+    await attendre();
+    expect(api.creerDecision).not.toHaveBeenCalled();
+    expect(saisie.value).toBe("Essai de décision");
+  });
+
+  it("fronts_lies_affiches_avec_leur_titre", () => {
+    const { zone } = monter(deux());
+    const t = [...zone.querySelectorAll(".fronts-lies label")].map((l) => l.textContent);
+    expect(t).toContain("F1 · Front d'essai un");
+    expect(t).toContain("F12 · Front d'essai deux");
+  });
+
+  it("filtre_des_fronts_garde_les_choix", async () => {
+    const { api, saisie, zone } = monter(deux());
+    cocher(zone, "fa");
+    const filtre = zone.querySelector<HTMLInputElement>("[aria-label='Filtrer les fronts']")!;
+    filtre.value = "deux";
+    filtre.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(case_(zone, "fa").closest("label")!.hidden).toBe(true);
+    expect(case_(zone, "fb").closest("label")!.hidden).toBe(false);
+    expect(case_(zone, "fa").checked).toBe(true);
+    saisie.value = "Essai de décision";
+    clic(zone);
+    await attendre();
+    expect(api.creerDecision).toHaveBeenCalledWith({ date: "2019-04-20", titre: "Essai de décision", detail: "", fronts: ["fa"] });
+  });
+
+  it("resume_des_fronts_lies", () => {
+    const { zone } = monter(deux());
+    const resume = () => zone.querySelector(".fronts-lies summary")!.textContent;
+    expect(resume()).toBe("Fronts liés");
+    cocher(zone, "fa");
+    cocher(zone, "fb");
+    expect(resume()).toBe("Fronts liés (2) : F1, F12");
+  });
+
+  it("puce_de_front_avec_son_titre", () => {
+    const { zone } = monter(essai({ fronts: { fa: front({ code: "F1", titre: "Front d'essai un" }) }, decisions: { a: dec({ fronts: ["fa"] }) } }));
+    expect(zone.querySelector(".puces-dec .puce")!.getAttribute("title")).toBe("Front d'essai un");
+  });
+
+  it("le formulaire de modification reprend le choix des fronts", () => {
+    const { zone } = monter(essai({ fronts: deux().fronts, decisions: { a: dec({ fronts: ["fb"] }) } }));
+    zone.querySelector<HTMLButtonElement>("[data-ouvrir='a']")!.click();
+    zone.querySelector<HTMLButtonElement>("[data-modifier='a']")!.click();
+    expect(zone.querySelector(".edition .fronts-lies summary")!.textContent).toBe("Fronts liés (1) : F12");
+    expect(zone.querySelector<HTMLInputElement>(".edition input[value='fb']")!.checked).toBe(true);
   });
 });
