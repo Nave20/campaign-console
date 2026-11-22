@@ -1,6 +1,7 @@
 // Relief 3D de Paris (three.js). La logique (boucle, pause, observateurs, interactions, noms) vit ici,
 // hors du moteur : le moteur three.js est isolé derrière `MoteurMinimal` pour être remplacé en test.
 import * as THREE from "three";
+import { niveau } from "../mouvement";
 import { etiquettesVisibles, type Point, type SceneParis } from "./scene";
 
 export interface OptionsRelief {
@@ -127,19 +128,20 @@ export function creerRelief(
 
   // Mouvement réduit : la rotation automatique (centre seulement) s'arrête.
   const reduit = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-  const majMouvement = () => { etat.tourne = !apercu && !reduit?.matches; salir(); };
+  const majMouvement = () => { etat.tourne = !apercu && !reduit?.matches && niveau() !== "aucune"; salir(); };
   reduit?.addEventListener?.("change", majMouvement);
   majMouvement();
 
   const surVisibilite = () => { etat.cache = document.hidden; salir(); };
   document.addEventListener("visibilitychange", surVisibilite);
 
-  // Thème : relire --accent quand <html data-theme> change.
+  // Thème : relire --accent quand <html data-theme> change ; data-animation relance majMouvement.
   const obsTheme = new MutationObserver(() => {
+    majMouvement();
     const c = lireAccent();
     if (c && c !== accent) { accent = c; m.couleurAccent(c); salir(); }
   });
-  obsTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  obsTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-animation"] });
 
   // Taille : suit la boîte.
   const dimensionner = (l: number, h: number) => {

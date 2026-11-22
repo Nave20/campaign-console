@@ -2,6 +2,7 @@
 import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";
 import "./theme.css";
+import { suivreMouvement } from "./mouvement";
 import { Magasin } from "./magasin";
 import { creerRelief } from "./holo/relief";
 import { Orbite } from "./orbite/orbite";
@@ -37,6 +38,7 @@ function poserTheme(t: string) {
 
 export function demarrer(racine: HTMLElement, options: Options = {}): void {
   poserTheme(lireTheme());
+  suivreMouvement();
   racine.replaceChildren();
   const entete = document.createElement("header");
   entete.className = "entete";

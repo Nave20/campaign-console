@@ -45,6 +45,7 @@
   --coin-deco-opacite: 0.7;
   /* Valeur de repli : à l'accueil, l'orbite la remplace sur .scene selon la place laissée par les cartes. */
   --taille-coeur: min(470px, 52vh, 40vw);
+  --clair: #ffe08a;
 }
 
 :root[data-theme="holographique"] {
@@ -58,6 +59,7 @@
   --accent-2: #38e1ff;
   --police-titre: "Bahnschrift", "Segoe UI", sans-serif;
   --lueur: 0 0 14px rgba(56, 225, 255, 0.35);
+  --clair: #c9f7ff;
 }
 
 :root[data-theme="holographique"] .runes { display: none; }
@@ -300,3 +302,8 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
   .scene.anime .carte-plan, .coeur.cliquable .coeur-relief { transition: none; }
   input, select, textarea { transition: none; }
 }
+
+:root[data-animation="aucune"] { --duree: 0s; }
+:root[data-animation="aucune"] *,
+:root[data-animation="aucune"] *::before,
+:root[data-animation="aucune"] *::after { animation: none !important; transition: none !important; }

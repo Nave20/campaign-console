@@ -79,6 +79,7 @@ afterEach(() => {
   style.remove();
   boite.remove();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.animation;
 });
 
 describe("boucleActive", () => {
@@ -202,6 +203,23 @@ describe("creerRelief", () => {
     images(3);
     expect(f.appels.rendre).toBe(2);
     expect(f.appels.orient.every((o) => o[0] === 0)).toBe(true);
+    r.detruire();
+  });
+
+  it("niveau_aucune_arrete_la_rotation", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: false, media: q,
+      addEventListener: () => {}, removeEventListener: () => {},
+    }));
+    const f = fauxMoteur();
+    const r = creerRelief(boite, { mode: "centre" }, f.fabrique)!;
+    images(1);
+    expect(attente.size).toBe(1);
+    document.documentElement.dataset.animation = "aucune";
+    await Promise.resolve();
+    images(1);
+    expect(f.appels.rendre).toBe(2);
+    expect(attente.size).toBe(0);
     r.detruire();
   });
 
