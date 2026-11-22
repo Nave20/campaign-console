@@ -51,3 +51,7 @@ button.lien:hover { box-shadow: none; color: var(--accent); }
 .presages .retard .mot-etat { color: var(--alerte); }
 .si-rien { border-left: 3px solid var(--alerte); padding-left: 8px; }
 .colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+
+@keyframes onde-repere { from { box-shadow: 0 0 0 0 var(--declenche); } 90% { box-shadow: 0 0 0 14px transparent; } }
+:root[data-animation="complete"] .repere.vient { animation: onde-repere 0.9s ease-out; }
+:root[data-animation="complete"] .repere.retard { animation: bat 1.6s ease-in-out 3; } /* décision D3 */

@@ -42,6 +42,8 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
   let erreur = "";
   let vuVersion: number | null = null;
   let vuErreur: string | null = null;
+  /** Présage qui vient d'être déclenché (`front:indice`) : son repère pulse une fois, puis la marque est levée. */
+  let vientDeTomber: string | null = null;
 
   const rendre = () => {
     const c = m.campagne;
@@ -124,7 +126,8 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
       const x = positionFrise(p.prevu);
       if (x === null) return "";
       const e = etatPresage(f, p, c.date_jeu);
-      return `<button type="button" class="repere ${e}${p.fin ? " fin" : ""}" style="left:${x}%" data-sel="${esc(id)}"
+      const vient = p.fait && vientDeTomber === `${id}:${i}` ? " vient" : "";
+      return `<button type="button" class="repere ${e}${p.fin ? " fin" : ""}${vient}" style="left:${x}%" data-sel="${esc(id)}"
         title="${esc(`Présage ${i + 1} (${moisOuDate(p.prevu)}) : ${p.t}`)}" aria-label="Présage ${i + 1}, ${MOTS_ETAT[e]} : ${esc(p.t)}">${i + 1}</button>`;
     }).join("");
     const ouvert = choisi === id;
@@ -169,7 +172,9 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
       m.appliquer(await api.ecrireDocument("fronts", id, f));
       m.appliquer(await api.ecrireEtat({ dernier: { front: id, texte, date: c.date_jeu } }));
       rendre();
+      vientDeTomber = null; // les rendus de l'écriture ont porté la marque ; le dernier la laisse jouer jusqu'au bout
     } catch (e) {
+      vientDeTomber = null;
       montrerErreur(e);
     }
   };
@@ -207,6 +212,7 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
         }
         p.fait = !p.fait;
         p.date = p.fait ? c.date_jeu : "";
+        vientDeTomber = p.fait ? `${id}:${i}` : null;
         return `${p.fait ? "Présage déclenché" : "Présage annulé"} : ${p.t}`;
       });
     }
