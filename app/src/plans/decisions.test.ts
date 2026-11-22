@@ -303,4 +303,25 @@ describe("plan Décisions", () => {
       ecrire.mockRestore();
     }
   });
+
+  it("brouillon_mal_forme_ignore", async () => {
+    localStorage.setItem(CLE_BROUILLON, '{"nouvelle":{"titre":3,"fronts":"F1"},"edition":{"id":5}}');
+    const { api, saisie, zone } = monter(deux());
+    expect(saisie.value).toBe("");
+    expect(zone.querySelector(".edition form")).toBeNull();
+    saisir(saisie, "Essai de décision");
+    clic(zone);
+    await attendre();
+    expect(api.creerDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it("ouvrir_une_autre_modification_change_le_brouillon", () => {
+    const c = essai({ decisions: { d1: dec({ titre: "Un" }), d2: dec({ titre: "Deux" }) } });
+    const { zone } = monter(c);
+    for (const id of ["d1", "d2"]) {
+      zone.querySelector<HTMLButtonElement>(`[data-ouvrir='${id}']`)!.click();
+      zone.querySelector<HTMLButtonElement>(`[data-modifier='${id}']`)!.click();
+    }
+    expect(brouillon().edition.id).toBe("d2");
+  });
 });

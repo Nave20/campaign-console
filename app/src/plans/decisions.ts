@@ -44,11 +44,20 @@ interface Brouillon {
   edition?: { id: string; date: string; titre: string; detail: string; fronts: string[] };
 }
 
-/** Lit le brouillon ; sans stockage ou JSON invalide, il est vide. */
+const texte = (v: unknown): v is string => typeof v === "string";
+const listeTextes = (v: unknown): v is string[] => Array.isArray(v) && v.every(texte);
+
+/** Lit le brouillon ; sans stockage, JSON invalide ou forme inattendue, la partie concernée est ignorée. */
 function lireBrouillon(): Brouillon {
   try {
     const v = JSON.parse(localStorage.getItem(CLE_BROUILLON) ?? "{}");
-    return v && typeof v === "object" ? v : {};
+    const r: Brouillon = {};
+    if (!v || typeof v !== "object") return r;
+    const n = v.nouvelle;
+    if (n && texte(n.titre) && texte(n.detail) && listeTextes(n.fronts) && typeof n.ouvert === "boolean") r.nouvelle = { titre: n.titre, detail: n.detail, fronts: n.fronts, ouvert: n.ouvert };
+    const e = v.edition;
+    if (e && texte(e.id) && texte(e.date) && texte(e.titre) && texte(e.detail) && listeTextes(e.fronts)) r.edition = { id: e.id, date: e.date, titre: e.titre, detail: e.detail, fronts: e.fronts };
+    return r;
   } catch {
     return {};
   }
@@ -270,7 +279,10 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       <label>Détail <textarea name="detail" rows="3" maxlength="3000">${esc(d.detail)}</textarea></label>
       ${choixFronts(c, new Set(d.fronts))}
       <div class="actions"><button type="submit">Enregistrer les modifications</button><button type="button" data-annuler>Annuler</button></div></form>`;
-    if (focus) edition.querySelector<HTMLTextAreaElement>("[name=titre]")!.focus();
+    if (focus) {
+      edition.querySelector<HTMLTextAreaElement>("[name=titre]")!.focus();
+      noterEdition();
+    }
   };
 
   const fermerEdition = () => {

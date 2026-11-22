@@ -1,5 +1,5 @@
 .decisions { display: flex; flex-direction: column; gap: 10px; }
-.decisions .saisie { display: flex; gap: 8px; }
+.decisions .saisie { display: flex; gap: 8px; align-items: flex-start; }
 #saisie-decision { flex: 1; font-size: 1.05rem; padding: 8px 10px; }
 /* Grandit avec son contenu jusqu'à 6 lignes ; rows="2" sert de repli si field-sizing n'existe pas. */
 #saisie-decision, .edition textarea[name="titre"] { field-sizing: content; max-height: 9.5em; overflow-y: auto; resize: vertical; }
