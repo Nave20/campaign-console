@@ -1,4 +1,4 @@
-// Plan Décisions ouvert : saisie en une ligne, recherche, filtre par front, liste dépliable, modification et suppression.
+// Plan Décisions ouvert : saisie sur plusieurs lignes avec brouillon gardé, recherche, filtre par front, liste dépliable, modification et suppression.
 // Les champs de saisie sont construits une seule fois : une mise à jour du serveur ne refait que la liste et les compteurs.
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { dateLongue } from "../domaine/dates";
@@ -36,6 +36,36 @@ function majChoixFronts(d: HTMLElement) {
   d.querySelector("summary")!.textContent = codes.length ? `Fronts liés (${codes.length}) : ${codes.join(", ")}` : "Fronts liés";
 }
 
+/** Clé du brouillon (ce qui est tapé et pas encore enregistré), gardé à la fermeture du plan et au redémarrage. */
+export const CLE_BROUILLON = "campaign-console:brouillon-decisions";
+
+interface Brouillon {
+  nouvelle?: { titre: string; detail: string; fronts: string[]; ouvert: boolean };
+  edition?: { id: string; date: string; titre: string; detail: string; fronts: string[] };
+}
+
+/** Lit le brouillon ; sans stockage ou JSON invalide, il est vide. */
+function lireBrouillon(): Brouillon {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLE_BROUILLON) ?? "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Modifie une partie du brouillon (undefined l'efface). Sans stockage, rien ne se passe. */
+function ecrireBrouillon<K extends keyof Brouillon>(cle: K, valeur: Brouillon[K] | undefined) {
+  try {
+    const b = lireBrouillon();
+    if (valeur === undefined) delete b[cle];
+    else b[cle] = valeur;
+    localStorage.setItem(CLE_BROUILLON, JSON.stringify(b));
+  } catch {
+    // stockage indisponible : le plan marche comme avant, sans brouillon
+  }
+}
+
 function message(e: unknown): string {
   return e instanceof ErreurServeur ? e.message : String(e);
 }
@@ -48,10 +78,13 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   let enCours = false;
   let vuVersion: number | null = null;
   let vuErreur: string | null = null;
+  const brouillon = lireBrouillon();
+  let frontsEnAttente: string[] | null = brouillon.nouvelle?.fronts ?? null;
+  let editionEnAttente = brouillon.edition ?? null;
 
   zone.innerHTML = `<div class="decisions">
     <div class="saisie">
-      <input id="saisie-decision" type="text" maxlength="160" autocomplete="off" aria-label="Nouvelle décision du Conseil">
+      <textarea id="saisie-decision" rows="2" maxlength="160" autocomplete="off" aria-label="Nouvelle décision du Conseil"></textarea>
       <button type="button" class="petit bouton-detail" aria-expanded="false">+ détail</button>
       <button type="button" class="bouton-enregistrer" data-enregistrer>Enregistrer la décision</button>
     </div>
@@ -68,7 +101,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   </div>`;
 
   const q = <T extends Element>(s: string) => zone.querySelector<T>(s)!;
-  const saisie = q<HTMLInputElement>("#saisie-decision");
+  const saisie = q<HTMLTextAreaElement>("#saisie-decision");
   const detail = q<HTMLTextAreaElement>(".saisie-detail");
   const boutonDetail = q<HTMLButtonElement>(".bouton-detail");
   const hote = q<HTMLElement>(".hote-fronts");
@@ -90,7 +123,9 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     clesFronts = cles;
     const avant = hote.querySelector<HTMLDetailsElement>("details");
     const terme = avant?.querySelector<HTMLInputElement>(".filtre-fronts")!.value ?? "";
-    hote.innerHTML = choixFronts(c, new Set(cochees(hote).map((i) => i.value)));
+    const coches = new Set([...cochees(hote).map((i) => i.value), ...(frontsEnAttente ?? [])]);
+    frontsEnAttente = null;
+    hote.innerHTML = choixFronts(c, coches);
     const apres = hote.querySelector<HTMLDetailsElement>("details")!;
     apres.open = !!avant?.open;
     apres.querySelector<HTMLInputElement>(".filtre-fronts")!.value = terme;
@@ -111,6 +146,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     }
     saisie.placeholder = `Le Conseil décide que… (au ${dateLongue(c.date_jeu)})`;
     majFronts(c);
+    if (editionEnAttente) restaurerEdition(c);
     const toutes = decisionsTriees(c);
     const terme = normaliser(recherche.value.trim());
     const f = filtre.value;
@@ -143,6 +179,41 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       <button type="button" class="petit" data-supprimer="${esc(id)}">Supprimer</button>
       ${aConfirmer === id ? `<button type="button" class="petit danger" data-confirmer="${esc(id)}">Confirmer la suppression</button>` : ""}</div></div>`;
 
+  /** Rouvre le formulaire de modification du brouillon si la décision existe encore (sinon le brouillon est effacé). */
+  const restaurerEdition = (c: Campagne) => {
+    const b = editionEnAttente!;
+    editionEnAttente = null;
+    if (!c.decisions[b.id]) return ecrireBrouillon("edition", undefined);
+    ouvrirEdition(b.id, false);
+    const form = edition.querySelector("form")!;
+    const champ = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+    champ("date").value = b.date ?? "";
+    champ("titre").value = b.titre ?? "";
+    champ("detail").value = b.detail ?? "";
+    const coches = new Set(b.fronts ?? []);
+    form.querySelectorAll<HTMLInputElement>(".puces input").forEach((i) => (i.checked = coches.has(i.value)));
+    majChoixFronts(form.querySelector<HTMLElement>(".fronts-lies")!);
+  };
+
+  /** Remet dans les champs de saisie le brouillon d'une nouvelle décision (les fronts le sont à la construction du choix). */
+  const restaurerNouvelle = () => {
+    const b = brouillon.nouvelle;
+    if (!b) return;
+    saisie.value = b.titre ?? "";
+    detail.value = b.detail ?? "";
+    detail.hidden = !b.ouvert;
+    boutonDetail.setAttribute("aria-expanded", String(!!b.ouvert));
+  };
+
+  const noterNouvelle = () => ecrireBrouillon("nouvelle", { titre: saisie.value, detail: detail.value, fronts: cochees(hote).map((i) => i.value), ouvert: !detail.hidden });
+
+  const noterEdition = () => {
+    const form = edition.querySelector("form");
+    if (!form || !editee) return;
+    const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement).value;
+    ecrireBrouillon("edition", { id: editee, date: val("date"), titre: val("titre"), detail: val("detail"), fronts: cochees(form).map((i) => i.value) });
+  };
+
   const afficherErreur = (t: string) => (alerte.textContent = t);
 
   const noterDernier = async (c: Campagne, front: string, texte: string) => {
@@ -172,6 +243,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       cochees(hote).forEach((i) => (i.checked = false));
       const d = hote.querySelector<HTMLElement>("details");
       if (d) majChoixFronts(d);
+      ecrireBrouillon("nouvelle", undefined);
       m.appliquer(r.campagne);
     } catch (e) {
       afficherErreur(`Décision non enregistrée : ${message(e)}`);
@@ -186,7 +258,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     }
   };
 
-  const ouvrirEdition = (id: string) => {
+  const ouvrirEdition = (id: string, focus = true) => {
     const c = m.campagne;
     const d = c?.decisions[id];
     if (!c || !d) return;
@@ -194,15 +266,16 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     edition.hidden = false;
     edition.innerHTML = `<form class="panneau">
       <label>Date <input type="date" name="date" value="${esc(d.date)}" min="2019-04-01" max="2020-04-30" required></label>
-      <label>Titre <input type="text" name="titre" value="${esc(d.titre)}" maxlength="160"></label>
+      <label>Titre <textarea name="titre" rows="2" maxlength="160">${esc(d.titre)}</textarea></label>
       <label>Détail <textarea name="detail" rows="3" maxlength="3000">${esc(d.detail)}</textarea></label>
       ${choixFronts(c, new Set(d.fronts))}
       <div class="actions"><button type="submit">Enregistrer les modifications</button><button type="button" data-annuler>Annuler</button></div></form>`;
-    edition.querySelector<HTMLInputElement>("input[name=titre]")!.focus();
+    if (focus) edition.querySelector<HTMLTextAreaElement>("[name=titre]")!.focus();
   };
 
   const fermerEdition = () => {
     editee = null;
+    ecrireBrouillon("edition", undefined);
     edition.hidden = true;
     edition.replaceChildren();
   };
@@ -253,7 +326,7 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
       detail.hidden = !detail.hidden;
       boutonDetail.setAttribute("aria-expanded", String(!detail.hidden));
       if (!detail.hidden) detail.focus();
-      return;
+      return noterNouvelle();
     }
     if (b.hasAttribute("data-enregistrer")) return void creer();
     if (b.dataset.ouvrir) {
@@ -282,6 +355,14 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     if (d && zone.contains(d) && (t.classList.contains("filtre-fronts") || t instanceof HTMLInputElement && t.type === "checkbox")) majChoixFronts(d);
   };
 
+  /** Brouillon écrit à chaque frappe ou case cochée dans la saisie et le formulaire de modification (pas dans la recherche ni les filtres). */
+  const surBrouillon = (e: Event) => {
+    const t = e.target as HTMLElement;
+    if (t.classList.contains("filtre-fronts")) return;
+    if (edition.contains(t)) return noterEdition();
+    if (t === saisie || t === detail || (hote.contains(t) && t instanceof HTMLInputElement && t.type === "checkbox")) noterNouvelle();
+  };
+
   const surSoumission = (e: SubmitEvent) => {
     e.preventDefault();
     void enregistrerEdition();
@@ -294,8 +375,11 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
   zone.addEventListener("keydown", surTouche);
   zone.addEventListener("input", surChoixFronts);
   zone.addEventListener("change", surChoixFronts);
+  zone.addEventListener("input", surBrouillon);
+  zone.addEventListener("change", surBrouillon);
   edition.addEventListener("submit", surSoumission);
   const fin = m.abonner(surMagasin);
+  restaurerNouvelle();
   rendreListe();
   return () => {
     fin();
@@ -303,6 +387,8 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     zone.removeEventListener("keydown", surTouche);
     zone.removeEventListener("input", surChoixFronts);
     zone.removeEventListener("change", surChoixFronts);
+    zone.removeEventListener("input", surBrouillon);
+    zone.removeEventListener("change", surBrouillon);
     zone.replaceChildren();
   };
 }

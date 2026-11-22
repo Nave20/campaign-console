@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
 import { campagne, front } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Campagne, Decision } from "../types";
-import { ouvrirDecisions } from "./decisions";
+import { CLE_BROUILLON, ouvrirDecisions } from "./decisions";
 
 const dec = (d: Partial<Decision>): Decision => ({ date: "2019-04-19", titre: "Décision d'essai", detail: "", analyse: "", fronts: [], ...d });
 
@@ -18,8 +18,8 @@ function monter(c: Campagne) {
   };
   const zone = document.createElement("div");
   document.body.replaceChildren(zone);
-  ouvrirDecisions(zone, m, api as unknown as Api);
-  return { m, api, zone, saisie: zone.querySelector<HTMLInputElement>("#saisie-decision")! };
+  const fin = ouvrirDecisions(zone, m, api as unknown as Api);
+  return { m, api, zone, fin, saisie: zone.querySelector<HTMLTextAreaElement>("#saisie-decision")! };
 }
 
 const essai = (c: Partial<Campagne> = {}) => campagne({ date_jeu: "2019-04-20", fronts: { fa: front({ code: "FA" }) }, ...c });
@@ -29,6 +29,8 @@ const attendre = () => new Promise((r) => setTimeout(r, 0));
 const bouton = (zone: HTMLElement, texte: string) => [...zone.querySelectorAll("button")].find((b) => b.textContent?.trim() === texte)!;
 
 describe("plan Décisions", () => {
+  beforeEach(() => localStorage.clear());
+
   it("bouton_cree_la_decision_a_la_date_en_jeu", async () => {
     const { api, saisie, zone } = monter(essai());
     saisie.value = "Essai de décision";
@@ -92,7 +94,7 @@ describe("plan Décisions", () => {
     const { zone, api } = monter(essai({ decisions: { a: d } }));
     zone.querySelector<HTMLButtonElement>("[data-ouvrir='a']")!.click();
     zone.querySelector<HTMLButtonElement>("[data-modifier='a']")!.click();
-    const titre = zone.querySelector<HTMLInputElement>(".edition input[name=titre]")!;
+    const titre = zone.querySelector<HTMLTextAreaElement>(".edition [name=titre]")!;
     titre.value = "Nouveau titre";
     bouton(zone, "Enregistrer les modifications").click();
     await attendre();
@@ -202,5 +204,103 @@ describe("plan Décisions", () => {
     zone.querySelector<HTMLButtonElement>("[data-modifier='a']")!.click();
     expect(zone.querySelector(".edition .fronts-lies summary")!.textContent).toBe("Fronts liés (1) : F12");
     expect(zone.querySelector<HTMLInputElement>(".edition input[value='fb']")!.checked).toBe(true);
+  });
+
+  const saisir = (el: HTMLElement, v: string) => {
+    (el as HTMLTextAreaElement).value = v;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const brouillon = () => JSON.parse(localStorage.getItem(CLE_BROUILLON) ?? "{}");
+
+  it("retours_a_la_ligne_gardes", async () => {
+    const { api, saisie, zone } = monter(essai({ decisions: { a: dec({ titre: "x\ny", detail: "a\nb" }) } }));
+    expect(saisie.tagName).toBe("TEXTAREA");
+    saisie.value = "Ligne un\nLigne deux";
+    entree(saisie);
+    expect(api.creerDecision).not.toHaveBeenCalled();
+    clic(zone);
+    await attendre();
+    expect(api.creerDecision).toHaveBeenCalledWith({ date: "2019-04-20", titre: "Ligne un\nLigne deux", detail: "", fronts: [] });
+    expect(zone.querySelector(".titre-dec")!.textContent).toBe("x\ny");
+    zone.querySelector<HTMLButtonElement>("[data-ouvrir='a']")!.click();
+    expect(zone.querySelector(".corps-dec p")!.textContent).toBe("a\nb");
+    zone.querySelector<HTMLButtonElement>("[data-modifier='a']")!.click();
+    expect(zone.querySelector(".edition [name=titre]")!.tagName).toBe("TEXTAREA");
+  });
+
+  it("brouillon_survit_a_la_fermeture_du_plan", () => {
+    const c = deux();
+    const a = monter(c);
+    saisir(a.saisie, "Titre en cours");
+    a.zone.querySelector<HTMLButtonElement>(".bouton-detail")!.click();
+    saisir(a.zone.querySelector<HTMLElement>(".saisie-detail")!, "Détail\nen cours");
+    cocher(a.zone, "fa");
+    a.fin();
+    const b = monter(c);
+    expect(b.saisie.value).toBe("Titre en cours");
+    const det = b.zone.querySelector<HTMLTextAreaElement>(".saisie-detail")!;
+    expect(det.value).toBe("Détail\nen cours");
+    expect(det.hidden).toBe(false);
+    expect(case_(b.zone, "fa").checked).toBe(true);
+    expect(case_(b.zone, "fb").checked).toBe(false);
+    expect(b.zone.querySelector(".fronts-lies summary")!.textContent).toBe("Fronts liés (1) : F1");
+  });
+
+  it("brouillon_efface_apres_enregistrement", async () => {
+    const c = deux();
+    const a = monter(c);
+    saisir(a.saisie, "Titre en cours");
+    expect(brouillon().nouvelle.titre).toBe("Titre en cours");
+    clic(a.zone);
+    await attendre();
+    expect(brouillon().nouvelle).toBeUndefined();
+    a.fin();
+    expect(monter(c).saisie.value).toBe("");
+  });
+
+  it("brouillon_garde_apres_echec", async () => {
+    const c = deux();
+    const a = monter(c);
+    a.api.creerDecision.mockRejectedValueOnce(new ErreurServeur(0, "Serveur injoignable"));
+    saisir(a.saisie, "Titre en cours");
+    clic(a.zone);
+    await attendre();
+    a.fin();
+    expect(monter(c).saisie.value).toBe("Titre en cours");
+  });
+
+  it("brouillon_de_modification", () => {
+    const avec = essai({ fronts: deux().fronts, decisions: { d1: dec({ titre: "Ancien", fronts: ["fb"] }) } });
+    const a = monter(avec);
+    a.zone.querySelector<HTMLButtonElement>("[data-ouvrir='d1']")!.click();
+    a.zone.querySelector<HTMLButtonElement>("[data-modifier='d1']")!.click();
+    saisir(a.zone.querySelector<HTMLElement>(".edition [name=titre]")!, "Titre changé");
+    a.zone.querySelector<HTMLInputElement>(".edition input[value='fa']")!.click();
+    a.fin();
+    const b = monter(avec);
+    expect(b.zone.querySelector<HTMLTextAreaElement>(".edition [name=titre]")!.value).toBe("Titre changé");
+    expect(b.zone.querySelector<HTMLInputElement>(".edition input[value='fa']")!.checked).toBe(true);
+    expect(b.zone.querySelector<HTMLInputElement>(".edition input[value='fb']")!.checked).toBe(true);
+    b.fin();
+    const c = monter(essai({ fronts: deux().fronts }));
+    expect(c.zone.querySelector(".edition form")).toBeNull();
+    expect(brouillon().edition).toBeUndefined();
+  });
+
+  it("sans_stockage_le_plan_marche", async () => {
+    const lire = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("indisponible"); });
+    const ecrire = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("indisponible"); });
+    try {
+      const { api, saisie, zone } = monter(essai());
+      saisir(saisie, "Essai de décision");
+      clic(zone);
+      await attendre();
+      expect(api.creerDecision).toHaveBeenCalledTimes(1);
+      expect(saisie.value).toBe("");
+      expect(ecrire).toHaveBeenCalled();
+    } finally {
+      lire.mockRestore();
+      ecrire.mockRestore();
+    }
   });
 });
