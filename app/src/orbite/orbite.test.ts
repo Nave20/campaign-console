@@ -356,6 +356,16 @@ describe("Orbite : ouverture en fondu enchaîné", () => {
     vi.useRealTimers();
   });
 
+  it("ouverture_garde_la_place_du_resume", () => {
+    // Le résumé qui s'efface reste là où il était, sous le titre, au lieu de passer dessus.
+    const o = monter(plansFactices(3));
+    const red = carteDe("p1").querySelector<HTMLElement>(".reduit")!;
+    Object.defineProperty(red, "offsetTop", { configurable: true, get: () => (carteDe("p1").classList.contains("actif") ? 0 : 34) });
+    o.ouvrir("p1");
+    expect(carteDe("p1").style.getPropertyValue("--haut-reduit")).toBe("34px");
+    o.detruire();
+  });
+
   it("ouverture_classe_passagere", () => {
     vi.useFakeTimers();
     const o = monter(plansFactices(3));

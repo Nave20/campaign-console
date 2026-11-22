@@ -141,7 +141,11 @@ export class Orbite {
     this.actif = id;
     this.relief?.pause(true);
     this.racine.classList.add("plan-ouvert");
+    const carteOuverte = this.cartes.get(id)!;
+    // Place du résumé avant l'ouverture : il s'y efface au lieu de remonter sur le titre.
+    const hautReduit = carteOuverte.querySelector<HTMLElement>(".reduit")?.offsetTop ?? 0;
     for (const [pid, carte] of this.cartes) carte.classList.toggle("actif", pid === id);
+    carteOuverte.style.setProperty("--haut-reduit", `${hautReduit}px`);
     this.marquerOuverture(id);
     const zone = this.cartes.get(id)!.querySelector<HTMLElement>(".ouvert")!;
     if (plan.ouvrir) {

@@ -274,7 +274,7 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 .scene.anime .carte-plan h2 { transition: font-size var(--duree) ease; }
 /* Le résumé reste le temps de s'effacer ; au retrait de la classe, la règle de repos (display: none) reprend. */
 :root:not([data-animation="aucune"]) .carte-plan.ouverture .reduit {
-  display: block; position: absolute; left: 14px; right: 14px; pointer-events: none;
+  display: block; position: absolute; top: var(--haut-reduit, auto); left: 14px; right: 14px; pointer-events: none;
   animation: efface 0.18s ease both;
 }
 :root:not([data-animation="aucune"]) .carte-plan.ouverture .ouvert { animation: apparait 0.2s ease 0.34s both; }
