@@ -355,9 +355,10 @@ export function ouvrirDecisions(zone: HTMLElement, m: Magasin, api: Api = defaut
     if (b.hasAttribute("data-annuler")) return fermerEdition();
   };
 
-  /** Entrée dans le filtre des fronts ne doit rien enregistrer (ni soumettre le formulaire de modification). */
+  /** Entrée ne doit rien enregistrer : ni dans le filtre des fronts, ni depuis un champ (date, case) du formulaire de modification. Les zones de texte gardent leurs retours à la ligne. */
   const surTouche = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && (e.target as HTMLElement).classList.contains("filtre-fronts")) e.preventDefault();
+    const t = e.target as HTMLElement;
+    if (e.key === "Enter" && (t.classList.contains("filtre-fronts") || (t instanceof HTMLInputElement && edition.contains(t)))) e.preventDefault();
   };
 
   /** Filtre saisi ou case cochée : une seule écoute pour la saisie et le formulaire de modification. */

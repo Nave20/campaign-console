@@ -324,4 +324,18 @@ describe("plan Décisions", () => {
     }
     expect(brouillon().edition.id).toBe("d2");
   });
+
+  it("entree_dans_la_date_n_enregistre_pas", async () => {
+    const { zone, api } = monter(essai({ decisions: { a: dec({}) } }));
+    zone.querySelector<HTMLButtonElement>("[data-ouvrir='a']")!.click();
+    zone.querySelector<HTMLButtonElement>("[data-modifier='a']")!.click();
+    const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    zone.querySelector<HTMLInputElement>(".edition input[name=date]")!.dispatchEvent(ev);
+    await attendre();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(api.ecrireDocument).not.toHaveBeenCalled();
+    const nl = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    zone.querySelector<HTMLTextAreaElement>(".edition [name=detail]")!.dispatchEvent(nl);
+    expect(nl.defaultPrevented).toBe(false);
+  });
 });
