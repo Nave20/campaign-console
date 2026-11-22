@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GEO } from "../domaine/carte";
-import { carte, lieu, quartier } from "../domaine/essai";
+import { campagne, carte, lieu, quartier, unite } from "../domaine/essai";
 import type { Relief, FabriqueRelief, OptionsRelief } from "../holo/relief";
 import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
@@ -399,6 +399,75 @@ describe("Orbite : ouverture en fondu enchaîné", () => {
     }]);
     o.ouvrir("p1");
     expect(document.activeElement?.id).toBe("champ");
+    o.detruire();
+  });
+});
+
+describe("Orbite : avance de la date", () => {
+  const plansCarte = (): Plan[] => [{ id: "p1", titre: "Plan 1", resume, ouvrir: () => () => {} }];
+  const fabrique: FabriqueRelief = () => ({ maj() {}, pause() {}, zoomer() {}, recentrer() {}, detruire() {} });
+  const cran = () => document.querySelector<SVGGElement>(".anneaux .cran")!;
+  const date = () => document.querySelector<HTMLElement>(".date-jeu")!;
+  function depart() {
+    const m = new Magasin();
+    m.appliquer(campagne({ version: 1, date_jeu: "2019-04-20" }));
+    const o = monter(plansCarte(), { relief: fabrique }, m);
+    return { m, o };
+  }
+
+  it("date_premiere_valeur_sans_effet", () => {
+    const { o } = depart();
+    expect(date().classList.contains("ecrit")).toBe(false);
+    expect(cran().style.transform).toBe("");
+    o.detruire();
+  });
+
+  it("date_avancee_a_l_accueil", () => {
+    const { m, o } = depart();
+    m.appliquer(campagne({ version: 2, date_jeu: "2019-04-21" }));
+    expect(date().classList.contains("ecrit")).toBe(true);
+    expect(cran().style.transform).toBe("rotate(15deg)");
+    o.detruire();
+  });
+
+  it("date_plafond_et_recul", () => {
+    const { m, o } = depart();
+    m.appliquer(campagne({ version: 2, date_jeu: "2019-04-21" })); // +1 : 15°
+    m.appliquer(campagne({ version: 3, date_jeu: "2019-05-21" })); // +30 jours : plafonné à 6 crans
+    expect(cran().style.transform).toBe("rotate(105deg)");
+    m.appliquer(campagne({ version: 4, date_jeu: "2019-05-20" }));
+    expect(cran().style.transform).toBe("rotate(90deg)");
+    o.detruire();
+  });
+
+  it("date_changee_plan_ouvert_rejouee_a_l_accueil", () => {
+    const { m, o } = depart();
+    o.ouvrir("p1");
+    m.appliquer(campagne({ version: 2, date_jeu: "2019-04-21" }));
+    m.appliquer(campagne({ version: 3, date_jeu: "2019-04-22" }));
+    expect(cran().style.transform).toBe("");
+    o.accueil();
+    expect(date().classList.contains("ecrit")).toBe(true);
+    expect(cran().style.transform).toBe("rotate(30deg)");
+    o.detruire();
+  });
+
+  it("date_revenue_a_sa_valeur_pendant_l_ouverture_sans_effet", () => {
+    const { m, o } = depart();
+    o.ouvrir("p1");
+    m.appliquer(campagne({ version: 2, date_jeu: "2019-04-21" }));
+    m.appliquer(campagne({ version: 3, date_jeu: "2019-04-20" }));
+    o.accueil();
+    expect(date().classList.contains("ecrit")).toBe(false);
+    expect(cran().style.transform).toBe("");
+    o.detruire();
+  });
+
+  it("centre_non_reconstruit_si_inchange", () => {
+    const { m, o } = depart();
+    const avant = date();
+    m.appliquerUnites({ version: 2, unites: { u1: unite() } } as never);
+    expect(date()).toBe(avant);
     o.detruire();
   });
 });

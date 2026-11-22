@@ -2,7 +2,8 @@
 import { construireScene } from "../holo/scene";
 import type { FabriqueRelief, Relief } from "../holo/relief";
 import { acteDe } from "../domaine/fronts";
-import { dateLongue } from "../domaine/dates";
+import { dateLongue, joursEntre } from "../domaine/dates";
+import { rejouer } from "../mouvement";
 import type { Magasin } from "../magasin";
 import { esc, estChamp } from "../outils";
 import type { Plan } from "../plans";
@@ -12,6 +13,9 @@ import { dispositionAccueil, dispositionOuverte, tailleCoeur, type Rect } from "
 const TOUCHES_MAX = 9;
 /** Durée de la classe passagère `ouverture` : fondu du résumé puis apparition du plan. */
 export const DUREE_OUVERTURE_MS = 900;
+/** Rotation de l'anneau par jour de jeu écoulé, et plafond de jours pris en compte d'un coup. */
+export const CRAN_DEGRES = 15;
+export const CRAN_JOURS_MAX = 6;
 const ID_DECISIONS = "decisions";
 const NS = "http://www.w3.org/2000/svg";
 const RUNES = "ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ ᛗ ᛚ ᛜ ᛞ ᛟ ᛫ ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ";
@@ -32,9 +36,9 @@ function anneauxSvg(): SVGSVGElement {
   svg.setAttribute("viewBox", "0 0 470 470");
   svg.setAttribute("aria-hidden", "true");
   svg.innerHTML = `<g class="naissance"><g class="tourne"><circle cx="235" cy="235" r="228" fill="none" stroke="var(--trait)" stroke-dasharray="2 6"/>${graduations()}</g></g>`
-    + `<g class="naissance n2"><g class="tourne-inverse"><circle cx="235" cy="235" r="206" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="70 18 8 18" opacity=".55"/>`
+    + `<g class="naissance n2"><g class="cran"><g class="tourne-inverse"><circle cx="235" cy="235" r="206" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="70 18 8 18" opacity=".55"/>`
     + `<path id="chemin-runes" d="M235,45 a190,190 0 1,1 -0.1,0" fill="none"/>`
-    + `<text class="runes"><textPath href="#chemin-runes">${RUNES}</textPath></text></g></g>`;
+    + `<text class="runes"><textPath href="#chemin-runes">${RUNES}</textPath></text></g></g></g>`;
   return svg;
 }
 
@@ -50,6 +54,9 @@ export class Orbite {
   private coeur: HTMLElement | null = null;
   private relief: Relief | null = null;
   private minuterieOuverture: ReturnType<typeof setTimeout> | null = null;
+  private htmlCentre = "";
+  private dateVue: string | null = null; // date montrée au MJ à l'accueil
+  private rotationCran = 0;
   private derniereVersion: number | null | undefined = undefined;
   private surTouche = (e: KeyboardEvent) => this.touche(e);
   private surRedim = () => this.disposer();
@@ -151,6 +158,7 @@ export class Orbite {
     for (const carte of this.cartes.values()) carte.classList.remove("actif");
     this.retirerOuverture();
     this.majRelief(); // la carte a pu changer pendant l'ouverture d'un plan
+    this.majDate();
     this.disposer();
   }
 
@@ -277,11 +285,37 @@ export class Orbite {
         + (r.chiffres ? `<div class="chiffres">${esc(r.chiffres)}</div>` : "");
     }
     const c = this.magasin.campagne;
+    let html: string;
     if (c?.date_jeu) {
       const a = acteDe(c.date_jeu);
-      this.contenuCentre.innerHTML = `<div class="date-jeu">${esc(dateLongue(c.date_jeu))}</div><div class="acte">Acte ${esc(a.numero)} · ${esc(a.titre)}</div>`;
+      html = `<div class="date-jeu">${esc(dateLongue(c.date_jeu))}</div><div class="acte">Acte ${esc(a.numero)} · ${esc(a.titre)}</div>`;
     } else {
-      this.contenuCentre.innerHTML = `<div class="acte">${esc(this.magasin.erreur ?? "En attente du serveur")}</div>`;
+      html = `<div class="acte">${esc(this.magasin.erreur ?? "En attente du serveur")}</div>`;
+    }
+    if (html !== this.htmlCentre) { // un centre inchangé n'est pas reconstruit : sa date garde sa classe passagère
+      this.htmlCentre = html;
+      this.contenuCentre.innerHTML = html;
+    }
+    this.majDate();
+  }
+
+  /**
+   * Date avancée à l'accueil : la date est réécrite et l'anneau fait un cran par jour (plafonné, dans les deux sens).
+   * Plan ouvert : rien, `accueil()` compare la date vue à la date courante. Première date connue : mémorisation seule.
+   */
+  private majDate() {
+    const d = this.magasin.campagne?.date_jeu;
+    if (this.actif !== null || !d) return;
+    const avant = this.dateVue;
+    this.dateVue = d;
+    if (avant === null || avant === d) return;
+    const el = this.contenuCentre.querySelector<HTMLElement>(".date-jeu");
+    if (el) rejouer(el, "ecrit");
+    const cran = this.coeur?.querySelector<SVGGElement>(".cran");
+    if (cran) {
+      const jours = Math.max(-CRAN_JOURS_MAX, Math.min(CRAN_JOURS_MAX, joursEntre(avant, d)));
+      this.rotationCran += CRAN_DEGRES * jours;
+      cran.style.transform = `rotate(${this.rotationCran}deg)`;
     }
   }
 
