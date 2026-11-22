@@ -2,7 +2,7 @@
 import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";
 import "./theme.css";
-import { suivreMouvement } from "./mouvement";
+import { ecouterSysteme, lireChoix, NIVEAUX, poserChoix, suivreMouvement, systemeReduit, type Niveau } from "./mouvement";
 import { Magasin } from "./magasin";
 import { creerRelief } from "./holo/relief";
 import { Orbite } from "./orbite/orbite";
@@ -10,6 +10,7 @@ import { PLANS } from "./plans";
 import { Voyant, type PontTauri } from "./voyant";
 
 const THEMES = ["arcanique", "holographique"] as const;
+const LIBELLES_NIVEAU: Record<Niveau, string> = { complete: "complètes", legere: "légères", aucune: "aucune" };
 const CLE_THEME = "campaign-console.theme";
 
 export interface Options {
@@ -42,7 +43,7 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   racine.replaceChildren();
   const entete = document.createElement("header");
   entete.className = "entete";
-  entete.innerHTML = `<h1>Campaign Console</h1><div class="voyant-zone"></div><button type="button" class="petit bouton-theme">Thème</button>`;
+  entete.innerHTML = `<h1>Campaign Console</h1><div class="voyant-zone"></div><button type="button" class="petit bouton-animation"></button><button type="button" class="petit bouton-theme">Thème</button>`;
   racine.append(entete);
 
   const magasin = new Magasin();
@@ -56,6 +57,19 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
     poserTheme(THEMES[(i + 1) % THEMES.length]);
     majBouton();
   });
+
+  const boutonAnim = entete.querySelector<HTMLButtonElement>(".bouton-animation")!;
+  const majAnim = () => {
+    const bloque = systemeReduit();
+    boutonAnim.disabled = bloque;
+    boutonAnim.textContent = bloque ? "Animations : aucune (réglage Windows)" : `Animations : ${LIBELLES_NIVEAU[lireChoix()]}`;
+  };
+  majAnim();
+  boutonAnim.addEventListener("click", () => {
+    poserChoix(NIVEAUX[(NIVEAUX.indexOf(lireChoix()) + 1) % NIVEAUX.length]);
+    majAnim();
+  });
+  ecouterSysteme(majAnim);
 
   const zone = document.createElement("div");
   zone.className = "zone-orbite";

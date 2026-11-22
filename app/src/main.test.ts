@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { demarrer } from "./main";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  delete document.documentElement.dataset.animation;
+});
 
 describe("demarrer", () => {
   it("pose le titre", () => {
@@ -15,5 +21,25 @@ describe("demarrer", () => {
     expect(cadre).not.toBeNull();
     expect(cadre!.getAttribute("aria-hidden")).toBe("true");
     expect(cadre!.querySelectorAll("i")).toHaveLength(4);
+  });
+
+  it("bouton_animations_fait_le_tour", () => {
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    const b = div.querySelector<HTMLButtonElement>(".bouton-animation")!;
+    expect(b.nextElementSibling?.classList.contains("bouton-theme")).toBe(true);
+    expect(b.textContent).toBe("Animations : complètes");
+    b.click(); expect(b.textContent).toBe("Animations : légères");
+    b.click(); expect(b.textContent).toBe("Animations : aucune");
+    b.click(); expect(b.textContent).toBe("Animations : complètes");
+  });
+
+  it("bouton_animations_bloque_par_windows", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    const b = div.querySelector<HTMLButtonElement>(".bouton-animation")!;
+    expect(b.textContent).toBe("Animations : aucune (réglage Windows)");
+    expect(b.disabled).toBe(true);
   });
 });

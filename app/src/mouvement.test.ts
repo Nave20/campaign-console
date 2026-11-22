@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { niveau, niveauEffectif, rejouer, suivreMouvement } from "./mouvement";
+import { lireChoix, niveau, niveauEffectif, poserChoix, rejouer, suivreMouvement } from "./mouvement";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   delete document.documentElement.dataset.animation;
+  localStorage.clear();
 });
 
 describe("mouvement", () => {
@@ -44,5 +45,32 @@ describe("mouvement", () => {
     const el = document.createElement("i"); el.className = "bat";
     rejouer(el, "bat");
     expect(el.classList.contains("bat")).toBe(true);
+  });
+
+  it("choix_enregistre_et_applique", () => {
+    const arret = suivreMouvement();
+    poserChoix("legere");
+    expect(lireChoix()).toBe("legere");
+    expect(document.documentElement.dataset.animation).toBe("legere");
+    arret();
+  });
+
+  it("choix_inconnu_vaut_complete", () => {
+    localStorage.setItem("campaign-console.animation", "turbo");
+    expect(lireChoix()).toBe("complete");
+  });
+
+  it("suivre_part_du_choix_enregistre", () => {
+    localStorage.setItem("campaign-console.animation", "legere");
+    const arret = suivreMouvement();
+    expect(document.documentElement.dataset.animation).toBe("legere");
+    arret();
+  });
+
+  it("systeme_reduit_l_emporte_sur_le_choix", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    poserChoix("complete");
+    expect(document.documentElement.dataset.animation).toBe("aucune");
+    expect(lireChoix()).toBe("complete");
   });
 });
