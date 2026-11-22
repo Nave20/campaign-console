@@ -15,6 +15,7 @@ function fauxMoteur(positions: ({ x: number; y: number } | null)[] = []) {
     tailles: [] as [number, number][],
     scenes: [] as SceneParis[],
     orient: [] as [number, number, number][],
+    hauteurs: [] as number[],
   };
   let perte: () => void = () => {};
   const moteur: MoteurMinimal = {
@@ -25,6 +26,7 @@ function fauxMoteur(positions: ({ x: number; y: number } | null)[] = []) {
     maj: (s) => { appels.scenes.push(s); },
     orienter: (r, i, d) => { appels.orient.push([r, i, d]); },
     projeter: () => positions,
+    hauteur: (f) => { appels.hauteurs.push(f); },
   };
   const fabrique = (p: () => void) => { perte = p; return moteur; };
   return { appels, fabrique, perdre: () => perte() };
@@ -79,6 +81,7 @@ afterEach(() => {
   style.remove();
   boite.remove();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.animation;
 });
 
 describe("boucleActive", () => {
@@ -202,6 +205,23 @@ describe("creerRelief", () => {
     images(3);
     expect(f.appels.rendre).toBe(2);
     expect(f.appels.orient.every((o) => o[0] === 0)).toBe(true);
+    r.detruire();
+  });
+
+  it("niveau_aucune_arrete_la_rotation", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: false, media: q,
+      addEventListener: () => {}, removeEventListener: () => {},
+    }));
+    const f = fauxMoteur();
+    const r = creerRelief(boite, { mode: "centre" }, f.fabrique)!;
+    images(1);
+    expect(attente.size).toBe(1);
+    document.documentElement.dataset.animation = "aucune";
+    await Promise.resolve();
+    images(1);
+    expect(f.appels.rendre).toBe(2);
+    expect(attente.size).toBe(0);
     r.detruire();
   });
 
@@ -351,5 +371,84 @@ describe("creerRelief", () => {
     expect(boite.querySelectorAll("span.nom-lieu").length).toBe(1);
     r.detruire();
     expect(boite.querySelectorAll("span.nom-lieu").length).toBe(0);
+  });
+});
+
+describe("montée à l'allumage", () => {
+  it("montee_au_centre", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "complete";
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(1);
+    expect(dernier(appels.hauteurs)).toBe(0);
+    images(90);
+    expect(dernier(appels.hauteurs)).toBeGreaterThan(0);
+    expect(dernier(appels.hauteurs)).toBeLessThan(1);
+    images(60);
+    expect(dernier(appels.hauteurs)).toBe(1);
+    const n = appels.hauteurs.length;
+    images(10);
+    expect(appels.hauteurs).toHaveLength(n);
+    r.detruire();
+  });
+
+  it("montee_finie_d_un_coup_apres_une_pause", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "complete";
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(1);
+    r.pause(true);
+    horloge += 5000;
+    r.pause(false);
+    images(1);
+    expect(dernier(appels.hauteurs)).toBe(1);
+    r.detruire();
+  });
+
+  it("pas_de_montee_en_apercu", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "complete";
+    const r = creerRelief(boite, { mode: "apercu" }, fabrique)!;
+    r.maj(SCENE);
+    images(100);
+    expect(appels.hauteurs).toEqual([]);
+    r.detruire();
+  });
+
+  it("pas_de_montee_hors_niveau_complet", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "legere";
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(100);
+    expect(appels.hauteurs).toEqual([]);
+    r.detruire();
+  });
+  it("pas_de_montee_si_fenetre_cachee_au_lancement", () => {
+    const { appels, fabrique } = fauxMoteur();
+    cache = true;
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    cache = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    images(100);
+    expect(appels.hauteurs).toEqual([]);
+    r.detruire();
+  });
+  it("montee_finie_si_le_niveau_passe_a_legere", async () => {
+    const { appels, fabrique } = fauxMoteur();
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(80); // montée en cours
+    document.documentElement.dataset.animation = "legere";
+    await Promise.resolve(); // observateur de data-animation
+    images(1);
+    expect(dernier(appels.hauteurs)).toBe(1);
+    const n = appels.hauteurs.length;
+    images(30);
+    expect(appels.hauteurs).toHaveLength(n);
+    r.detruire();
   });
 });

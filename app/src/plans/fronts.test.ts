@@ -146,4 +146,51 @@ describe("plan Fronts", () => {
     m.appliquer(essai({ version: 99 }));
     expect(zone.scrollTop).toBe(120);
   });
+
+  describe("présages qui pulsent", () => {
+    const avecPresageFait = (fait: boolean, version: number) =>
+      essai({
+        version,
+        fronts: {
+          fa: front({ code: "FA", titre: "Front d'essai A", presages: [presage({ t: "Premier", prevu: "2019-04-24", fait }), presage({ t: "Second", prevu: "2019-05", bloque: true })] }),
+        },
+      });
+
+    it("presage_declenche_marque_une_fois", async () => {
+      const { zone, api, m } = monter(avecPresageFait(false, 1));
+      api.ecrireDocument.mockResolvedValue(avecPresageFait(true, 2));
+      api.ecrireEtat.mockResolvedValue(avecPresageFait(true, 3));
+      zone.querySelector<HTMLButtonElement>("[data-sel='fa']")!.click();
+      zone.querySelector<HTMLButtonElement>("[data-declencher='0']")!.click();
+      await attendre();
+      expect(zone.querySelectorAll(".repere.vient")).toHaveLength(1);
+      expect(zone.querySelector(".repere.vient")!.classList.contains("declenche")).toBe(true);
+      m.appliquer(avecPresageFait(true, 4)); // rendu suivant
+      expect(zone.querySelectorAll(".repere.vient")).toHaveLength(0);
+    });
+
+    it("presage_annule_sans_marque", async () => {
+      const { zone, api, m } = monter(avecPresageFait(true, 1));
+      api.ecrireDocument.mockResolvedValue(avecPresageFait(false, 2));
+      api.ecrireEtat.mockResolvedValue(avecPresageFait(false, 3));
+      zone.querySelector<HTMLButtonElement>("[data-sel='fa']")!.click();
+      zone.querySelector<HTMLButtonElement>("[data-declencher='0']")!.click();
+      await attendre();
+      expect(zone.querySelectorAll(".repere.vient")).toHaveLength(0);
+      m.appliquer(avecPresageFait(true, 4));
+      expect(zone.querySelectorAll(".repere.vient")).toHaveLength(0);
+    });
+
+    it("ecriture_refusee_sans_marque", async () => {
+      const { zone, api, m } = monter(avecPresageFait(false, 1));
+      api.ecrireDocument.mockRejectedValueOnce(new ErreurServeur(400, "refusé"));
+      zone.querySelector<HTMLButtonElement>("[data-sel='fa']")!.click();
+      zone.querySelector<HTMLButtonElement>("[data-declencher='0']")!.click();
+      await attendre();
+      expect(zone.querySelector("[role=alert]")!.textContent).toBe("refusé");
+      expect(zone.querySelectorAll(".repere.vient")).toHaveLength(0);
+      m.appliquer(avecPresageFait(true, 2)); // le présage est fait ailleurs : pas de marque
+      expect(zone.querySelectorAll(".repere.vient")).toHaveLength(0);
+    });
+  });
 });

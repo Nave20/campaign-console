@@ -1,6 +1,7 @@
 // Relief 3D de Paris (three.js). La logique (boucle, pause, observateurs, interactions, noms) vit ici,
 // hors du moteur : le moteur three.js est isolé derrière `MoteurMinimal` pour être remplacé en test.
 import * as THREE from "three";
+import { niveau } from "../mouvement";
 import { etiquettesVisibles, type Point, type SceneParis } from "./scene";
 
 export interface OptionsRelief {
@@ -34,6 +35,8 @@ export interface MoteurMinimal {
   orienter(rotation: number, inclinaison: number, distance: number): void;
   /** Sommet de la colonne de chaque lieu de la dernière scène, null s'il est derrière la caméra. */
   projeter(): (PositionEcran | null)[];
+  /** Facteur de hauteur du relief, de 0 (à plat) à 1. */
+  hauteur(f: number): void;
 }
 
 export interface EtatBoucle { pause: boolean; cache: boolean; detruit: boolean; tourne: boolean; sale: boolean }
@@ -61,6 +64,9 @@ const FORMAT_REF = { centre: 420 / 250, apercu: 900 / 480 };
 /** Rotation automatique par image à 60 images par seconde ; elle suit le temps écoulé (indépendante de la fréquence d'écran). */
 const ROTATION_AUTO = 0.0016;
 const MS_IMAGE = 1000 / 60;
+/** Montée du relief à l'allumage (centre, niveau complet) : délai puis durée. */
+const MONTEE_DELAI_MS = 1100;
+const MONTEE_MS = 900;
 /** Écart maximal pris en compte entre deux images (évite un saut après une pause). */
 const ECART_MAX = 100;
 const INCL_MIN = 0.35;
@@ -99,6 +105,8 @@ export function creerRelief(
   const apercu = o.mode === "apercu";
   const depart = { rotation: 0, inclinaison: INCLINAISON, distance: apercu ? DISTANCE.apercu : DISTANCE.centre };
   const vue = { ...depart };
+  /** Montée prévue à la création (centre, niveau complet) ; `debut` : temps de la première image après `maj`. */
+  const montee = { prevue: false, sceneFaite: false, debut: null as number | null };
   /** Boîte plus étroite que le format de référence : la caméra recule pour garder la ville entière. */
   let facteurFormat = 1;
   let accent = lireAccent();
@@ -117,29 +125,45 @@ export function creerRelief(
     if (!boucleActive(etat)) { dernierT = null; return; }
     const ecart = dernierT === null ? MS_IMAGE : Math.min(ECART_MAX, Math.max(0, t - dernierT));
     dernierT = t;
+    if (montee.prevue && montee.sceneFaite) {
+      montee.debut ??= t;
+      // Temps brut de requestAnimationFrame, sans écrêtage : après une pause, la montée se termine d'un coup.
+      const x = borner((t - montee.debut - MONTEE_DELAI_MS) / MONTEE_MS, 0, 1);
+      m.hauteur(1 - (1 - x) ** 3);
+      if (x === 1) montee.prevue = false;
+    }
     if (etat.tourne) vue.rotation += ROTATION_AUTO * (ecart / MS_IMAGE);
     m.orienter(vue.rotation, vue.inclinaison, vue.distance * facteurFormat);
     m.rendre();
     if (noms.length) placerNoms();
-    etat.sale = false;
+    // La boucle reste en vie tant que la montée n'est pas finie.
+    etat.sale = montee.prevue && montee.sceneFaite;
     ajuster();
   }
 
   // Mouvement réduit : la rotation automatique (centre seulement) s'arrête.
   const reduit = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-  const majMouvement = () => { etat.tourne = !apercu && !reduit?.matches; salir(); };
+  const majMouvement = () => {
+    // Passage à « aucune » ou mouvement réduit en cours de montée : le relief reste à sa hauteur finale.
+    if (montee.prevue && (reduit?.matches || niveau() !== "complete")) { montee.prevue = false; if (montee.debut !== null) m.hauteur(1); }
+    etat.tourne = !apercu && !reduit?.matches && niveau() !== "aucune";
+    salir();
+  };
   reduit?.addEventListener?.("change", majMouvement);
   majMouvement();
+  // Montée prévue seulement au centre, en niveau complet et sans mouvement réduit ; le niveau « aucune » n'en plante aucune.
+  montee.prevue = !apercu && !reduit?.matches && niveau() === "complete" && !document.hidden;
 
   const surVisibilite = () => { etat.cache = document.hidden; salir(); };
   document.addEventListener("visibilitychange", surVisibilite);
 
-  // Thème : relire --accent quand <html data-theme> change.
+  // Thème : relire --accent quand <html data-theme> change ; data-animation relance majMouvement.
   const obsTheme = new MutationObserver(() => {
+    majMouvement();
     const c = lireAccent();
     if (c && c !== accent) { accent = c; m.couleurAccent(c); salir(); }
   });
-  obsTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  obsTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-animation"] });
 
   // Taille : suit la boîte.
   const dimensionner = (l: number, h: number) => {
@@ -232,6 +256,7 @@ export function creerRelief(
     maj(s) {
       if (etat.detruit) return;
       m.maj(s);
+      montee.sceneFaite = true;
       if (apercu) {
         retirerNoms();
         noms = s.lieux.map((l) => {
@@ -401,6 +426,7 @@ function moteurThree(boite: HTMLElement, perte: () => void): MoteurMinimal | nul
         }
       }
     },
+    hauteur(f) { groupe.scale.z = Math.max(0.001, f); },
     orienter(rotation, inclinaison, distance) {
       groupe.rotation.z = rotation;
       camera.position.set(0, -distance * Math.cos(inclinaison), distance * Math.sin(inclinaison));

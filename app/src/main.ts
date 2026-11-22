@@ -2,6 +2,7 @@
 import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";
 import "./theme.css";
+import { ecouterSysteme, lireChoix, NIVEAUX, niveau, poserChoix, suivreMouvement, systemeReduit, type Niveau } from "./mouvement";
 import { Magasin } from "./magasin";
 import { creerRelief } from "./holo/relief";
 import { Orbite } from "./orbite/orbite";
@@ -9,6 +10,9 @@ import { PLANS } from "./plans";
 import { Voyant, type PontTauri } from "./voyant";
 
 const THEMES = ["arcanique", "holographique"] as const;
+const LIBELLES_NIVEAU: Record<Niveau, string> = { complete: "complètes", legere: "légères", aucune: "aucune" };
+/** Durée de la classe passagère `allumage` : séquence d'allumage au lancement. */
+export const DUREE_ALLUMAGE_MS = 2200;
 const CLE_THEME = "campaign-console.theme";
 
 export interface Options {
@@ -37,10 +41,11 @@ function poserTheme(t: string) {
 
 export function demarrer(racine: HTMLElement, options: Options = {}): void {
   poserTheme(lireTheme());
+  suivreMouvement();
   racine.replaceChildren();
   const entete = document.createElement("header");
   entete.className = "entete";
-  entete.innerHTML = `<h1>Campaign Console</h1><div class="voyant-zone"></div><button type="button" class="petit bouton-theme">Thème</button>`;
+  entete.innerHTML = `<h1>Campaign Console</h1><div class="voyant-zone"></div><button type="button" class="petit bouton-animation"></button><button type="button" class="petit bouton-theme">Thème</button>`;
   racine.append(entete);
 
   const magasin = new Magasin();
@@ -55,6 +60,19 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
     majBouton();
   });
 
+  const boutonAnim = entete.querySelector<HTMLButtonElement>(".bouton-animation")!;
+  const majAnim = () => {
+    const bloque = systemeReduit();
+    boutonAnim.disabled = bloque;
+    boutonAnim.textContent = bloque ? "Animations : aucune (réglage Windows)" : `Animations : ${LIBELLES_NIVEAU[lireChoix()]}`;
+  };
+  majAnim();
+  boutonAnim.addEventListener("click", () => {
+    poserChoix(NIVEAUX[(NIVEAUX.indexOf(lireChoix()) + 1) % NIVEAUX.length]);
+    majAnim();
+  });
+  ecouterSysteme(majAnim);
+
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
   const cadre = document.createElement("div");
@@ -64,6 +82,10 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   zone.append(cadre);
   racine.append(zone);
   new Orbite(zone, PLANS, magasin, { centre: "carte", relief: creerRelief });
+  if (niveau() === "complete" && !document.hidden) {
+    racine.classList.add("allumage");
+    setTimeout(() => racine.classList.remove("allumage"), DUREE_ALLUMAGE_MS);
+  }
 
   if (options.interroger !== false) {
     voyant.brancher();
