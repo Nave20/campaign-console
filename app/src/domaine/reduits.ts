@@ -1,8 +1,8 @@
 // Formes réduites des plans : l'essentiel affiché en permanence sur chaque carte de l'orbite.
 import type { Campagne, Carte, Unites } from "../types";
-import { dateLongue, moisOuDate, pluriel } from "./dates";
+import { dateLongue, joursEntre, moisOuDate, pluriel } from "./dates";
 import { aDeclencher, prochainPresage } from "./fronts";
-import { statutEffectif } from "./reserve";
+import { couverture, statutEffectif } from "./reserve";
 
 export { statutEffectif };
 
@@ -61,11 +61,26 @@ export function resumeReserve({ c, u }: Donnees): ResumePlan {
   const date = c?.date_jeu || u.date_jeu;
   const statuts = Object.values(u.unites).map((x) => statutEffectif(x, date));
   const n = (s: string) => statuts.filter((x) => x === s).length;
-  const crises = c ? Object.keys(c.crises).length : 0;
   return {
     lignes: [`${pluriel(n("disponible"), "disponible", "disponibles")} · ${pluriel(n("engage"), "engagée", "engagées")}`],
-    chiffres: `${pluriel(statuts.length, "unité", "unités")} · ${pluriel(crises, "nuit de crise", "nuits de crise")}`,
+    chiffres: pluriel(statuts.length, "unité", "unités"),
   };
+}
+
+/** Nuits de crise : la prochaine (date en jeu ou après, puis `ordre`) et combien de ses menaces sont couvertes. */
+export function resumeCrises({ c, u }: Donnees): ResumePlan {
+  if (!c) return ATTENTE;
+  const toutes = Object.entries(c.crises);
+  const chiffres = pluriel(toutes.length, "nuit de crise", "nuits de crise");
+  const prochaine = toutes
+    .filter(([, cr]) => cr.date >= c.date_jeu)
+    .sort((a, b) => a[1].date.localeCompare(b[1].date) || a[1].ordre - b[1].ordre)[0];
+  if (!prochaine) return { lignes: ["Aucune nuit de crise à venir"], chiffres };
+  const [cid, cr] = prochaine;
+  const dj = joursEntre(c.date_jeu, cr.date);
+  const quand = dj === 0 ? "cette nuit" : `dans ${pluriel(dj, "jour", "jours")}`;
+  const k = u ? cr.menaces.filter((mn, i) => couverture(cid, i, mn, u.unites).etat === "couverte").length : 0;
+  return { lignes: [`Prochaine : ${cr.titre}`, `${quand} · ${pluriel(k, "menace couverte", "menaces couvertes")} sur ${cr.menaces.length}`], chiffres };
 }
 
 export function resumeCarte({ k }: Donnees): ResumePlan {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ajouterJours, borner, DATE_MIN, dateLongue, joursEntre, moisOuDate } from "./dates";
 import { acteDe, aDeclencher, enRetard, frontsTries, positionFrise, prochainPresage } from "./fronts";
-import { resumeCarte, resumeDecisions, resumeFactions, resumeFronts, resumeReserve } from "./reduits";
-import { campagne, front, presage } from "./essai";
+import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeFronts, resumeReserve } from "./reduits";
+import { campagne, crise, front, presage, unite } from "./essai";
 
 describe("dates", () => {
   it("borner et ajouter des jours", () => {
@@ -112,7 +112,25 @@ describe("formes réduites", () => {
     const c = campagne({ crises: { x: { titre: "Nuit", date: "2019-05-01", resume: "", ordre: 0, menaces: [] } } });
     const r = resumeReserve({ c, u, k: null });
     expect(r.lignes[0]).toBe("2 disponibles · 1 engagée");
-    expect(r.chiffres).toBe("3 unités · 1 nuit de crise");
+    expect(r.chiffres).toBe("3 unités");
+  });
+
+  it("resume_crises", () => {
+    const menace = (t: string, force: number) => ({ t, front: "", force });
+    const c = campagne({
+      date_jeu: "2019-04-20",
+      crises: {
+        c0: crise({ titre: "Passée", date: "2019-04-10", menaces: [] }),
+        c2: crise({ titre: "Nuit proche", date: "2019-04-23", menaces: [menace("M1", 1), menace("M2", 5)] }),
+      },
+    });
+    const u = { version: 1, date_jeu: "2019-04-20", unites: { a: unite({ nom: "A", force: 1, statut: "engage" as const, affectation: { crise: "c2", menace: 0 }, retour: "2019-05-01" }) } };
+    const r = resumeCrises({ c, u, k: null });
+    expect(r.lignes).toEqual(["Prochaine : Nuit proche", "dans 3 jours · 1 menace couverte sur 2"]);
+    expect(r.chiffres).toBe("2 nuits de crise");
+    const sans = campagne({ date_jeu: "2019-04-20", crises: { c0: crise({ date: "2019-04-10" }) } });
+    expect(resumeCrises({ c: sans, u: null, k: null }).lignes).toEqual(["Aucune nuit de crise à venir"]);
+    expect(resumeCrises({ c: null, u: null, k: null }).lignes[0]).toBe("En attente du serveur");
   });
 
   it("carte : lieux révélés", () => {

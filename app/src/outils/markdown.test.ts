@@ -60,4 +60,58 @@ describe("rendreMarkdown", () => {
     expect(c).toContain('data-note="a&quot;b&lt;c">a&quot;b&lt;c › S</button>');
     expect(c).not.toContain("<c");
   });
+  it("tableau_simple", () => {
+    expect(rendreMarkdown("| A | B |\n|---|:-:|\n| 1 | **2** |")).toBe(
+      '<div class="tableau"><table><thead><tr><th>A</th><th style="text-align:center">B</th></tr></thead>'
+      + '<tbody><tr><td>1</td><td style="text-align:center"><strong>2</strong></td></tr></tbody></table></div>');
+  });
+  it("tableau_lien_alias_et_barre_echappee", () => {
+    const h = rendreMarkdown("| Qui | Note |\n|---|---|\n| [[Jean Essai\\|Jean]] | a \\| b |");
+    expect(h).toContain('<button type="button" class="lien-note" data-note="Jean Essai">Jean</button>');
+    expect(h).toContain("<td>a | b</td>");
+    expect(h.match(/<td/g)).toHaveLength(2);
+  });
+  it("barres_sans_separateur_restent_du_texte", () => {
+    expect(rendreMarkdown("| a | b |\n| c | d |")).not.toContain("<table");
+  });
+  it("encadre_et_citation", () => {
+    expect(rendreMarkdown("> [!warning] Attention\n> **Texte**")).toBe(
+      '<aside class="encadre encadre-warning"><p class="encadre-titre">Attention</p><p><strong>Texte</strong></p></aside>');
+    expect(rendreMarkdown("> [!note]\n> x")).toContain('<p class="encadre-titre">Note</p>');
+    expect(rendreMarkdown("> cité")).toBe("<blockquote><p>cité</p></blockquote>");
+  });
+  it("listes_numerotees_et_imbriquees", () => {
+    expect(rendreMarkdown("1. a\n2. b")).toBe("<ol><li>a</li><li>b</li></ol>");
+    expect(rendreMarkdown("- a\n  - b\n- c")).toBe("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>");
+  });
+  it("titres_profonds_trait_code_et_dataview", () => {
+    expect(rendreMarkdown("#### T")).toBe("<h6>T</h6>");
+    expect(rendreMarkdown("a\n\n---\n\nb")).toBe("<p>a</p>\n<hr>\n<p>b</p>");
+    expect(rendreMarkdown("```\n<b>x</b>\n```")).toBe("<pre><code>&lt;b&gt;x&lt;/b&gt;</code></pre>");
+    expect(rendreMarkdown("```dataview\nTABLE x\n```")).toBe('<p class="doux">Requête Dataview : visible dans Obsidian.</p>');
+  });
+  it("en_ligne_code_surligne_barre_commentaire", () => {
+    expect(rendreMarkdown("`c` ==m== ~~d~~")).toBe("<p><code>c</code> <mark>m</mark> <del>d</del></p>");
+    expect(rendreMarkdown("a %%caché%% b")).toBe("<p>a  b</p>");
+    expect(rendreMarkdown("a\n%%\ncaché\n%%\nb")).not.toContain("caché");
+  });
+  it("entrees_hostiles_echappees", () => {
+    const entrees = [
+      "| h |\n|---|\n| <img src=x onerror=alert(1)> |",
+      '> [!a"onload=x] <b>t</b>',
+      '```"><script>\n<i>x</i>\n```',
+      "> > <script>x</script>",
+    ];
+    for (const e of entrees) {
+      const h = rendreMarkdown(e);
+      expect(h).toContain("&lt;");
+      for (const interdit of ["<img", "<script", "<b>", "<i>"]) expect(h).not.toContain(interdit);
+      expect(h).not.toMatch(/<[^>]*\son\w+=/);
+      expect(h).not.toContain("onload=x]");
+    }
+    expect(rendreMarkdown('> [!a"onload=x] t')).toContain('class="encadre encadre-aonloadx"');
+  });
+  it("code_en_ligne_protège_son_contenu", () => {
+    expect(rendreMarkdown("`**a** ==b==`")).toBe("<p><code>**a** ==b==</code></p>");
+  });
 });

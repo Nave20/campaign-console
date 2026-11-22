@@ -1,28 +1,22 @@
-// Plan Réserve ouvert : compteurs, nuits de crise, unités par groupe, formulaire « + Unité ».
+// Plan Réserve ouvert : compteurs, unités par groupe, formulaire « + Unité ».
 // Comportement repris de l'artefact « Rolling in the Deep » (renderReserve, openUnitForm, record).
 // Le formulaire est construit une seule fois ; seuls les blocs de contenu sont refaits à chaque mise à jour.
 import { defautApi, ErreurServeur, type Api } from "../api";
-import { DATE_MAX, DATE_MIN, dateLongue, joursEntre } from "../domaine/dates";
+import { DATE_MAX, DATE_MIN, dateLongue } from "../domaine/dates";
 import { nouvelId } from "../domaine/ids";
 import {
-  couverture, deployable, deplacer, engager, groupeDe, groupes, patchStatut, SANS_GROUPE, statutEffectif, STATUTS_UNITE, unitesTriees,
+  deployable, deplacer, groupeDe, groupes, patchStatut, SANS_GROUPE, statutEffectif, STATUTS_UNITE, unitesTriees,
 } from "../domaine/reserve";
 import type { Magasin } from "../magasin";
-import { cleFocus, esc, rendreFocus } from "../outils";
+import { cleFocus, esc, rendreFocus, ronds } from "../outils";
 import { creerReport } from "../outils/report";
-import type { Campagne, Carte, StatutUnite, Unite } from "../types";
+import type { Carte, StatutUnite, Unite } from "../types";
 import "./reserve.css";
 
-const MOTS_COUVERTURE = { personne: "Personne", insuffisant: "Insuffisant", couverte: "Couverte" } as const;
-const ZONES_RENDU = "#res-compteurs, #res-crises, #res-unites";
+const ZONES_RENDU = "#res-compteurs, #res-unites";
 
 function message(e: unknown): string {
   return e instanceof ErreurServeur ? e.message : String(e);
-}
-
-function ronds(n: number | undefined): string {
-  const f = Math.max(0, Math.min(4, Math.round(n ?? 0)));
-  return `<span class="ronds" role="img" aria-label="Puissance ${f}">${"●".repeat(f)}${"○".repeat(4 - f)}</span>`;
 }
 
 const SEUIL_GLISSE = 6; // px de mouvement avant qu'un appui devienne un glisser
@@ -56,7 +50,6 @@ export function ouvrirReserve(
   zone.innerHTML = `<div class="reserve">
     <div role="alert" class="erreur"></div>
     <details class="bloc" open><summary>Compteurs</summary><div id="res-compteurs" class="compteurs"></div></details>
-    <details class="bloc" open><summary>Nuits de crise</summary><div id="res-crises"></div></details>
     <details class="bloc" open><summary>Unités</summary>
       <p class="doux visibilite">Les joueurs voient ces fiches dans Foundry, notes et mission comprises.</p>
       <details class="formulaire"><summary>+ Unité</summary>
@@ -99,29 +92,6 @@ export function ouvrirReserve(
       ["À gagner", par("absent").length], ["Rangs vides", par("vide").length],
     ];
     q("#res-compteurs").innerHTML = kpi.map(([l, v]) => `<div class="kpi"><span class="l">${esc(l)}</span> <span class="v">${v}</span></div>`).join("");
-  };
-
-  const rendreCrises = (c: Campagne, us: [string, Unite][], unites: Record<string, Unite>) => {
-    const dispo = us.filter(([, u]) => statutEffectif(u, c.date_jeu) === "disponible");
-    const crises = Object.entries(c.crises).sort((a, b) => a[1].date.localeCompare(b[1].date) || a[1].ordre - b[1].ordre);
-    q("#res-crises").innerHTML = crises.map(([cid, cr]) => {
-      const dj = joursEntre(c.date_jeu, cr.date);
-      const quand = dj === 0 ? "Cette nuit" : dj < 0 ? "Passée" : `Dans ${dj} jour${dj > 1 ? "s" : ""}`;
-      const menaces = cr.menaces.map((mn, i) => {
-        const cov = couverture(cid, i, mn, unites);
-        const choix = dispo.filter(([, u]) => u.affectation?.crise !== cid);
-        const puce = mn.front && c.fronts[mn.front] ? `<span class="puce">${esc(c.fronts[mn.front].code)}</span>` : "";
-        return `<div class="menace"><div><div class="mt">${esc(mn.t)}</div>
-          <div class="mm">${puce}<span>Puissance requise ${ronds(mn.force)}</span><span>Engagée : ${cov.force}</span></div></div>
-          <span class="couv ${cov.etat}">${MOTS_COUVERTURE[cov.etat]}</span>
-          <div class="affectes">${cov.unites.map((id) => `<span class="puce-unite">${esc(unites[id].nom)} ${ronds(unites[id].force)}<button type="button" class="petit" data-retirer="${esc(id)}" aria-label="Retirer ${esc(unites[id].nom)}">×</button></span>`).join("")}
-            ${choix.length
-              ? `<select data-crise="${esc(cid)}" data-menace="${i}" aria-label="Engager une unité"><option value="">Engager une unité…</option>${choix.map(([id, u]) => `<option value="${esc(id)}">${esc(u.nom)} (puissance ${u.force ?? 0})</option>`).join("")}</select>`
-              : `<span class="doux">Plus aucune unité disponible.</span>`}</div></div>`;
-      }).join("");
-      return `<article class="crise${dj < 0 ? " passee" : ""}"><div class="entete-crise"><span class="titre-crise">${esc(cr.titre)}</span><span class="doux">${esc(dateLongue(cr.date))} · ${quand}</span></div>
-        ${cr.resume ? `<p>${esc(cr.resume)}</p>` : ""}<div class="menaces">${menaces || `<p class="doux">Aucune menace.</p>`}</div></article>`;
-    }).join("") || `<p class="doux">Aucune nuit de crise pour l'instant.</p>`;
   };
 
   const carte = (id: string, u: Unite, rang: number, taille: number, groupe: string, tous: string[], d: string) => {
@@ -170,7 +140,7 @@ export function ouvrirReserve(
     modifie = false;
     report.oublier();
     if (!c || !unites) {
-      for (const id of ["res-compteurs", "res-crises", "res-unites"]) q("#" + id).innerHTML = "";
+      for (const id of ["res-compteurs", "res-unites"]) q("#" + id).innerHTML = "";
       q("#res-compteurs").innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
       return;
     }
@@ -179,7 +149,6 @@ export function ouvrirReserve(
     const focus = cleFocus(zone);
     const us = unitesTriees(unites);
     rendreCompteurs(us, c.date_jeu);
-    rendreCrises(c, us, unites);
     rendreUnites(unites, c.date_jeu);
     const presents = new Set([...zone.querySelectorAll<HTMLElement>("textarea[data-mission]")].map((t) => "mission:" + t.dataset.mission));
     for (const cle of [...saisies.keys()]) if (!presents.has(cle)) saisies.delete(cle);
@@ -233,13 +202,6 @@ export function ouvrirReserve(
     if (!u) return;
     afficherErreur("");
     if (await ecrire(id, patchStatut(u, statut, date())) && statut === "perdu") await noter("", `${u.nom} : unité perdue`);
-  };
-
-  const engagerSur = async (id: string, cid: string, i: number) => {
-    const cr = m.campagne?.crises[cid];
-    if (!unite(id) || !cr?.menaces[i]) return;
-    afficherErreur("");
-    if (await ecrire(id, engager(cr, cid, i))) await noter(cr.menaces[i].front, `${unite(id)?.nom ?? id} engagée : ${cr.menaces[i].t}`);
   };
 
   const bouger = async (id: string, groupe: string, avant: string | null) => {
@@ -446,7 +408,6 @@ export function ouvrirReserve(
     if (!b || !zone.contains(b)) return;
     const d = b.dataset;
     report.apresClic();
-    if (d.retirer) return void changerStatut(d.retirer, "disponible");
     if (d.bouger && d.uid) return decaler(d.uid, Number(d.bouger));
     if (d.rappeler) {
       afficherErreur("");
@@ -466,7 +427,6 @@ export function ouvrirReserve(
     const el = e.target as HTMLElement;
     if (el instanceof HTMLSelectElement) {
       const d = el.dataset;
-      if (d.crise && el.value) return void engagerSur(el.value, d.crise, Number(d.menace));
       if (d.statutUnite) return void changerStatut(d.statutUnite, el.value as StatutUnite);
       if (d.groupeUnite) return void bouger(d.groupeUnite, el.value, null);
       if (d.deployer && el.value) {
