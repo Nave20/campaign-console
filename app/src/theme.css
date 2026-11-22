@@ -355,3 +355,6 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 :root[data-animation="aucune"] *,
 :root[data-animation="aucune"] *::before,
 :root[data-animation="aucune"] *::after { animation: none !important; transition: none !important; }
+
+@keyframes eclat { 0%, 25% { color: var(--clair); text-shadow: 0 0 10px var(--clair); } }
+:root[data-animation="complete"] .carte-plan .eclat { animation: eclat 1s ease-out; }

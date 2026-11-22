@@ -18,6 +18,8 @@ export const CRAN_DEGRES = 15;
 export const CRAN_JOURS_MAX = 6;
 /** Durée de la classe passagère `ecrit` sur la date. */
 export const DUREE_ECRIT_MS = 600;
+/** Durée de la classe passagère `eclat` sur une ligne de résumé qui change. */
+export const DUREE_ECLAT_MS = 1000;
 const ID_DECISIONS = "decisions";
 const NS = "http://www.w3.org/2000/svg";
 const RUNES = "ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ ᛗ ᛚ ᛜ ᛞ ᛟ ᛫ ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ";
@@ -58,6 +60,8 @@ export class Orbite {
   private minuterieOuverture: ReturnType<typeof setTimeout> | null = null;
   private minuterieEcrit: ReturnType<typeof setTimeout> | null = null;
   private htmlCentre = "";
+  private resumes = new Map<string, { textes: string[]; pret: boolean }>(); // dernier rendu des résumés, par plan
+  private minuteriesEclat = new Map<string, ReturnType<typeof setTimeout>>();
   private dateVue: string | null = null; // date montrée au MJ à l'accueil
   private rotationCran = 0;
   private derniereVersion: number | null | undefined = undefined;
@@ -169,6 +173,8 @@ export class Orbite {
     this.retirerOuverture();
     if (this.minuterieEcrit !== null) clearTimeout(this.minuterieEcrit);
     this.minuterieEcrit = null;
+    for (const t of this.minuteriesEclat.values()) clearTimeout(t);
+    this.minuteriesEclat.clear();
     this.fermerZone();
     this.finAbonnement();
     this.relief?.detruire();
@@ -283,12 +289,8 @@ export class Orbite {
   private rendreReduits() {
     this.majRelief();
     const d = this.donnees();
-    for (const p of this.plans) {
-      const r = p.resume(d);
-      const el = this.cartes.get(p.id)!.querySelector(".reduit")!;
-      el.innerHTML = r.lignes.map((l, i) => `<div class="${i === 0 ? "ligne-forte" : "ligne"}">${esc(l)}</div>`).join("")
-        + (r.chiffres ? `<div class="chiffres">${esc(r.chiffres)}</div>` : "");
-    }
+    const pret = this.magasin.campagne !== null && this.magasin.erreur === null;
+    for (const p of this.plans) this.rendreResume(p, d, pret);
     const c = this.magasin.campagne;
     let html: string;
     if (c?.date_jeu) {
@@ -302,6 +304,35 @@ export class Orbite {
       this.contenuCentre.innerHTML = html;
     }
     this.majDate();
+  }
+
+  /**
+   * Résumé d'une carte : `.reduit` est réécrit seulement si ses textes changent. Les lignes modifiées reçoivent `eclat`
+   * quand le rendu précédent et le courant sont prêts (campagne connue, pas d'erreur) ; la classe est retirée par minuterie.
+   */
+  private rendreResume(p: Plan, d: ReturnType<Orbite["donnees"]>, pret: boolean) {
+    const r = p.resume(d);
+    const textes = [...r.lignes, r.chiffres];
+    const avant = this.resumes.get(p.id);
+    if (avant && avant.textes.length === textes.length && avant.textes.every((t, i) => t === textes[i])) {
+      avant.pret = pret;
+      return;
+    }
+    this.resumes.set(p.id, { textes, pret });
+    const el = this.cartes.get(p.id)!.querySelector(".reduit")!;
+    const eclat = (i: number) => (avant?.pret && pret && avant.textes[i] !== textes[i] ? " eclat" : "");
+    const n = r.lignes.length;
+    el.innerHTML = r.lignes.map((l, i) => `<div class="${i === 0 ? "ligne-forte" : "ligne"}${eclat(i)}">${esc(l)}</div>`).join("")
+      + (r.chiffres ? `<div class="chiffres${eclat(n)}">${esc(r.chiffres)}</div>` : "");
+    const ancienne = this.minuteriesEclat.get(p.id);
+    if (ancienne !== undefined) clearTimeout(ancienne);
+    this.minuteriesEclat.delete(p.id);
+    if (el.querySelector(".eclat")) {
+      this.minuteriesEclat.set(p.id, setTimeout(() => {
+        for (const x of el.querySelectorAll(".eclat")) x.classList.remove("eclat");
+        this.minuteriesEclat.delete(p.id);
+      }, DUREE_ECLAT_MS));
+    }
   }
 
   /**

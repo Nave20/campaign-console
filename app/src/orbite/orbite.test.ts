@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GEO } from "../domaine/carte";
 import { campagne, carte, lieu, quartier, unite } from "../domaine/essai";
 import type { Relief, FabriqueRelief, OptionsRelief } from "../holo/relief";
 import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
 import type { Plan } from "../plans";
-import { DUREE_ECRIT_MS, DUREE_OUVERTURE_MS, Orbite } from "./orbite";
+import { DUREE_ECLAT_MS, DUREE_ECRIT_MS, DUREE_OUVERTURE_MS, Orbite } from "./orbite";
 import { dispositionAccueil, tailleCoeur } from "./disposition";
 
 const resume = () => ({ lignes: ["Essai"], chiffres: "" });
@@ -485,5 +485,54 @@ describe("Orbite : avance de la date", () => {
     m.appliquerUnites({ version: 2, unites: { u1: unite() }, date_jeu: "2019-04-20" });
     expect(date()).toBe(avant);
     o.detruire();
+  });
+});
+
+describe("Orbite : éclat d'une ligne qui change", () => {
+  const plans: Plan[] = [
+    { id: "p1", titre: "Plan 1", resume: (d) => ({ lignes: ["Fixe", d.c?.date_jeu ?? "attente"], chiffres: String(d.c?.version ?? "") }), ouvrir: () => () => {} },
+    { id: "p2", titre: "Plan 2", resume },
+  ];
+  const m = new Magasin();
+  const racine = document.createElement("div");
+  let o: Orbite;
+  beforeEach(() => { document.body.append(racine); }); // les quatre premiers tests s'enchaînent sur la même scène
+  it("eclat_pas_aux_premieres_donnees", () => {
+    o = new Orbite(racine, plans, m); // rendu « attente »
+    m.appliquer(campagne({ version: 1, date_jeu: "2019-04-20" }));
+    expect(document.querySelectorAll(".eclat")).toHaveLength(0);
+  });
+  it("eclat_sur_les_lignes_changees_seulement", () => {
+    m.appliquer(campagne({ version: 2, date_jeu: "2019-04-20" }));
+    const e = [...document.querySelectorAll(".carte-plan[data-plan=p1] .eclat")];
+    expect(e.map((x) => x.className)).toEqual(["chiffres eclat"]); // « Fixe » et la date n'ont pas changé
+  });
+  it("eclat_pas_apres_une_erreur", () => {
+    m.erreur = "Serveur injoignable";
+    m.appliquer(campagne({ version: 3, date_jeu: "2019-04-21" }));
+    m.erreur = null;
+    m.appliquer(campagne({ version: 4, date_jeu: "2019-04-22" }));
+    expect(document.querySelectorAll(".eclat")).toHaveLength(0);
+  });
+  it("resume_inchange_non_reconstruit", () => {
+    const avant = document.querySelector(".carte-plan[data-plan=p2] .ligne-forte"); // p2 : résumé constant
+    m.appliquer(campagne({ version: 5, date_jeu: "2019-04-23" }));
+    expect(document.querySelector(".carte-plan[data-plan=p2] .ligne-forte")).toBe(avant);
+    o.detruire();
+  });
+  it("eclat_retire_apres_la_duree", () => {
+    vi.useFakeTimers();
+    const m2 = new Magasin();
+    m2.appliquer(campagne({ version: 1, date_jeu: "2019-04-20" }));
+    const o2 = monter(plans, undefined, m2);
+    m2.appliquer(campagne({ version: 2, date_jeu: "2019-04-20" }));
+    expect(document.querySelectorAll(".eclat")).toHaveLength(1);
+    m2.appliquer(campagne({ version: 3, date_jeu: "2019-04-20" })); // nouvel éclat du même plan : une seule minuterie
+    vi.advanceTimersByTime(DUREE_ECLAT_MS);
+    expect(document.querySelectorAll(".eclat")).toHaveLength(0);
+    m2.appliquer(campagne({ version: 4, date_jeu: "2019-04-20" }));
+    o2.detruire();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });
