@@ -205,10 +205,7 @@ impl Index {
         }
         let e = self.notes.get(&cle).ok_or_else(|| "Note introuvable dans la vault.".to_string())?;
         // Chemin indexé (non canonique) pour l'interface, après contrôle du confinement.
-        let portrait = lien_portrait(&e.note)
-            .and_then(|lien| self.image(&lien))
-            .filter(|p| self.confiner(p).is_some())
-            .map(|p| p.to_string_lossy().into_owned());
+        let portrait = self.portrait_de(&cle).map(|p| p.to_string_lossy().into_owned());
         Ok(NoteComplete { chemin: cle, note: e.note.clone(), portrait })
     }
 
@@ -233,12 +230,32 @@ impl Index {
     pub fn portrait_a_copier(&self, chemin_note: &str) -> Result<PathBuf, String> {
         let n = self.note(chemin_note)?;
         let e = &self.notes[&n.chemin];
-        let lien = lien_portrait(&e.note).ok_or_else(|| "Cette note n'a pas de portrait.".to_string())?;
-        let image = self
-            .image(&lien)
-            .ok_or_else(|| format!("Portrait introuvable dans les dossiers d'images : {lien}"))?;
+        let lien = lien_portrait(&e.note).filter(|l| !l.trim().is_empty());
+        let image = self.portrait_choisi(&n.chemin).ok_or_else(|| match &lien {
+            Some(l) => format!("Portrait introuvable dans les dossiers d'images : {l}"),
+            None => "Cette note n'a pas de portrait.".to_string(),
+        })?;
         self.confiner(&image)
             .ok_or_else(|| "Portrait refusé : il sort des dossiers d'images.".to_string())
+    }
+
+    /// Image de la propriété `portrait` si elle se résout ; sinon image portant le nom de la note
+    /// (`jpg`, `jpeg`, `png`, `webp`, casse ignorée). Non confiné.
+    fn portrait_choisi(&self, cle: &str) -> Option<PathBuf> {
+        let e = self.notes.get(cle)?;
+        if let Some(p) = lien_portrait(&e.note).and_then(|l| self.image(&l)) {
+            return Some(p);
+        }
+        let fichier = cle.rsplit('/').next().unwrap_or(cle);
+        let nom = fichier.strip_suffix(".md").unwrap_or(fichier).to_lowercase();
+        ["jpg", "jpeg", "png", "webp"]
+            .iter()
+            .find_map(|ext| self.images.get(&format!("{nom}.{ext}")).cloned())
+    }
+
+    /// Portrait d'une note, confiné aux dossiers d'images (chemin indexé, non canonique).
+    fn portrait_de(&self, cle: &str) -> Option<PathBuf> {
+        self.portrait_choisi(cle).filter(|p| self.confiner(p).is_some())
     }
 
     /// Résout `[[X.jpg]]`, `![[X.jpg|200]]` ou un chemin simple, par nom de fichier seul.
@@ -485,6 +502,46 @@ mod tests {
         assert_eq!(idx.note("Projets/Sans Image.md").unwrap().portrait, None);
         assert_eq!(idx.image("![[Jean Essai.jpg|200]]"), Some(img.clone()));
         assert_eq!(idx.image("Jean Essai.jpg"), Some(img));
+    }
+
+    #[test]
+    fn portrait_de_secours_par_nom() {
+        let v = Vault::nouvelle("secours");
+        v.ecrire("Projets/Jean Essai.md", "---
+portrait: \"\"
+---
+");
+        v.ecrire("Projets/Anne Essai.md", "---
+portrait: \"[[Absente.jpg]]\"
+---
+");
+        v.ecrire("Projets/Paul Essai.md", "rien");
+        v.ecrire("Images/Jean Essai.JPG", "faux");
+        v.ecrire("Images/Anne Essai.png", "faux");
+        let jean = v.racine.join("Images").join("Jean Essai.JPG");
+        let anne = v.racine.join("Images").join("Anne Essai.png");
+        let mut idx = Index::new(&v.reglages());
+        idx.rafraichir();
+        assert_eq!(idx.note("Projets/Jean Essai.md").unwrap().portrait.as_deref(), Some(jean.to_string_lossy().as_ref()));
+        assert_eq!(idx.note("Projets/Anne Essai.md").unwrap().portrait.as_deref(), Some(anne.to_string_lossy().as_ref()));
+        assert_eq!(idx.note("Projets/Paul Essai.md").unwrap().portrait, None);
+        assert!(idx.portrait_a_copier("Projets/Jean Essai.md").is_ok());
+        assert!(idx.portrait_a_copier("Projets/Paul Essai.md").unwrap_err().contains("pas de portrait"));
+    }
+
+    #[test]
+    fn portrait_lie_prioritaire() {
+        let v = Vault::nouvelle("lie");
+        v.ecrire("Projets/Jean Essai.md", "---
+portrait: \"[[Autre Essai.jpg]]\"
+---
+");
+        v.ecrire("Images/Autre Essai.jpg", "faux");
+        v.ecrire("Images/Jean Essai.jpg", "faux");
+        let autre = v.racine.join("Images").join("Autre Essai.jpg");
+        let mut idx = Index::new(&v.reglages());
+        idx.rafraichir();
+        assert_eq!(idx.note("Projets/Jean Essai.md").unwrap().portrait.as_deref(), Some(autre.to_string_lossy().as_ref()));
     }
 
     #[test]
