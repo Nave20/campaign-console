@@ -15,6 +15,7 @@ function fauxMoteur(positions: ({ x: number; y: number } | null)[] = []) {
     tailles: [] as [number, number][],
     scenes: [] as SceneParis[],
     orient: [] as [number, number, number][],
+    hauteurs: [] as number[],
   };
   let perte: () => void = () => {};
   const moteur: MoteurMinimal = {
@@ -25,6 +26,7 @@ function fauxMoteur(positions: ({ x: number; y: number } | null)[] = []) {
     maj: (s) => { appels.scenes.push(s); },
     orienter: (r, i, d) => { appels.orient.push([r, i, d]); },
     projeter: () => positions,
+    hauteur: (f) => { appels.hauteurs.push(f); },
   };
   const fabrique = (p: () => void) => { perte = p; return moteur; };
   return { appels, fabrique, perdre: () => perte() };
@@ -369,5 +371,59 @@ describe("creerRelief", () => {
     expect(boite.querySelectorAll("span.nom-lieu").length).toBe(1);
     r.detruire();
     expect(boite.querySelectorAll("span.nom-lieu").length).toBe(0);
+  });
+});
+
+describe("montée à l'allumage", () => {
+  it("montee_au_centre", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "complete";
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(1);
+    expect(dernier(appels.hauteurs)).toBe(0);
+    images(90);
+    expect(dernier(appels.hauteurs)).toBeGreaterThan(0);
+    expect(dernier(appels.hauteurs)).toBeLessThan(1);
+    images(60);
+    expect(dernier(appels.hauteurs)).toBe(1);
+    const n = appels.hauteurs.length;
+    images(10);
+    expect(appels.hauteurs).toHaveLength(n);
+    r.detruire();
+  });
+
+  it("montee_finie_d_un_coup_apres_une_pause", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "complete";
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(1);
+    r.pause(true);
+    horloge += 5000;
+    r.pause(false);
+    images(1);
+    expect(dernier(appels.hauteurs)).toBe(1);
+    r.detruire();
+  });
+
+  it("pas_de_montee_en_apercu", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "complete";
+    const r = creerRelief(boite, { mode: "apercu" }, fabrique)!;
+    r.maj(SCENE);
+    images(100);
+    expect(appels.hauteurs).toEqual([]);
+    r.detruire();
+  });
+
+  it("pas_de_montee_hors_niveau_complet", () => {
+    const { appels, fabrique } = fauxMoteur();
+    document.documentElement.dataset.animation = "legere";
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(100);
+    expect(appels.hauteurs).toEqual([]);
+    r.detruire();
   });
 });
