@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lireChoix, niveau, niveauEffectif, poserChoix, rejouer, suivreMouvement } from "./mouvement";
+import { lireChoix, niveau, niveauEffectif, oublierChoixEnMemoire, poserChoix, rejouer, suivreMouvement } from "./mouvement";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   delete document.documentElement.dataset.animation;
   localStorage.clear();
+  oublierChoixEnMemoire();
 });
 
 describe("mouvement", () => {
@@ -72,5 +73,13 @@ describe("mouvement", () => {
     poserChoix("complete");
     expect(document.documentElement.dataset.animation).toBe("aucune");
     expect(lireChoix()).toBe("complete");
+  });
+
+  it("choix_garde_sans_stockage", () => {
+    const casse = () => { throw new Error("indisponible"); };
+    vi.stubGlobal("localStorage", { getItem: casse, setItem: casse });
+    poserChoix("aucune");
+    expect(lireChoix()).toBe("aucune");
+    expect(document.documentElement.dataset.animation).toBe("aucune");
   });
 });

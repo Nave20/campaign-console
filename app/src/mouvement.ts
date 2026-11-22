@@ -16,8 +16,16 @@ export function niveau(): Niveau {
   return NIVEAUX.find((n) => n === v) ?? "complete";
 }
 
-/** Choix enregistré de l'utilisateur ; « complete » si absent, inconnu ou stockage indisponible. */
+let enMemoire: Niveau | null = null;
+
+/** Oublie le choix gardé en mémoire (tests seulement). */
+export function oublierChoixEnMemoire(): void {
+  enMemoire = null;
+}
+
+/** Choix de l'utilisateur : mémoire de la séance, sinon stockage ; « complete » à défaut. */
 export function lireChoix(): Niveau {
+  if (enMemoire) return enMemoire;
   try {
     const v = localStorage.getItem(CLE);
     return NIVEAUX.find((n) => n === v) ?? "complete";
@@ -35,14 +43,15 @@ function appliquer(): void {
   document.documentElement.dataset.animation = niveauEffectif(lireChoix(), systemeReduit());
 }
 
-/** Enregistre le choix et met data-animation à jour tout de suite. */
+/** Enregistre le choix (aussi en mémoire) et met data-animation à jour tout de suite. */
 export function poserChoix(n: Niveau): void {
+  enMemoire = n;
   try {
     localStorage.setItem(CLE, n);
   } catch {
-    // stockage indisponible : le choix vaut pour cette session seulement
+    // stockage indisponible : le choix vaut pour la séance, gardé en mémoire
   }
-  document.documentElement.dataset.animation = niveauEffectif(n, systemeReduit());
+  appliquer();
 }
 
 /** Appelle `f` quand le réglage système change ; renvoie l'arrêt. */
