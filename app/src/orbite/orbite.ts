@@ -12,7 +12,7 @@ import { dispositionAccueil, dispositionOuverte, tailleCoeur, type Rect } from "
 /** Touches 1 à 9 : les neuf premiers plans de la liste. */
 const TOUCHES_MAX = 9;
 /** Durée de la classe passagère `ouverture` : fondu du résumé puis apparition du plan. */
-export const DUREE_OUVERTURE_MS = 900;
+export const DUREE_OUVERTURE_MS = 1000;
 /** Rotation de l'anneau par jour de jeu écoulé, et plafond de jours pris en compte d'un coup. */
 export const CRAN_DEGRES = 15;
 export const CRAN_JOURS_MAX = 6;

@@ -145,14 +145,14 @@ export function creerRelief(
   const reduit = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   const majMouvement = () => {
     // Passage à « aucune » ou mouvement réduit en cours de montée : le relief reste à sa hauteur finale.
-    if (montee.prevue && (reduit?.matches || niveau() === "aucune")) { montee.prevue = false; if (montee.debut !== null) m.hauteur(1); }
+    if (montee.prevue && (reduit?.matches || niveau() !== "complete")) { montee.prevue = false; if (montee.debut !== null) m.hauteur(1); }
     etat.tourne = !apercu && !reduit?.matches && niveau() !== "aucune";
     salir();
   };
   reduit?.addEventListener?.("change", majMouvement);
   majMouvement();
   // Montée prévue seulement au centre, en niveau complet et sans mouvement réduit ; le niveau « aucune » n'en plante aucune.
-  montee.prevue = !apercu && !reduit?.matches && niveau() === "complete";
+  montee.prevue = !apercu && !reduit?.matches && niveau() === "complete" && !document.hidden;
 
   const surVisibilite = () => { etat.cache = document.hidden; salir(); };
   document.addEventListener("visibilitychange", surVisibilite);

@@ -426,4 +426,29 @@ describe("montée à l'allumage", () => {
     expect(appels.hauteurs).toEqual([]);
     r.detruire();
   });
+  it("pas_de_montee_si_fenetre_cachee_au_lancement", () => {
+    const { appels, fabrique } = fauxMoteur();
+    cache = true;
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    cache = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    images(100);
+    expect(appels.hauteurs).toEqual([]);
+    r.detruire();
+  });
+  it("montee_finie_si_le_niveau_passe_a_legere", async () => {
+    const { appels, fabrique } = fauxMoteur();
+    const r = creerRelief(boite, { mode: "centre" }, fabrique)!;
+    r.maj(SCENE);
+    images(80); // montée en cours
+    document.documentElement.dataset.animation = "legere";
+    await Promise.resolve(); // observateur de data-animation
+    images(1);
+    expect(dernier(appels.hauteurs)).toBe(1);
+    const n = appels.hauteurs.length;
+    images(30);
+    expect(appels.hauteurs).toHaveLength(n);
+    r.detruire();
+  });
 });
