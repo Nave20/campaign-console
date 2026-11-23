@@ -342,6 +342,19 @@ class TestMCP(unittest.TestCase):
         self.assertNotIn("isError", r)
         self.assertEqual(self.m.lire()["occupants"][oid]["rang"], 5)
 
+    def test_magasin_modifier_occupant(self):
+        oid = self.m.placer_occupant({"force": "f1", "sous_groupe": "", "rang": 3, "nom": "A", "nature": "pnj"})
+        v = self.m.lire()["version"]
+        for champs in ({"rang": 4}, {"force": "f1"}, {"sous_groupe": ""}):
+            with self.assertRaises(ValueError) as c:
+                self.m.modifier_occupant(oid, champs)
+            self.assertIn("deplacer_occupant", str(c.exception))
+        with self.assertRaises(ValueError):
+            self.m.modifier_occupant("o-inconnu", {"role": "x"})
+        self.assertEqual(self.m.lire()["version"], v)
+        c = self.m.modifier_occupant(oid, {"role": "Chef"})
+        self.assertEqual((c["version"], c["occupants"][oid]["role"]), (v + 1, "Chef"))
+
     def test_mcp_outils_annotes(self):
         par_nom = {o["name"]: o for o in OUTILS}
         for nom in ("lire_forces", "lire_campagne"):

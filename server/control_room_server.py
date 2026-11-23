@@ -300,6 +300,20 @@ class Magasin:
             self._ecrire(d)
         return oid
 
+    def modifier_occupant(self, oid: str, champs: dict) -> dict:
+        """Modifie les champs d'un occupant sans toucher aux places ; renvoie campagne()."""
+        with self._verrouille():
+            d = self._lire()
+            actuel = d["occupants"].get(oid)
+            if actuel is None:
+                raise ValueError(f"occupant : inconnu ({oid})")
+            if {"force", "sous_groupe", "rang"} & set(champs):
+                raise ValueError("force, sous_groupe, rang : utilise deplacer_occupant (modifier_occupant ne touche pas aux places)")
+            d["occupants"][oid] = forces.valider_occupant({**actuel, **champs}, d["forces"])
+            d["version"] += 1
+            self._ecrire(d)
+        return self.campagne()
+
     def retirer_occupant(self, oid: str, place: str) -> dict:
         """Retire un occupant (place « liberer » ou « supprimer ») ; renvoie campagne()."""
         return self._operation_forces(forces.retirer, oid, place)
@@ -1004,13 +1018,7 @@ def traiter_mcp(magasin: Magasin, message: dict):
                 oid = magasin.placer_occupant(args, mode)
                 donnees = {"id": oid, "occupant": magasin.lire()["occupants"][oid]}
             elif nom == "modifier_occupant":
-                oid = args.pop("id", "")
-                actuel = magasin.lire()["occupants"].get(oid)
-                if actuel is None:
-                    raise ValueError(f"occupant : inconnu ({oid})")
-                if {"force", "sous_groupe", "rang"} & set(args):
-                    raise ValueError("force, sous_groupe, rang : utilise deplacer_occupant (modifier_occupant ne touche pas aux places)")
-                donnees = magasin.ecrire_document("occupants", oid, {**actuel, **args})
+                donnees = magasin.modifier_occupant(args.pop("id", ""), args)
             elif nom == "retirer_occupant":
                 c = champs_connus("retirer_occupant", args, {"id", "place"})
                 donnees = magasin.retirer_occupant(c.get("id", ""), c.get("place"))
