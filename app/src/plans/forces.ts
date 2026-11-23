@@ -95,7 +95,7 @@ export function ouvrirForces(
 
   const rendreEnsemble = () => {
     const c = m.campagne!;
-    const bs = barres(c, groupe!);
+    const bs = barres(c, groupe!, fiches());
     const max = Math.max(1, ...bs.map((b) => b.total));
     const legende = (bs[0]?.segments ?? []).map((s, i) =>
       `<span><i class="frc-seg" data-i="${i % 3}"></i>${esc(s.libelle)}</span>`).join("");
@@ -182,12 +182,30 @@ export function ouvrirForces(
           return `<button type="button" class="frc-maison" data-sg="${esc(s)}" aria-pressed="${s === sg}"><b>${esc(s)}</b><span>${effectif(k)} · ${n.fiches} fiches · ${n.libres} libres</span></button>`;
         }).join("")}</div>` : "";
 
+    const pion = (o: Occupant) =>
+      `<span class="frc-pion" data-etat="${etatPion(o, fs)}" title="${esc(nomDe(o))}${tout ? ` · ${esc(o.sous_groupe)}` : ""}"></span>`;
+    const pionsLibres = (n: number, maison: string) =>
+      `<span class="frc-pion" data-etat="libre" title="Place libre${maison ? ` · ${esc(maison)}` : ""}"></span>`.repeat(n);
+    const parMaison = tout ? f.sous_groupes.map((s) => [s, casesDe(c, fid, s)] as const) : [];
+    /** Pions d'un rang et places libres visibles ; sur « Tout l'… », maison par maison (occupants puis places libres). */
+    const pionsDe = (k: Case): { html: string; libres: number } => {
+      if (!tout) return { html: k.occupants.map(([, o]) => pion(o)).join("") + pionsLibres(Math.max(0, k.libres), ""), libres: Math.max(0, k.libres) };
+      let html = "";
+      let libres = 0;
+      for (const [s, ks] of parMaison) {
+        const km = ks.find((x) => x.rang === k.rang);
+        if (!km) continue;
+        const n = Math.max(0, km.libres);
+        html += km.occupants.map(([, o]) => pion(o)).join("") + pionsLibres(n, s);
+        libres += n;
+      }
+      html += k.occupants.filter(([, o]) => !f.sous_groupes.includes(o.sous_groupe)).map(([, o]) => pion(o)).join("");
+      return { html, libres };
+    };
+
     const pyramide = cases.map((k) => {
-      const occ = tries(k);
-      const libres = Math.max(0, k.libres);
-      const pions = occ.map(([, o]) =>
-        `<span class="frc-pion" data-etat="${etatPion(o, fs)}" title="${esc(nomDe(o))}${tout ? ` · ${esc(o.sous_groupe)}` : ""}"></span>`).join("")
-        + `<span class="frc-pion" data-etat="libre" title="Place libre"></span>`.repeat(libres);
+      const occ = k.occupants;
+      const { html: pions, libres } = pionsDe(k);
       const places = modifPlaces && !placesBloquees
         ? `<span class="frc-places"><button type="button" class="petit" data-places="-1" data-prang="${k.rang}" aria-label="Une place de moins au rang ${k.rang}">−</button><button type="button" class="petit" data-places="1" data-prang="${k.rang}" aria-label="Une place de plus au rang ${k.rang}">+</button></span>` : "";
       const alertes = lesEcarts.filter((e) => e.rang === k.rang)
@@ -202,12 +220,13 @@ export function ouvrirForces(
     let liste = `<p class="doux">Clique sur un rang pour voir qui s'y trouve.</p>`;
     const kOuvert = cases.find((k) => k.rang === rangOuvert);
     if (kOuvert) {
-      const libres = Math.max(0, kOuvert.libres);
+      const libres = pionsDe(kOuvert).libres;
       liste = `<h3>${rangDe(kOuvert.rang)}</h3>
         <ul class="frc-personnes">${tries(kOuvert).map(([id, o]) => ligneOccupant(id, o, f, tout, fs)).join("")}</ul>
         ${libres ? `<div class="frc-libres"><span>${libres} ${libres > 1 ? "places libres" : "place libre"}${sg ? ` chez ${esc(sg)}` : ""}</span>
-          <button type="button" class="petit" data-demande>Demander une fiche à Claude</button>
-          <button type="button" class="petit" data-ajouter="${kOuvert.rang}">Ajouter un nom</button></div>` : ""}
+          ${tout ? `<span class="frc-avis">Choisis une maison pour demander une fiche ou ajouter un nom</span>`
+            : `<button type="button" class="petit" data-demande>Demander une fiche à Claude</button>
+          <button type="button" class="petit" data-ajouter="${kOuvert.rang}">Ajouter un nom</button>`}</div>` : ""}
         ${brouillon?.cle === `a:${kOuvert.rang}` ? formulaire(brouillon, f) : ""}`;
     }
 
@@ -473,9 +492,20 @@ export function ouvrirForces(
   };
 
   const surTouche = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !surcouche.hidden) {
+    if (surcouche.hidden) return;
+    if (e.key === "Escape") {
       e.preventDefault();
       fermerFiche();
+    } else if (e.key === "Tab") {
+      // Fenêtre modale : Tab et Maj+Tab restent dans la fiche.
+      const f = [...surcouche.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+        .filter((x) => !x.hasAttribute("disabled"));
+      if (!f.length) return;
+      const [premier, dernier] = [f[0], f[f.length - 1]];
+      const a = document.activeElement;
+      const dedans = a instanceof HTMLElement && f.includes(a);
+      if (e.shiftKey && (!dedans || a === premier)) { e.preventDefault(); dernier.focus(); }
+      else if (!e.shiftKey && (!dedans || a === dernier)) { e.preventDefault(); premier.focus(); }
     }
   };
 

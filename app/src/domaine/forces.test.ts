@@ -131,6 +131,15 @@ describe("barres", () => {
     expect(b.libres).toBe(4);
     expect(b.fiches).toBe(0);
   });
+  it("fiches de la vault : une note absente ne compte pas", () => {
+    const p = perso({ chemin: "Fiches/la.md" });
+    const c = campagne({
+      forces: { f1: force({ groupe: "G" }) },
+      occupants: { a: occupant({ note: "Fiches/la.md" }), b: occupant({ note: "Fiches/absente.md" }) },
+    });
+    expect(barres(c, "G")[0].fiches).toBe(2);
+    expect(barres(c, "G", fiches(p))[0].fiches).toBe(1);
+  });
   it("repli : un segment par rang pour une autre base", () => {
     const c = campagne({ forces: { f1: force({ groupe: "G", rang_base: 8, places: { "": { "8": 1, "9": 2 } } }) } });
     const segs = barres(c, "G")[0].segments;

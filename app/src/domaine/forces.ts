@@ -85,7 +85,8 @@ export interface Barre {
   libres: number;
 }
 
-export function barres(c: Campagne, groupe: string): Barre[] {
+/** `fiches` : fiches de la vault, pour compter les pions « fiche » comme le détail (null : vault inconnue). */
+export function barres(c: Campagne, groupe: string, fiches: Fiches = null): Barre[] {
   return Object.entries(c.forces)
     .filter(([, f]) => f.groupe === groupe)
     .sort(([, a], [, b]) => a.ordre - b.ordre)
@@ -102,7 +103,7 @@ export function barres(c: Campagne, groupe: string): Barre[] {
               { libelle: "Mages", n: somme((r) => r === 3) },
             ]
           : cases.map((k) => ({ libelle: `${f.rang_nom} ${k.rang}`, n: k.places }));
-      const k = compteurs(cases, null);
+      const k = compteurs(cases, fiches);
       return { forceId, nom: f.nom, segments, total, fiches: k.fiches, libres: k.libres };
     });
 }

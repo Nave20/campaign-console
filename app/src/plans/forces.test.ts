@@ -356,6 +356,45 @@ describe("plan Forces", () => {
     expect(document.activeElement).toBe(zone.querySelector("a[data-fiche]"));
   });
 
+  it("le focus reste dans la surcouche", async () => {
+    const { zone } = await ouvert();
+    rang(zone, 4).click();
+    zone.querySelector<HTMLAnchorElement>("a[data-fiche]")!.click();
+    await attendre();
+    const fermer = document.activeElement as HTMLElement;
+    expect(fermer.textContent).toBe("Fermer");
+    for (const shiftKey of [false, true]) {
+      const ev = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      fermer.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(fermer);
+    }
+  });
+
+  it("sur Tout, demander et ajouter exigent une maison", async () => {
+    const { zone } = await ouvert();
+    rang(zone, 3).click();
+    expect(texte(zone.querySelector(".frc-libres") as HTMLElement)).toContain("Choisis une maison");
+    expect(zone.querySelector("[data-demande]")).toBeNull();
+    expect(zone.querySelector("[data-ajouter]")).toBeNull();
+  });
+
+  it("sur Tout, les places libres sont rangées par maison", async () => {
+    const { zone } = await ouvert();
+    const titres = [...zone.querySelectorAll<HTMLElement>("[data-ligne='3'] .frc-pion")].map((p) => p.title);
+    expect(titres).toEqual([
+      "Sans nom · Aube", "Place libre · Aube", "Place libre · Aube", "Paul Exemple · Crépuscule", "Place libre · Crépuscule",
+    ]);
+  });
+
+  it("la barre et le détail comptent les mêmes fiches", async () => {
+    const sansIris = vi.fn(async (cmd: string, args?: object) =>
+      cmd === "vault_personnages" ? PERSONNAGES.filter((p) => p.chemin !== "Fiches/Iris.md") : appelFactice()(cmd, args));
+    const { zone } = await ouvert("Ordre d'Essai", sansIris);
+    expect(texte(bouton(zone, "Ordre d'Essai") as HTMLElement)).toContain("0 fiches");
+    expect(texte(zone.querySelector(".frc-bilan div") as HTMLElement)).toBe("0avec fiche");
+  });
+
   it("à part en lecture seule", async () => {
     const { zone } = await ouvert("Cercle d'Essai");
     expect(texte(zone.querySelector(".frc-apart") as HTMLElement)).toContain("Ermite fictif");
