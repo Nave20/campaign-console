@@ -121,7 +121,8 @@ describe("plan Forces", () => {
     b.click();
     expect(zone.querySelector(".frc-detail h2")!.textContent).toBe("Ordre d'Essai");
     expect(bouton(zone, "Ordre d'Essai").getAttribute("aria-pressed")).toBe("true");
-    expect(texte(zone)).toContain("Tout l'Ordre d'Essai");
+    expect(texte(zone)).toContain("Tout : Ordre d'Essai");
+    expect(texte(zone)).not.toContain("Tout l'");
     bouton(zone, "Groupe B").click();
     expect(texte(zone)).toContain("Bande d'ailleurs");
   });
@@ -187,6 +188,44 @@ describe("plan Forces", () => {
     expect(api.ecrireDocument).toHaveBeenCalledWith("occupants", "o3", { ...OCCUPANTS.o3, role: "Gardien" });
     expect(api.deplacerOccupant).toHaveBeenCalledWith("o3", 4, "Crépuscule");
     expect(zone.querySelector("form.frc-form")).toBeNull();
+  });
+
+  it("une maison trop pleine ne cache pas les places libres d'une autre ; mages = places partout", async () => {
+    const { zone, m, c } = await ouvert();
+    // Aube : 5 occupants pour 3 places au rang 3 (−2) ; Crépuscule : 1 place libre au rang 3.
+    const plus = Object.fromEntries([1, 2, 3, 4].map((i) => [`x${i}`, occupant({ sous_groupe: "Aube", nom: `Extra ${i}` })]));
+    m.appliquer({ ...c, version: 2, occupants: { ...OCCUPANTS, ...plus } });
+    const bilan = zone.querySelector(".frc-bilan")!.textContent!.replace(/\s+/g, " ");
+    expect(bilan).toContain("1places libres");
+    const barre = texte(zone.querySelector<HTMLElement>('.frc-barre[data-force="ordre"]')!);
+    expect(barre).toContain("6 mages");
+    expect(barre).toContain("· 1 libres");
+    expect(zone.querySelector(".frc-detail-tete .doux")!.textContent).toBe("6 mages");
+    expect(texte(zone.querySelector<HTMLElement>(".frc-maison[data-tout]")!)).toContain("6 mages");
+    expect(texte(zone.querySelector<HTMLElement>('.frc-maison[data-sg="Aube"]')!)).toContain("4 ·");
+  });
+
+  it("le champ rang va du rang de base à 13", async () => {
+    const { zone } = await ouvert();
+    rang(zone, 3).click();
+    parLabel<HTMLButtonElement>(zone, "Modifier Paul Exemple").click();
+    expect(champ(zone, "rang").min).toBe("3");
+    expect(champ(zone, "rang").max).toBe("13");
+  });
+
+  it("la liste des fiches n'offre pas une fiche liée à un autre occupant", async () => {
+    const { zone } = await ouvert();
+    rang(zone, 3).click();
+    parLabel<HTMLButtonElement>(zone, "Modifier Paul Exemple").click();
+    const options = [...champ<HTMLSelectElement>(zone, "note").options].map((o) => o.textContent);
+    expect(options).not.toContain("Iris Témoin");
+    expect(options).toContain("Lou Candidat");
+    bouton(zone, "Annuler").click();
+    rang(zone, 4).click();
+    parLabel<HTMLButtonElement>(zone, "Modifier Iris Témoin").click();
+    const note = champ<HTMLSelectElement>(zone, "note");
+    expect([...note.options].map((o) => o.textContent)).toContain("Iris Témoin");
+    expect(note.value).toBe("Fiches/Iris.md");
   });
 
   it("le formulaire filtre les fiches de la vault", async () => {

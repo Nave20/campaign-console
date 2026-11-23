@@ -76,6 +76,20 @@ export function compteurs(cases: Case[], fiches: Fiches) {
   return r;
 }
 
+/** Compteurs d'une force (sg null) ou d'une maison. Sur toute une force à maisons, les places libres se comptent
+ * maison par maison : une maison trop pleine ne cache pas les places libres d'une autre. */
+export function compteursDe(c: Campagne, forceId: string, sg: string | null, fiches: Fiches) {
+  const r = compteurs(casesDe(c, forceId, sg), fiches);
+  const f = c.forces[forceId];
+  if (f && sg === null && f.sous_groupes.length) {
+    r.libres = f.sous_groupes.reduce((s, m) => s + compteurs(casesDe(c, forceId, m), null).libres, 0);
+  }
+  return r;
+}
+
+/** Nombre de places (le « N mages » des barres, de l'en-tête et des maisons). */
+export const placesDe = (cases: Case[]) => cases.reduce((s, k) => s + k.places, 0);
+
 export interface Barre {
   forceId: string;
   nom: string;
@@ -92,7 +106,7 @@ export function barres(c: Campagne, groupe: string, fiches: Fiches = null): Barr
     .sort(([, a], [, b]) => a.ordre - b.ordre)
     .map(([forceId, f]) => {
       const cases = casesDe(c, forceId, null);
-      const total = cases.reduce((s, k) => s + k.places, 0);
+      const total = placesDe(cases);
       const somme = (garde: (rang: number) => boolean) =>
         cases.filter((k) => garde(k.rang)).reduce((s, k) => s + k.places, 0);
       const segments =
@@ -103,7 +117,7 @@ export function barres(c: Campagne, groupe: string, fiches: Fiches = null): Barr
               { libelle: "Mages", n: somme((r) => r === 3) },
             ]
           : cases.map((k) => ({ libelle: `${f.rang_nom} ${k.rang}`, n: k.places }));
-      const k = compteurs(cases, fiches);
+      const k = compteursDe(c, forceId, null, fiches);
       return { forceId, nom: f.nom, segments, total, fiches: k.fiches, libres: k.libres };
     });
 }

@@ -4,7 +4,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { defautApi, ErreurServeur, type Api } from "../api";
 import {
-  barres, candidats, casesDe, compteurs, demandeFiche, ecarts, etatPion, normaliser, type Case, type Fiches,
+  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, normaliser, placesDe, type Case, type Fiches,
 } from "../domaine/forces";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, estChamp, rendreFocus } from "../outils";
@@ -44,8 +44,6 @@ function message(e: unknown): string {
 }
 
 const nomDe = (o: Occupant) => o.nom.trim() || "Sans nom";
-/** Pions visibles d'une liste de cases : occupants et places libres (un excédent n'ajoute pas de place). */
-const effectif = (cases: Case[]) => cases.reduce((s, k) => s + k.occupants.length + Math.max(0, k.libres), 0);
 
 export function ouvrirForces(
   zone: HTMLElement, m: Magasin, api: Api = defautApi, appel: Appel = appelTauri,
@@ -111,7 +109,11 @@ export function ouvrirForces(
 
   const optionsFiches = (b: Brouillon) => {
     const filtre = normaliser(b.recherche);
-    const ps = (personnages ?? []).filter((p) => p.chemin === b.note || !filtre || normaliser(p.titre).includes(filtre));
+    // une fiche liée à un autre occupant n'est pas proposée (le serveur la refuserait)
+    const prises = new Set(Object.entries(m.campagne?.occupants ?? {})
+      .filter(([id, o]) => o.note && !(b.mode === "modifier" && id === b.id)).map(([, o]) => o.note));
+    const ps = (personnages ?? []).filter((p) => p.chemin === b.note
+      || (!prises.has(p.chemin) && (!filtre || normaliser(p.titre).includes(filtre))));
     return `<option value="">Aucune fiche</option>` + ps.map((p) =>
       `<option value="${esc(p.chemin)}"${p.chemin === b.note ? " selected" : ""}>${esc(p.titre)}</option>`).join("");
   };
@@ -128,7 +130,7 @@ export function ouvrirForces(
         ? `<input type="search" data-champ="recherche" value="${esc(b.recherche)}" placeholder="Filtrer les fiches" aria-label="Filtrer les fiches">
            <select data-champ="note" aria-label="Fiche liée">${optionsFiches(b)}</select>`
         : vaultAbsente()}</label>
-      <label>Rang <input type="number" data-champ="rang" value="${esc(b.rang)}" min="0" max="10" step="1"></label>
+      <label>Rang <input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1"></label>
       ${f.sous_groupes.length ? `<label>Maison <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
         `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
       ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}
@@ -170,16 +172,16 @@ export function ouvrirForces(
     const rangDe = (r: number) => `${esc(f.rang_nom)} ${r}`;
     const ordreSg = (o: Occupant) => f.sous_groupes.indexOf(o.sous_groupe);
     const tries = (k: Case) => (tout ? [...k.occupants].sort((a, b) => ordreSg(a[1]) - ordreSg(b[1])) : k.occupants);
-    const k4 = compteurs(cases, fs);
+    const k4 = compteursDe(c, fid, sg, fs);
     const lesEcarts = ecarts(c, fid, fs).filter((e) => sg === null || e.sous_groupe === sg);
     const placesBloquees = modifPlaces && tout;
 
     const maisons = aMaisons ? `<div class="frc-maisons">
-        <button type="button" class="frc-maison" data-tout aria-pressed="${sg === null}"><b>Tout l'${esc(f.nom)}</b><span>${effectif(casesDe(c, fid, null))} mages</span></button>
+        <button type="button" class="frc-maison" data-tout aria-pressed="${sg === null}"><b>Tout : ${esc(f.nom)}</b><span>${placesDe(casesDe(c, fid, null))} mages</span></button>
         ${f.sous_groupes.map((s) => {
           const k = casesDe(c, fid, s);
           const n = compteurs(k, fs);
-          return `<button type="button" class="frc-maison" data-sg="${esc(s)}" aria-pressed="${s === sg}"><b>${esc(s)}</b><span>${effectif(k)} · ${n.fiches} fiches · ${n.libres} libres</span></button>`;
+          return `<button type="button" class="frc-maison" data-sg="${esc(s)}" aria-pressed="${s === sg}"><b>${esc(s)}</b><span>${placesDe(k)} · ${n.fiches} fiches · ${n.libres} libres</span></button>`;
         }).join("")}</div>` : "";
 
     const pion = (o: Occupant) =>
@@ -187,7 +189,7 @@ export function ouvrirForces(
     const pionsLibres = (n: number, maison: string) =>
       `<span class="frc-pion" data-etat="libre" title="Place libre${maison ? ` · ${esc(maison)}` : ""}"></span>`.repeat(n);
     const parMaison = tout ? f.sous_groupes.map((s) => [s, casesDe(c, fid, s)] as const) : [];
-    /** Pions d'un rang et places libres visibles ; sur « Tout l'… », maison par maison (occupants puis places libres). */
+    /** Pions d'un rang et places libres visibles ; sur « Tout : … », maison par maison (occupants puis places libres). */
     const pionsDe = (k: Case): { html: string; libres: number } => {
       if (!tout) return { html: k.occupants.map(([, o]) => pion(o)).join("") + pionsLibres(Math.max(0, k.libres), ""), libres: Math.max(0, k.libres) };
       let html = "";
@@ -240,7 +242,7 @@ export function ouvrirForces(
         : `<p class="doux">Aucune fiche à placer.</p>`) : ""}</div>`;
 
     detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(f.nom)}${sg ? ` · ${esc(sg)}` : ""}</h2>
-        <span class="doux">${effectif(cases)} mages</span>
+        <span class="doux">${placesDe(cases)} mages</span>
         <button type="button" class="petit" data-modif aria-pressed="${modifPlaces}">Modifier les places</button></div>
       ${maisons}
       <div class="frc-bilan">

@@ -171,4 +171,19 @@ describe("formes réduites", () => {
     expect(r.lignes).toEqual(["Gamma : 10 libres", "Alpha : 4 libres", "Bêta : 2 libres"]);
     expect(resumeForces({ c: campagne({}), u: null, k: null })).toEqual({ lignes: ["Aucune force"], chiffres: "—" });
   });
+
+  it("forces : une maison trop pleine ne cache pas les places libres d'une autre", () => {
+    const occ = (sous_groupe: string) =>
+      ({ force: "o", sous_groupe, rang: 3, nom: "Essai", nature: "pnj" as const, role: "", cabale: "", note: "" });
+    const c = campagne({
+      forces: {
+        o: { nom: "Ordre", groupe: "Traditions", rang_nom: "Rang", rang_base: 3, sous_groupes: ["A", "B"],
+             places: { A: { "3": 1 }, B: { "3": 2 } }, alias: [], a_part: [], ordre: 1 },
+      },
+      occupants: { o1: occ("A"), o2: occ("A") },
+    });
+    const r = resumeForces({ c, u: null, k: null });
+    expect(r.chiffres).toBe("3 · 2 libres");
+    expect(r.lignes).toEqual(["Ordre : 2 libres"]);
+  });
 });

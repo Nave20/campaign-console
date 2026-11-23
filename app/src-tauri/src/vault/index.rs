@@ -714,7 +714,7 @@ Texte.
             "Projets/Alix.md",
             "---
 type: personnage
-tradition: Verbena
+tradition: Cercle Inventé
 arete: 4
 cabale: Les Veilleurs
 statut: vivant
@@ -734,21 +734,21 @@ arete: inconnu
 ");
         v.ecrire("Projets/Dana.md", "---
 type: personnage
-tradition: [Akashique, Hermétique]
+tradition: [Cercle Alpha, Ordre Bêta]
 ---
 ");
         let mut idx = Index::new(&v.reglages());
         idx.rafraichir();
         let p = idx.personnages();
         assert_eq!(p.len(), 4);
-        assert_eq!(p[0].tradition, "Verbena");
+        assert_eq!(p[0].tradition, "Cercle Inventé");
         assert_eq!(p[0].arete, Some(4.0));
         assert_eq!(p[0].cabale, "Les Veilleurs");
         assert_eq!(p[0].statut, "vivant");
         assert_eq!(p[0].role, "mentor");
         assert_eq!(p[1].arete, Some(4.0));
         assert_eq!(p[2].arete, None);
-        assert_eq!(p[3].tradition, "Akashique, Hermétique");
+        assert_eq!(p[3].tradition, "Cercle Alpha, Ordre Bêta");
     }
 
     #[test]

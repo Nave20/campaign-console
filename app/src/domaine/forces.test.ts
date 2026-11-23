@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Campagne, Force, Occupant, Personnage } from "../types";
 import {
-  barres, candidats, casesDe, compteurs, demandeFiche, ecarts, etatPion, normaliser, rapprocher,
+  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, normaliser, placesDe, rapprocher,
 } from "./forces";
 import { campagne } from "./essai";
 
@@ -108,6 +108,33 @@ describe("compteurs", () => {
     expect(compteurs(casesDe(c, "f1", null), null).libres).toBe(0);
     const c2 = monde({ forces: { f1: force({ places: { "": { "3": 3, "4": 1 } } }) }, occupants: { a: occupant() } });
     expect(compteurs(casesDe(c2, "f1", null), null).libres).toBe(3);
+  });
+});
+
+describe("compteursDe", () => {
+  // Maison A trop pleine (−1) au rang 3, Maison B avec 2 places libres au même rang.
+  const trop = () => monde({
+    forces: { f1: force(), f2: force({ ...maisons, groupe: "G", places: { "Maison A": { "3": 1 }, "Maison B": { "3": 2 } } }) },
+    occupants: { a: occupant({ force: "f2", sous_groupe: "Maison A" }), b: occupant({ force: "f2", sous_groupe: "Maison A" }) },
+  });
+  it("toute une force à maisons : les places libres se comptent maison par maison", () => {
+    const c = trop();
+    expect(compteurs(casesDe(c, "f2", null), null).libres).toBe(1); // somme des cases agrégées : faux
+    expect(compteursDe(c, "f2", null, null).libres).toBe(2);
+    expect(compteursDe(c, "f2", "Maison A", null).libres).toBe(0);
+    expect(compteursDe(c, "f2", "Maison B", null).libres).toBe(2);
+    expect(compteursDe(c, "f2", null, null).aCreer).toBe(2);
+  });
+  it("une force sans maisons : comme compteurs", () => {
+    const c = monde({ occupants: { a: occupant() } });
+    expect(compteursDe(c, "f1", null, null)).toEqual(compteurs(casesDe(c, "f1", null), null));
+  });
+  it("la barre compte aussi maison par maison, et son total est celui des places", () => {
+    const c = trop();
+    const b = barres(c, "G")[0];
+    expect(b.libres).toBe(2);
+    expect(b.total).toBe(3);
+    expect(placesDe(casesDe(c, "f2", null))).toBe(3);
   });
 });
 
