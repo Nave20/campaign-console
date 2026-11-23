@@ -5,5 +5,5 @@ pub mod index;
 pub mod note;
 pub mod reglages;
 
-pub use index::{Index, NoteComplete, Resultat};
+pub use index::{Index, NoteComplete, Personnage, Resultat};
 pub use reglages::Reglages;

@@ -7,7 +7,7 @@ use serde::Serialize;
 use serveur::{ConfigServeur, LanceurPython, SondeHttp, PORT_SERVEUR};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use vault::{Index, NoteComplete, Reglages, Resultat};
+use vault::{Index, NoteComplete, Personnage, Reglages, Resultat};
 use std::time::{Duration, Instant};
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
@@ -53,6 +53,11 @@ async fn vault_rafraichir(v: State<'_, IndexPartage>) -> Result<Rafraichi, Strin
 #[tauri::command]
 async fn vault_chercher(requete: String, v: State<'_, IndexPartage>) -> Result<Vec<Resultat>, String> {
     avec_index(&v, move |i| i.chercher(&requete, MAX_RESULTATS)).await
+}
+
+#[tauri::command]
+async fn vault_personnages(v: State<'_, IndexPartage>) -> Result<Vec<Personnage>, String> {
+    avec_index(&v, |i| i.personnages()).await
 }
 
 #[tauri::command]
@@ -155,6 +160,7 @@ pub fn run() {
             vault_rafraichir,
             vault_chercher,
             vault_note,
+            vault_personnages,
             vault_montrer
         ])
         .build(tauri::generate_context!())

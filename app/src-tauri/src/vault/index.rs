@@ -23,6 +23,18 @@ pub struct NoteComplete {
     pub portrait: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct Personnage {
+    pub chemin: String,
+    pub titre: String,
+    pub tradition: String,
+    pub arete: Option<f64>,
+    pub cabale: String,
+    pub statut: String,
+    pub role: String,
+    pub prioritaire: bool,
+}
+
 struct Entree {
     modif: Option<SystemTime>,
     taille: u64,
@@ -209,6 +221,33 @@ impl Index {
         Ok(NoteComplete { chemin: cle, note: e.note.clone(), portrait })
     }
 
+    /// Fiches dont la propriété `type` vaut `personnage`, triées par titre. YAML illisible : ignorées.
+    pub fn personnages(&self) -> Vec<Personnage> {
+        let mut liste: Vec<(&str, &Entree)> = self
+            .notes
+            .iter()
+            .filter(|(_, e)| {
+                !e.note.yaml_illisible
+                    && valeur_textes(&e.note, &["type"]).iter().any(|t| normaliser(t) == "personnage")
+            })
+            .map(|(c, e)| (c.as_str(), e))
+            .collect();
+        liste.sort_by(|a, b| a.1.titre_n.cmp(&b.1.titre_n).then(a.0.cmp(b.0)));
+        liste
+            .into_iter()
+            .map(|(cle, e)| Personnage {
+                chemin: cle.to_string(),
+                titre: e.note.titre.clone(),
+                tradition: texte_propriete(&e.note, "tradition"),
+                arete: arete_de(&e.note),
+                cabale: texte_propriete(&e.note, "cabale"),
+                statut: texte_propriete(&e.note, "statut"),
+                role: texte_propriete(&e.note, "role"),
+                prioritaire: e.prioritaire,
+            })
+            .collect()
+    }
+
     pub fn reglages(&self) -> &Reglages {
         &self.reglages
     }
@@ -313,6 +352,21 @@ fn valeur_textes(note: &Note, cles: &[&str]) -> Vec<String> {
         .filter(|(k, _)| cles.contains(&k.as_str()))
         .flat_map(|(_, v)| textes_de(v))
         .collect()
+}
+
+/// Valeur d'une propriété en texte ; une liste est jointe par ", ". Absente : chaîne vide.
+fn texte_propriete(note: &Note, cle: &str) -> String {
+    valeur_textes(note, &[cle]).join(", ")
+}
+
+/// Nombre, ou texte numérique ("4") ; tout autre cas donne `None`.
+fn arete_de(note: &Note) -> Option<f64> {
+    let (_, v) = note.proprietes.iter().find(|(k, _)| k == "arete")?;
+    match v {
+        Valeur::Nombre(n) => Some(*n),
+        Valeur::Texte(t) => t.trim().parse::<f64>().ok().filter(|n| n.is_finite()),
+        _ => None,
+    }
 }
 
 fn sans_wikilien(s: &str) -> &str {
@@ -621,6 +675,101 @@ Texte.
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].titre, "Jean Cassé");
         assert!(idx.note("Projets/Jean Cassé.md").unwrap().note.yaml_illisible);
+    }
+
+    #[test]
+    fn personnages_filtre_type() {
+        let v = Vault::nouvelle("persfiltre");
+        v.ecrire("Projets/Alix.md", "---
+type: personnage
+---
+Texte.
+");
+        v.ecrire("Projets/Bois.md", "---
+type: lieu
+---
+Texte.
+");
+        v.ecrire("Projets/Cora.md", "---
+type: Personnage
+---
+Texte.
+");
+        v.ecrire("Projets/Sans type.md", "Texte.
+");
+        let mut idx = Index::new(&v.reglages());
+        idx.rafraichir();
+        let p = idx.personnages();
+        let titres: Vec<&str> = p.iter().map(|x| x.titre.as_str()).collect();
+        assert_eq!(titres, vec!["Alix", "Cora"]);
+        assert_eq!(p[0].chemin, "Projets/Alix.md");
+        assert_eq!(p[0].tradition, "");
+        assert_eq!(p[0].arete, None);
+    }
+
+    #[test]
+    fn personnages_proprietes() {
+        let v = Vault::nouvelle("persprops");
+        v.ecrire(
+            "Projets/Alix.md",
+            "---
+type: personnage
+tradition: Verbena
+arete: 4
+cabale: Les Veilleurs
+statut: vivant
+role: mentor
+---
+",
+        );
+        v.ecrire("Projets/Bram.md", "---
+type: personnage
+arete: \"4\"
+---
+");
+        v.ecrire("Projets/Cora.md", "---
+type: personnage
+arete: inconnu
+---
+");
+        v.ecrire("Projets/Dana.md", "---
+type: personnage
+tradition: [Akashique, Hermétique]
+---
+");
+        let mut idx = Index::new(&v.reglages());
+        idx.rafraichir();
+        let p = idx.personnages();
+        assert_eq!(p.len(), 4);
+        assert_eq!(p[0].tradition, "Verbena");
+        assert_eq!(p[0].arete, Some(4.0));
+        assert_eq!(p[0].cabale, "Les Veilleurs");
+        assert_eq!(p[0].statut, "vivant");
+        assert_eq!(p[0].role, "mentor");
+        assert_eq!(p[1].arete, Some(4.0));
+        assert_eq!(p[2].arete, None);
+        assert_eq!(p[3].tradition, "Akashique, Hermétique");
+    }
+
+    #[test]
+    fn personnages_yaml_illisible() {
+        let v = Vault::nouvelle("persyaml");
+        v.ecrire("Projets/Casse.md", "---
+::::
+type: personnage
+clan: [
+---
+Texte.
+");
+        v.ecrire("Projets/Alix.md", "---
+type: personnage
+---
+");
+        let mut idx = Index::new(&v.reglages());
+        idx.rafraichir();
+        let p = idx.personnages();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].titre, "Alix");
     }
 
     #[test]
