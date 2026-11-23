@@ -71,7 +71,7 @@ export function ouvrirForces(
       <button type="button" class="petit" data-relire>Relire la vault</button></div>
     <div role="status" aria-live="polite" class="frc-message"></div>
     <div class="frc-corps"><section class="frc-ensemble" aria-label="Forces du groupe"></section><section class="frc-detail"></section></div>
-    <div class="frc-surcouche" role="dialog" aria-modal="true" aria-label="Fiche de la vault" hidden></div>
+    <div class="frc-surcouche" tabindex="-1" role="dialog" aria-modal="true" aria-label="Fiche de la vault" hidden></div>
   </div>`;
 
   const q = <T extends Element>(s: string) => zone.querySelector<T>(s)!;
@@ -119,7 +119,7 @@ export function ouvrirForces(
   const formulaire = (b: Brouillon, f: Force) => {
     const texte = (k: "nom" | "role" | "cabale", l: string) =>
       `<label>${l} <input type="text" data-champ="${k}" value="${esc(b[k])}" maxlength="120"></label>`;
-    const enPlus = b.mode !== "modifier" && Number(b.rang) > f.rang_base;
+    const enPlus = Number(b.rang) > f.rang_base;
     return `<form class="frc-form" data-form="${esc(b.cle)}">
       ${texte("nom", "Nom")}${texte("role", "Rôle")}
       <label>Nature <select data-champ="nature">${NATURES.map(([v, l]) => `<option value="${v}"${v === b.nature ? " selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -131,7 +131,7 @@ export function ouvrirForces(
       <label>Rang <input type="number" data-champ="rang" value="${esc(b.rang)}" min="0" max="10" step="1"></label>
       ${f.sous_groupes.length ? `<label>Maison <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
         `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
-      ${enPlus ? `<label class="frc-large"><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}
+      ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}
       <div class="frc-actions"><button type="submit">Enregistrer</button><button type="button" data-annuler>Annuler</button></div>
     </form>`;
   };
@@ -379,8 +379,8 @@ export function ouvrirForces(
       if (ligne && zone.contains(ligne)) basculerRang(Number(ligne.dataset.ligne));
       return;
     }
+    if (b.type === "submit") return; // l'envoi passe par surSoumission ; un rendu reporté détacherait le formulaire
     report.apresClic();
-    if (b.type === "submit") return;
     const d = b.dataset;
     const c = m.campagne;
     const f = forceId ? c?.forces[forceId] : undefined;
@@ -453,11 +453,16 @@ export function ouvrirForces(
       const s = zone.querySelector<HTMLSelectElement>("select[data-champ=note]");
       if (s) s.innerHTML = optionsFiches(brouillon);
     }
+    if (el.dataset.champ === "rang" && brouillon) {
+      // La case « place en plus » suit le rang sans refaire le formulaire (un rendu au blur perdrait le clic sur Enregistrer).
+      const f = forceId ? m.campagne?.forces[forceId] : undefined;
+      const l = zone.querySelector<HTMLElement>("[data-en-plus]");
+      if (l && f) l.hidden = !(Number(brouillon.rang) > f.rang_base);
+    }
   };
 
   const surChangement = (e: Event) => {
-    const el = e.target as HTMLElement;
-    if (lireChamp(el) && el.dataset.champ === "rang") rendre(); // la case « place en plus » dépend du rang
+    lireChamp(e.target as HTMLElement);
   };
 
   const surSoumission = (e: Event) => {

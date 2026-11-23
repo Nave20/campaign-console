@@ -1,8 +1,8 @@
 /* Plan Forces : barres à gauche, pyramide des places à droite. Classes préfixées frc- (le CSS des plans est global). */
 .frc { display: flex; flex-direction: column; gap: 10px; }
-.frc h2 { font: 1.05rem var(--police-titre); color: var(--accent); margin: 0 0 6px; letter-spacing: 0.04em; }
-.frc h3 { font-size: 0.8rem; color: var(--accent); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 0.06em; }
-.frc ul { list-style: none; margin: 0; padding: 0; }
+.frc-corps h2 { font: 1.05rem var(--police-titre); color: var(--accent); margin: 0 0 6px; letter-spacing: 0.04em; }
+.frc-corps h3 { font-size: 0.8rem; color: var(--accent); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+.frc-corps ul { list-style: none; margin: 0; padding: 0; }
 .frc-tete { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .frc-onglets { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
 .frc-onglets button { border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; color: var(--texte-doux); }

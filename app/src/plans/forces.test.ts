@@ -266,6 +266,31 @@ describe("plan Forces", () => {
     expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ rang: 5, sous_groupe: "Aube" }), "en_plus");
   });
 
+  it("changer le rang ne refait pas le formulaire", async () => {
+    const { zone } = await ouvert();
+    bouton(zone, "Fiches non placées").click();
+    parLabel<HTMLButtonElement>(zone, "Placer Lou Candidat").click();
+    const r = champ(zone, "rang");
+    const plus = zone.querySelector<HTMLElement>("[data-en-plus]")!;
+    expect(plus.hidden).toBe(true);
+    saisir(r, "4");
+    expect(champ(zone, "rang")).toBe(r);
+    expect(plus.hidden).toBe(false);
+  });
+
+  it("un rendu en attente ne perd pas l'envoi du formulaire", async () => {
+    const { zone, api, m, c } = await ouvert();
+    bouton(zone, "Fiches non placées").click();
+    parLabel<HTMLButtonElement>(zone, "Placer Lou Candidat").click();
+    const nom = champ(zone, "nom");
+    nom.focus();
+    saisir(nom, "Lou Renommé");
+    m.appliquer({ ...c, version: 2 });
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ nom: "Lou Renommé" }), "promotion");
+  });
+
   it("le refus du serveur s'affiche tel quel", async () => {
     const { zone, api } = await ouvert();
     api.placerOccupant.mockRejectedValueOnce(new ErreurServeur(409, "aucune place libre au rang 3"));
