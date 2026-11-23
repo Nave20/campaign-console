@@ -154,13 +154,13 @@ class TestOperations(unittest.TestCase):
         self.assertEqual(self.doc()["forces"]["f1"]["places"], {"": {"3": 3, "4": 1}})
 
     def test_retirer_refus(self):
-        v = self.doc()["version"]
         with self.assertRaises(ValueError):
             self.m.retirer_occupant("o-absent", "liberer")
         oid = self.m.placer_occupant(OCCUPANT)
+        v = self.doc()["version"]
         with self.assertRaises(ValueError):
             self.m.retirer_occupant(oid, "jeter")
-        self.assertEqual(self.doc()["version"], v + 1)
+        self.assertEqual(self.doc()["version"], v)
 
     def test_deplacer_la_place_suit(self):
         oid = self.m.placer_occupant(OCCUPANT)
@@ -218,6 +218,41 @@ class TestOperations(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.m.ecrire_document("occupants", "o-autre", avec(OCCUPANT, force="absente"))
         self.assertEqual(self.doc()["forces"]["f1"]["places"], {"": {"3": 4, "4": 1}})
+
+    def test_reecrire_force_retire_sous_groupe_occupe_refuse(self):
+        self.m.placer_occupant(avec(OCCUPANT, force="f2", sous_groupe="Maison B"))
+        v = self.doc()["version"]
+        with self.assertRaises(ValueError) as c:
+            self.m.ecrire_document("forces", "f2", avec(FORCE_SG, sous_groupes=["Maison A"],
+                                                        places={"Maison A": {"3": 1}}))
+        self.assertIn("sous_groupes", str(c.exception))
+        with self.assertRaises(ValueError):
+            self.m.ecrire_document("forces", "f2", FORCE)
+        self.assertEqual(self.doc()["version"], v)
+
+    def test_reecrire_force_rang_base_releve_refuse(self):
+        self.m.placer_occupant(OCCUPANT)
+        v = self.doc()["version"]
+        with self.assertRaises(ValueError) as c:
+            self.m.ecrire_document("forces", "f1", avec(FORCE, rang_base=4, places={"": {"4": 1}}))
+        self.assertIn("rang_base", str(c.exception))
+        self.assertEqual(self.doc()["version"], v)
+
+    def test_reecrire_force_compatible_ok(self):
+        oid = self.m.placer_occupant(avec(OCCUPANT, force="f2", sous_groupe="Maison A"))
+        self.m.ecrire_document("forces", "f2", avec(FORCE_SG, nom="Ordre renommé", sous_groupes=["Maison A", "Maison C"],
+                                                    places={"Maison A": {"3": 5}}))
+        d = self.doc()
+        self.assertEqual(d["forces"]["f2"]["nom"], "Ordre renommé")
+        self.assertIn(oid, d["occupants"])
+
+    def test_plafond_ne_laisse_rien_a_moitie(self):
+        d = self.doc()
+        d["forces"]["f1"]["places"] = {"": {"3": 5, "4": 999}}
+        avant = copy.deepcopy(d)
+        with self.assertRaises(ValueError):
+            forces.placer(d, avec(OCCUPANT, rang=4), "promotion")
+        self.assertEqual(d, avant)
 
     def test_campagne_expose_les_collections(self):
         c = self.m.campagne()

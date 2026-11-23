@@ -118,6 +118,23 @@ def _ajuster(places: dict, rang: int, delta: int, cle: str):
     places[str(rang)] = max(0, n)
 
 
+def _plafond(places: dict, rang: int):
+    if places.get(str(rang), 0) + 1 > EFFECTIF_MAX:
+        raise ValueError(f"rang : au plus {EFFECTIF_MAX} places au rang {rang}")
+
+
+def verifier_occupants(d: dict, fid: str, force: dict) -> None:
+    """Refuse une force réécrite qui laisserait des occupants hors de ses sous-groupes ou sous son rang de base."""
+    mes = [o for o in d["occupants"].values() if o["force"] == fid]
+    valides = force["sous_groupes"] or [""]
+    for sg in sorted({o["sous_groupe"] for o in mes if o["sous_groupe"] not in valides}):
+        n = sum(1 for o in mes if o["sous_groupe"] == sg)
+        raise ValueError(f"sous_groupes : {sg or 'l’absence de sous-groupe'} a encore {n} occupant(s)")
+    n = sum(1 for o in mes if o["rang"] < force["rang_base"])
+    if n:
+        raise ValueError(f"rang_base : {n} occupant(s) sous ce rang")
+
+
 def _nouvel_id(d: dict) -> str:
     while True:
         oid = "o-" + "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(6))
@@ -140,6 +157,7 @@ def placer(d: dict, occupant: dict, mode: str) -> str:
             raise ValueError(f"aucune place libre de {force['rang_nom']} {base} ({force['nom']}, {sg or 'sans sous-groupe'})"
                              " : choisis « place en plus »")
         if rang != base:
+            _plafond(places, rang)
             _ajuster(places, base, -1, "rang")
             _ajuster(places, rang, 1, "rang")
     oid = _nouvel_id(d)
@@ -164,6 +182,7 @@ def retirer(d: dict, oid: str, place: str) -> None:
         if place == "supprimer":
             _ajuster(places, occ["rang"], -1, "rang")
         elif occ["rang"] > force["rang_base"]:
+            _plafond(places, force["rang_base"])
             _ajuster(places, occ["rang"], -1, "rang")
             _ajuster(places, force["rang_base"], 1, "rang")
     del d["occupants"][oid]

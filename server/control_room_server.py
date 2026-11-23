@@ -267,7 +267,10 @@ class Magasin:
         doc_id = verifier_id(doc_id)
         with self._verrouille():
             d = self._lire()
-            d[collection][doc_id] = self._valider_document(collection, doc, d)
+            propre = self._valider_document(collection, doc, d)
+            if collection == "forces":
+                forces.verifier_occupants(d, doc_id, propre)
+            d[collection][doc_id] = propre
             d["version"] += 1
             self._ecrire(d)
         return self.campagne()
