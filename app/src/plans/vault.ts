@@ -14,7 +14,7 @@ export interface OutilsVault {
   copier?: (src: string) => Promise<void>;
 }
 
-const appelTauri: Appel = (cmd, args) => invoke(cmd, args as InvokeArgs);
+export const appelTauri: Appel = (cmd, args) => invoke(cmd, args as InvokeArgs);
 
 /** Délai de la recherche pendant la frappe. */
 const DELAI = 150;

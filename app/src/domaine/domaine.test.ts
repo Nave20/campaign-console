@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterJours, borner, DATE_MIN, dateLongue, joursEntre, moisOuDate } from "./dates";
 import { acteDe, aDeclencher, enRetard, frontsTries, positionFrise, prochainPresage } from "./fronts";
-import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeFronts, resumeReserve } from "./reduits";
+import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
 import { campagne, crise, front, presage, unite } from "./essai";
 
 describe("dates", () => {
@@ -69,7 +69,7 @@ describe("fronts", () => {
 
 describe("formes réduites", () => {
   it("en attente du serveur", () => {
-    for (const r of [resumeFronts, resumeDecisions, resumeFactions, resumeReserve, resumeCarte]) {
+    for (const r of [resumeFronts, resumeDecisions, resumeFactions, resumeReserve, resumeCarte, resumeForces]) {
       expect(r({ c: null, u: null, k: null }).lignes[0]).toBe("En attente du serveur");
     }
   });
@@ -149,5 +149,26 @@ describe("formes réduites", () => {
     const r = resumeFactions({ c, u: null, k: null });
     expect(r.lignes).toEqual(["↑ avancée : Alpha", "⚔ offensive : Bêta"]);
     expect(r.chiffres).toBe("3 directions");
+  });
+
+  it("forces : mages des Traditions, libres et trois forces les plus libres", () => {
+    const f = (nom: string, groupe: string, ordre: number, places: Record<string, number>) =>
+      ({ nom, groupe, rang_nom: "Rang", rang_base: Number(Object.keys(places)[0]), sous_groupes: [], places: { "": places }, alias: [], a_part: [], ordre });
+    const occ = (force: string, rang: number) =>
+      ({ force, sous_groupe: "", rang, nom: "Essai", nature: "pnj" as const, role: "", cabale: "", note: "" });
+    const c = campagne({
+      forces: {
+        a: f("Alpha", "Traditions", 1, { "3": 5 }),
+        b: f("Bêta", "Traditions", 2, { "3": 2 }),
+        c: f("Gamma", "Groupe B", 3, { "1": 10 }),
+        d: f("Delta", "Traditions", 4, { "3": 1 }),
+        e: f("Epsilon", "Groupe B", 5, { "1": 1 }),
+      },
+      occupants: { o1: occ("a", 3), o2: occ("d", 3) },
+    });
+    const r = resumeForces({ c, u: null, k: null });
+    expect(r.chiffres).toBe("8 · 6 libres");
+    expect(r.lignes).toEqual(["Gamma : 10 libres", "Alpha : 4 libres", "Bêta : 2 libres"]);
+    expect(resumeForces({ c: campagne({}), u: null, k: null })).toEqual({ lignes: ["Aucune force"], chiffres: "—" });
   });
 });

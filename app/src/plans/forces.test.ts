@@ -1,0 +1,355 @@
+import { describe, expect, it, vi } from "vitest";
+import { ErreurServeur, type Api } from "../api";
+import { campagne } from "../domaine/essai";
+import { Magasin } from "../magasin";
+import { PLANS } from "../plans";
+import type { Campagne, Force, NoteComplete, Occupant, Personnage } from "../types";
+import { ouvrirForces } from "./forces";
+import type { Appel } from "./vault";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async () => { throw "Tauri absent"; }),
+  convertFileSrc: (p: string) => `asset://localhost/${encodeURIComponent(p)}`,
+}));
+
+// Données inventées.
+function force(f: Partial<Force>): Force {
+  return {
+    nom: "Force d'essai", groupe: "Traditions", rang_nom: "Arété", rang_base: 3, sous_groupes: [],
+    places: { "": { "3": 2 } }, alias: [], a_part: [], ordre: 0, ...f,
+  };
+}
+
+function occupant(o: Partial<Occupant>): Occupant {
+  return { force: "ordre", sous_groupe: "", rang: 3, nom: "", nature: "pnj", role: "", cabale: "", note: "", ...o };
+}
+
+function perso(p: Partial<Personnage>): Personnage {
+  return { chemin: "Fiches/x.md", titre: "X", tradition: "", arete: 3, cabale: "", statut: "", role: "", prioritaire: true, ...p };
+}
+
+const FORCES: Record<string, Force> = {
+  ordre: force({
+    nom: "Ordre d'Essai", sous_groupes: ["Aube", "Crépuscule"], ordre: 1,
+    places: { Aube: { "3": 3, "4": 1 }, Crépuscule: { "3": 2 } },
+  }),
+  cercle: force({ nom: "Cercle d'Essai", ordre: 2, places: { "": { "3": 4 } }, a_part: [{ nom: "Ermite fictif", note: "" }] }),
+  autre: force({ nom: "Bande d'ailleurs", groupe: "Groupe B", rang_nom: "Rang", rang_base: 1, ordre: 3, places: { "": { "1": 2 } } }),
+};
+
+const OCCUPANTS: Record<string, Occupant> = {
+  o1: occupant({ sous_groupe: "Aube", rang: 4, nom: "Iris Témoin", note: "Fiches/Iris.md", role: "Doyenne" }),
+  o2: occupant({ sous_groupe: "Aube", rang: 3, nom: "", nature: "redempteur" }),
+  o3: occupant({ sous_groupe: "Crépuscule", rang: 3, nom: "Paul Exemple", nature: "pj" }),
+};
+
+const PERSONNAGES: Personnage[] = [
+  perso({ chemin: "Fiches/Iris.md", titre: "Iris Témoin", tradition: "Ordre d'Essai (Aube)", arete: 4 }),
+  perso({ chemin: "Fiches/Lou.md", titre: "Lou Candidat", tradition: "Ordre d'Essai (Crépuscule)", arete: 3, role: "Veilleur" }),
+  perso({ chemin: "Fiches/Nina.md", titre: "Nina Candidate", tradition: "Ordre d'Essai", arete: 3 }),
+  perso({ chemin: "Fiches/Zoe.md", titre: "Zoé Arrivante", tradition: "Ordre d'Essai (Aube)", arete: 5 }),
+  perso({ chemin: "Fiches/Max.md", titre: "Max Cercle", tradition: "Cercle d'Essai", arete: 3 }),
+];
+
+const NOTE_IRIS: NoteComplete = {
+  chemin: "Fiches/Iris.md",
+  note: { titre: "Iris Témoin", proprietes: [], corps: "Une mage inventée.", yaml_illisible: false },
+  portrait: null,
+};
+
+function appelFactice() {
+  return vi.fn(async (cmd: string, args?: object) => {
+    switch (cmd) {
+      case "vault_rafraichir": return { notes: 5 };
+      case "vault_personnages": return PERSONNAGES;
+      case "vault_note": return (args as { chemin: string }).chemin === NOTE_IRIS.chemin ? NOTE_IRIS : Promise.reject("introuvable");
+    }
+    throw `commande inconnue : ${cmd}`;
+  });
+}
+
+function monter(appel: ReturnType<typeof vi.fn> = appelFactice()) {
+  const m = new Magasin();
+  const c: Campagne = campagne({ forces: FORCES, occupants: OCCUPANTS });
+  m.appliquer(c);
+  const api = {
+    ecrireDocument: vi.fn(async () => c),
+    placerOccupant: vi.fn(async () => ({ id: "o9", campagne: c })),
+    retirerOccupant: vi.fn(async () => c),
+    deplacerOccupant: vi.fn(async () => c),
+    modifierPlaces: vi.fn(async () => c),
+  };
+  const presse = vi.fn(async () => {});
+  const zone = document.createElement("div");
+  document.body.replaceChildren(zone);
+  const fin = ouvrirForces(zone, m, api as unknown as Api, appel as unknown as Appel, presse);
+  return { m, c, api, presse, zone, fin };
+}
+
+const attendre = () => new Promise((r) => setTimeout(r, 0));
+const texte = (zone: HTMLElement) => zone.textContent!.replace(/\s+/g, " ");
+const boutons = (zone: HTMLElement) => [...zone.querySelectorAll<HTMLButtonElement>("button")];
+const bouton = (zone: HTMLElement, t: string) => boutons(zone).find((b) => b.textContent!.replace(/\s+/g, " ").trim().startsWith(t))!;
+const parLabel = <T extends Element = HTMLElement>(zone: HTMLElement, l: string) => zone.querySelector<T>(`[aria-label="${l}"]`)!;
+const champ = <T extends HTMLElement = HTMLInputElement>(zone: HTMLElement, nom: string) => zone.querySelector<T>(`[data-champ="${nom}"]`)!;
+const saisir = (el: HTMLInputElement | HTMLSelectElement, v: string) => {
+  el.value = v;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const statut = (zone: HTMLElement) => zone.querySelector("[role=status]")!.textContent!;
+
+async function ouvert(force = "Ordre d'Essai", appel?: ReturnType<typeof vi.fn>) {
+  const r = monter(appel);
+  await attendre();
+  bouton(r.zone, force).click();
+  return r;
+}
+
+const rang = (zone: HTMLElement, n: number) => zone.querySelector<HTMLButtonElement>(`[data-rang="${n}"]`)!;
+
+describe("plan Forces", () => {
+  it("affiche les barres et sélectionne une force", async () => {
+    const { zone } = monter();
+    await attendre();
+    expect(bouton(zone, "Traditions").getAttribute("aria-selected")).toBe("true");
+    expect(bouton(zone, "Groupe B")).toBeDefined();
+    const b = bouton(zone, "Ordre d'Essai");
+    expect(texte(b as HTMLElement)).toContain("6 mages");
+    expect(texte(b as HTMLElement)).toContain("1 fiches · 3 libres");
+    expect(texte(zone)).not.toContain("Bande d'ailleurs");
+    b.click();
+    expect(zone.querySelector(".frc-detail h2")!.textContent).toBe("Ordre d'Essai");
+    expect(bouton(zone, "Ordre d'Essai").getAttribute("aria-pressed")).toBe("true");
+    expect(texte(zone)).toContain("Tout l'Ordre d'Essai");
+    bouton(zone, "Groupe B").click();
+    expect(texte(zone)).toContain("Bande d'ailleurs");
+  });
+
+  it("clic sur un rang liste ses occupants", async () => {
+    const { zone } = await ouvert();
+    rang(zone, 3).click();
+    const liste = texte(zone.querySelector(".frc-liste") as HTMLElement);
+    expect(liste).toContain("Paul Exemple");
+    expect(liste).toContain("PJ");
+    expect(liste).toContain("Rédempteur");
+    expect(liste).toContain("3 places libres");
+    rang(zone, 4).click();
+    const lien = zone.querySelector<HTMLAnchorElement>("a[data-fiche]")!;
+    expect(lien.textContent).toContain("Iris Témoin");
+    expect(zone.querySelector(".frc-sans")).toBeNull();
+  });
+
+  it("les cases de maison filtrent la pyramide", async () => {
+    const { zone } = await ouvert();
+    expect(zone.querySelectorAll(".frc-pyramide .frc-pion").length).toBe(6);
+    expect(zone.querySelector(".frc-pion[title='Paul Exemple · Crépuscule']")).not.toBeNull();
+    bouton(zone, "Crépuscule").click();
+    expect(zone.querySelector(".frc-detail h2")!.textContent).toBe("Ordre d'Essai · Crépuscule");
+    expect(zone.querySelectorAll(".frc-pyramide .frc-pion").length).toBe(2);
+    expect(zone.querySelector("[data-rang='4']")).toBeNull();
+    expect(texte(zone)).toContain("2 · 0 fiches · 1 libres");
+  });
+
+  it("modifier les places exige une maison", async () => {
+    const { zone } = await ouvert();
+    bouton(zone, "Modifier les places").click();
+    expect(texte(zone)).toContain("Choisis une maison pour modifier ses places");
+    expect(zone.querySelector("[data-places]")).toBeNull();
+    bouton(zone, "Aube").click();
+    expect(zone.querySelectorAll("[data-places]").length).toBeGreaterThan(0);
+  });
+
+  it("plus et moins appellent modifierPlaces", async () => {
+    const { zone, api } = await ouvert();
+    bouton(zone, "Aube").click();
+    bouton(zone, "Modifier les places").click();
+    parLabel<HTMLButtonElement>(zone, "Une place de plus au rang 4").click();
+    await attendre();
+    expect(api.modifierPlaces).toHaveBeenLastCalledWith("ordre", "Aube", 4, 1);
+    parLabel<HTMLButtonElement>(zone, "Une place de moins au rang 3").click();
+    await attendre();
+    expect(api.modifierPlaces).toHaveBeenLastCalledWith("ordre", "Aube", 3, -1);
+    bouton(zone, "Cercle d'Essai").click();
+    parLabel<HTMLButtonElement>(zone, "Une place de plus au rang 3").click();
+    await attendre();
+    expect(api.modifierPlaces).toHaveBeenLastCalledWith("cercle", "", 3, 1);
+  });
+
+  it("changer le rang dans le formulaire appelle deplacerOccupant", async () => {
+    const { zone, api } = await ouvert();
+    rang(zone, 3).click();
+    parLabel<HTMLButtonElement>(zone, "Modifier Paul Exemple").click();
+    saisir(champ(zone, "role"), "Gardien");
+    saisir(champ(zone, "rang"), "4");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.ecrireDocument).toHaveBeenCalledWith("occupants", "o3", { ...OCCUPANTS.o3, role: "Gardien" });
+    expect(api.deplacerOccupant).toHaveBeenCalledWith("o3", 4, "Crépuscule");
+    expect(zone.querySelector("form.frc-form")).toBeNull();
+  });
+
+  it("le formulaire filtre les fiches de la vault", async () => {
+    const { zone } = await ouvert();
+    rang(zone, 3).click();
+    parLabel<HTMLButtonElement>(zone, "Modifier Paul Exemple").click();
+    saisir(champ(zone, "recherche"), "nina");
+    const options = [...champ<HTMLSelectElement>(zone, "note").options].map((o) => o.textContent);
+    expect(options).toEqual(["Aucune fiche", "Nina Candidate"]);
+  });
+
+  it("le formulaire en cours survit à une nouvelle version", async () => {
+    const { zone, m, c } = await ouvert();
+    rang(zone, 3).click();
+    parLabel<HTMLButtonElement>(zone, "Modifier Paul Exemple").click();
+    const nom = champ(zone, "nom");
+    nom.focus();
+    nom.value = "Paul Modifié";
+    nom.dispatchEvent(new Event("input", { bubbles: true }));
+    m.appliquer({ ...c, version: 2, occupants: { ...OCCUPANTS, o4: occupant({ sous_groupe: "Aube", nom: "Nouvelle Venue" }) } });
+    expect(champ(zone, "nom")).toBe(nom);
+    expect(document.activeElement).toBe(nom);
+    nom.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(texte(zone)).toContain("Nouvelle Venue");
+    expect(champ(zone, "nom").value).toBe("Paul Modifié");
+  });
+
+  it("placer une fiche non placée appelle placerOccupant en promotion", async () => {
+    const { zone, api } = await ouvert();
+    bouton(zone, "Fiches non placées").click();
+    const ligne = [...zone.querySelectorAll(".frc-candidat")].find((x) => x.textContent!.includes("Lou Candidat"))!;
+    expect(ligne).toBeDefined();
+    expect(texte(zone)).not.toContain("Max Cercle");
+    parLabel<HTMLButtonElement>(zone, "Placer Lou Candidat").click();
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(
+      { force: "ordre", sous_groupe: "Crépuscule", rang: 3, nom: "Lou Candidat", nature: "pnj", role: "Veilleur", cabale: "", note: "Fiches/Lou.md" },
+      "promotion",
+    );
+  });
+
+  it("placer sans maison demande la maison", async () => {
+    const { zone, api } = await ouvert();
+    bouton(zone, "Fiches non placées").click();
+    parLabel<HTMLButtonElement>(zone, "Placer Nina Candidate").click();
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).not.toHaveBeenCalled();
+    expect(statut(zone)).toContain("Choisis une maison");
+    saisir(champ<HTMLSelectElement>(zone, "sous_groupe"), "Aube");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ sous_groupe: "Aube", note: "Fiches/Nina.md" }), "promotion");
+  });
+
+  it("une force sans maisons place sans demander de maison", async () => {
+    const { zone, api } = await ouvert("Cercle d'Essai");
+    bouton(zone, "Fiches non placées").click();
+    parLabel<HTMLButtonElement>(zone, "Placer Max Cercle").click();
+    expect(champ(zone, "sous_groupe")).toBeNull();
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "cercle", sous_groupe: "" }), "promotion");
+  });
+
+  it("place en plus envoie le mode en_plus", async () => {
+    const { zone, api } = await ouvert();
+    bouton(zone, "Fiches non placées").click();
+    parLabel<HTMLButtonElement>(zone, "Placer Zoé Arrivante").click();
+    const plus = champ(zone, "en_plus");
+    expect(plus.checked).toBe(false);
+    plus.checked = true;
+    plus.dispatchEvent(new Event("change", { bubbles: true }));
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ rang: 5, sous_groupe: "Aube" }), "en_plus");
+  });
+
+  it("le refus du serveur s'affiche tel quel", async () => {
+    const { zone, api } = await ouvert();
+    api.placerOccupant.mockRejectedValueOnce(new ErreurServeur(409, "aucune place libre au rang 3"));
+    bouton(zone, "Fiches non placées").click();
+    parLabel<HTMLButtonElement>(zone, "Placer Lou Candidat").click();
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(statut(zone)).toBe("aucune place libre au rang 3");
+    expect(zone.querySelector("form.frc-form")).not.toBeNull();
+  });
+
+  it("ajouter un nom place en promotion", async () => {
+    const { zone, api } = await ouvert("Cercle d'Essai");
+    rang(zone, 3).click();
+    bouton(zone, "Ajouter un nom").click();
+    saisir(champ(zone, "nom"), "Nouvel Essai");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(
+      { force: "cercle", sous_groupe: "", rang: 3, nom: "Nouvel Essai", nature: "pnj", role: "", cabale: "", note: "" },
+      "promotion",
+    );
+  });
+
+  it("retirer propose libérer et supprimer", async () => {
+    const { zone, api } = await ouvert();
+    rang(zone, 3).click();
+    parLabel<HTMLButtonElement>(zone, "Retirer Paul Exemple").click();
+    bouton(zone, "La place redevient libre").click();
+    await attendre();
+    expect(api.retirerOccupant).toHaveBeenLastCalledWith("o3", "liberer");
+    parLabel<HTMLButtonElement>(zone, "Retirer Paul Exemple").click();
+    bouton(zone, "Une place en moins").click();
+    await attendre();
+    expect(api.retirerOccupant).toHaveBeenLastCalledWith("o3", "supprimer");
+  });
+
+  it("demander une fiche copie la demande exacte", async () => {
+    const { zone, presse } = await ouvert();
+    bouton(zone, "Aube").click();
+    rang(zone, 3).click();
+    bouton(zone, "Demander une fiche à Claude").click();
+    await attendre();
+    expect(presse).toHaveBeenCalledWith(
+      "Ordre d'Essai, maison Aube, Arété 3 : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.",
+    );
+    expect(statut(zone)).toBe("Demande copiée");
+  });
+
+  it("le lien de fiche ouvre la surcouche et Échap la ferme", async () => {
+    const { zone } = await ouvert();
+    rang(zone, 4).click();
+    zone.querySelector<HTMLAnchorElement>("a[data-fiche]")!.click();
+    await attendre();
+    const surcouche = zone.querySelector<HTMLElement>(".frc-surcouche")!;
+    expect(surcouche.hidden).toBe(false);
+    expect(surcouche.querySelector(".note-vault h3")!.textContent).toBe("Iris Témoin");
+    expect(document.activeElement?.textContent).toBe("Fermer");
+    const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(surcouche.hidden).toBe(true);
+    expect(document.activeElement).toBe(zone.querySelector("a[data-fiche]"));
+  });
+
+  it("à part en lecture seule", async () => {
+    const { zone } = await ouvert("Cercle d'Essai");
+    expect(texte(zone.querySelector(".frc-apart") as HTMLElement)).toContain("Ermite fictif");
+  });
+
+  it("sans vault, le plan reste lisible", async () => {
+    const appel = vi.fn(async (_cmd: string, _args?: object): Promise<unknown> => { throw "vault absente"; });
+    const { zone } = await ouvert("Ordre d'Essai", appel);
+    expect(zone.querySelectorAll(".frc-barre").length).toBe(2);
+    expect(zone.querySelectorAll(".frc-pyramide .frc-pion").length).toBe(6);
+    expect(texte(zone)).toContain("vault indisponible");
+    appel.mockImplementation(appelFactice());
+    bouton(zone, "Relire la vault").click();
+    await attendre();
+    expect(appel.mock.calls.some((x) => x[0] === "vault_personnages")).toBe(true);
+    expect(texte(zone)).not.toContain("vault indisponible");
+  });
+
+  it("forces en huitième position", () => {
+    expect(PLANS.findIndex((p) => p.id === "forces")).toBe(7);
+  });
+});
