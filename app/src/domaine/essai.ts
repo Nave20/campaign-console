@@ -15,7 +15,7 @@ export function front(f: Partial<Front>): Front {
 export function campagne(c: Partial<Campagne>): Campagne {
   return {
     version: 1, date_jeu: "2019-04-20", dernier: null,
-    fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, ...c,
+    fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {}, ...c,
   };
 }
 

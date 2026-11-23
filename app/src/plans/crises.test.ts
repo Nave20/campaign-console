@@ -74,8 +74,7 @@ describe("plan Crises", () => {
   });
 
   it("plan_crises_en_septieme_position", () => {
-    const ids = PLANS.map((p) => p.id);
-    expect(ids[ids.length - 1]).toBe("crises");
+    expect(PLANS.findIndex((p) => p.id === "crises")).toBe(6);
     expect(PLANS.findIndex((p) => p.id === "vault")).toBe(5);
   });
 });

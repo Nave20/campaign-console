@@ -1,11 +1,10 @@
 // Plan Vault ouvert : recherche dans la vault Obsidian, liste des résultats à gauche, note à droite
 // (portrait, fiche de PNJ, texte rendu). Tout texte venu d'une note est échappé ; le corps passe par rendreMarkdown.
 import { convertFileSrc, invoke, type InvokeArgs } from "@tauri-apps/api/core";
-import { construireFiche, type Ligne } from "../domaine/fiche";
 import type { Magasin } from "../magasin";
 import { esc } from "../outils";
-import { rendreMarkdown } from "../outils/markdown";
 import type { NoteComplete, Resultat } from "../types";
+import { htmlNote } from "./note-vault";
 import "./vault.css";
 
 export type Appel = (cmd: string, args?: object) => Promise<unknown>;
@@ -15,12 +14,10 @@ export interface OutilsVault {
   copier?: (src: string) => Promise<void>;
 }
 
-const appelTauri: Appel = (cmd, args) => invoke(cmd, args as InvokeArgs);
+export const appelTauri: Appel = (cmd, args) => invoke(cmd, args as InvokeArgs);
 
 /** Délai de la recherche pendant la frappe. */
 const DELAI = 150;
-/** Au-delà, les points deviennent illisibles : seul le chiffre reste. */
-const POINTS_MAX = 10;
 
 /** Message d'une erreur : Tauri rejette avec une simple chaîne. */
 function message(e: unknown): string {
@@ -28,6 +25,10 @@ function message(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
 }
+
+/** Boutons sous le portrait. */
+const ACTIONS = `<button type="button" class="montrer">Montrer dans Foundry</button>
+               <button type="button" class="copier">Copier</button>`;
 
 const normaliser = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
 
@@ -50,20 +51,6 @@ async function copierImage(src: string): Promise<void> {
   if (!blob) throw new Error("la conversion en PNG a échoué");
   await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
 }
-
-/** Valeur d'une ligne de fiche : points ●○ et chiffre quand il y a un maximum, sinon le texte. */
-function valeurLigne(l: Ligne): string {
-  if (typeof l.valeur !== "number" || l.max === undefined) return esc(l.valeur);
-  const max = Number.isFinite(l.max) ? Math.floor(l.max) : 0;
-  const n = Number.isFinite(l.valeur) ? Math.floor(l.valeur) : 0;
-  const chiffre = `<span class="chiffre">${esc(l.valeur)}</span>`;
-  if (max < 1 || max > POINTS_MAX) return `${chiffre}${max >= 1 ? `<span class="doux"> / ${esc(max)}</span>` : ""}`;
-  const plein = Math.min(Math.max(n, 0), max);
-  return `<span class="points" aria-hidden="true">${"●".repeat(plein)}${"○".repeat(max - plein)}</span> ${chiffre}`;
-}
-
-const lignes = (ls: Ligne[]) =>
-  `<dl>${ls.map((l) => `<div class="ligne-fiche"><dt>${esc(l.nom)}</dt><dd>${valeurLigne(l)}</dd></div>`).join("")}</dl>`;
 
 export function ouvrirVault(zone: HTMLElement, m: Magasin, appel: Appel = appelTauri, outils: OutilsVault = {}): () => void {
   const copier = outils.copier ?? copierImage;
@@ -152,22 +139,8 @@ export function ouvrirVault(zone: HTMLElement, m: Magasin, appel: Appel = appelT
   };
 
   const rendreNote = (nc: NoteComplete) => {
-    const { note, portrait } = nc;
-    const fiche = construireFiche(Object.fromEntries(note.proprietes));
-    const src = portrait ? convertFileSrc(portrait) : null;
-    const blocs = [...fiche.blocs, ...(fiche.autres.length ? [{ titre: "Autres", lignes: fiche.autres }] : [])];
-    panneauNote.innerHTML = `<header class="tete-note">
-        <div class="portrait">${src
-          ? `<img src="${esc(src)}" alt="Portrait de ${esc(note.titre)}">
-             <div class="actions"><button type="button" class="montrer">Montrer dans Foundry</button>
-               <button type="button" class="copier">Copier</button></div>`
-          : `<p class="sans-portrait doux">Pas de portrait</p>`}</div>
-        <div class="identite"><h3>${esc(note.titre)}</h3>
-          ${fiche.entete.length ? lignes(fiche.entete) : ""}
-          ${note.yaml_illisible ? `<p class="yaml-illisible">⚠ Propriétés illisibles : l'en-tête de la note n'a pas pu être lu.</p>` : ""}</div>
-      </header>
-      ${blocs.length ? `<div class="fiche">${blocs.map((b) => `<section class="bloc-fiche"><h4>${esc(b.titre)}</h4>${lignes(b.lignes)}</section>`).join("")}</div>` : ""}
-      <div class="texte-note">${rendreMarkdown(note.corps) || `<p class="doux">Note sans texte.</p>`}</div>`;
+    const src = nc.portrait ? convertFileSrc(nc.portrait) : null;
+    panneauNote.innerHTML = htmlNote(nc, src, ACTIONS);
     panneauNote.dataset.source = src ?? "";
     panneauNote.scrollTop = 0;
   };

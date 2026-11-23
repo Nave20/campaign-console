@@ -1,6 +1,7 @@
 // Formes réduites des plans : l'essentiel affiché en permanence sur chaque carte de l'orbite.
 import type { Campagne, Carte, Unites } from "../types";
 import { dateLongue, joursEntre, moisOuDate, pluriel } from "./dates";
+import { barres } from "./forces";
 import { aDeclencher, prochainPresage } from "./fronts";
 import { couverture, statutEffectif } from "./reserve";
 
@@ -92,4 +93,21 @@ export function resumeCarte({ k }: Donnees): ResumePlan {
 
 export function resumeVault({ v }: Donnees): ResumePlan {
   return { lignes: ["Recherche dans la vault"], chiffres: v == null ? "" : pluriel(v, "note", "notes") };
+}
+
+/** Forces : mages et places libres des Traditions ; les trois forces (tous groupes) qui ont le plus de places libres. */
+export function resumeForces({ c }: Donnees): ResumePlan {
+  if (!c) return ATTENTE;
+  const groupes = [...new Set(Object.values(c.forces).map((f) => f.groupe))];
+  if (!groupes.length) return { lignes: ["Aucune force"], chiffres: "—" };
+  const parGroupe = new Map(groupes.map((g) => [g, barres(c, g)]));
+  const traditions = parGroupe.get("Traditions") ?? [];
+  const total = traditions.reduce((s, b) => s + b.total, 0);
+  const libres = traditions.reduce((s, b) => s + b.libres, 0);
+  const lignes = [...parGroupe.values()].flat()
+    .filter((b) => b.libres > 0)
+    .sort((a, b) => b.libres - a.libres || c.forces[a.forceId].ordre - c.forces[b.forceId].ordre)
+    .slice(0, 3)
+    .map((b) => `${b.nom} : ${b.libres} libres`);
+  return { lignes: lignes.length ? lignes : ["Aucune place libre"], chiffres: `${total} · ${libres} libres` };
 }

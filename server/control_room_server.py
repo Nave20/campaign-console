@@ -32,12 +32,13 @@ from pathlib import Path
 
 from campagne import (valider_crise, valider_date_jeu, valider_decision, valider_dernier, valider_direction,
                       valider_front, valider_journal)
+import forces
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
 VERSION_SERVEUR = "1.0.0"
 PORT_DEFAUT = 30010
-COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal")
+COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal", "forces", "occupants")
 _INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
 # Statuts d'une unité
 STATUTS = ("disponible", "engage", "blesse", "perdu", "absent", "vide")
@@ -254,15 +255,25 @@ class Magasin:
             return valider_direction(doc)
         if collection == "crises":
             return valider_crise(doc, fronts)
+        if collection == "forces":
+            return forces.valider_force(doc)
+        if collection == "occupants":
+            return forces.valider_occupant(doc, d["forces"])
         return valider_journal(doc)
 
     def ecrire_document(self, collection: str, doc_id: str, doc: dict) -> dict:
         """Crée ou remplace un document, après validation ; renvoie campagne()."""
         self._verifier_collection(collection)
         doc_id = verifier_id(doc_id)
+        if collection == "occupants":
+            # jamais de création ni de changement de place par cette voie : placer et deplacer tiennent les places
+            return self._operation_forces(forces.remplacer_occupant, doc_id, doc)
         with self._verrouille():
             d = self._lire()
-            d[collection][doc_id] = self._valider_document(collection, doc, d)
+            propre = self._valider_document(collection, doc, d)
+            if collection == "forces":
+                forces.verifier_occupants(d, doc_id, propre)
+            d[collection][doc_id] = propre
             d["version"] += 1
             self._ecrire(d)
         return self.campagne()
@@ -283,11 +294,50 @@ class Magasin:
             self._ecrire(d)
         return did
 
+    def placer_occupant(self, occupant: dict, mode: str = "promotion") -> str:
+        """Place un occupant dans une force (promotion par défaut) ; renvoie son identifiant o-xxxxxx."""
+        with self._verrouille():
+            d = self._lire()
+            oid = forces.placer(d, occupant, mode)
+            d["version"] += 1
+            self._ecrire(d)
+        return oid
+
+    def modifier_occupant(self, oid: str, champs: dict) -> dict:
+        """Modifie les champs d'un occupant sans toucher aux places ; renvoie campagne()."""
+        return self._operation_forces(forces.modifier_occupant, oid, champs)
+
+    def retirer_occupant(self, oid: str, place: str) -> dict:
+        """Retire un occupant (place « liberer » ou « supprimer ») ; renvoie campagne()."""
+        return self._operation_forces(forces.retirer, oid, place)
+
+    def deplacer_occupant(self, oid: str, rang: int, sous_groupe: str) -> dict:
+        """Déplace un occupant ; sa place le suit ; renvoie campagne()."""
+        return self._operation_forces(forces.deplacer, oid, rang, sous_groupe)
+
+    def modifier_places(self, force_id: str, sous_groupe: str, rang: int, delta: int) -> dict:
+        """Ajoute delta aux places d'une case de force ; renvoie campagne()."""
+        return self._operation_forces(forces.modifier_places, force_id, sous_groupe, rang, delta)
+
+    def _operation_forces(self, operation, *args) -> dict:
+        with self._verrouille():
+            d = self._lire()
+            operation(d, *args)
+            d["version"] += 1
+            self._ecrire(d)
+        return self.campagne()
+
     def supprimer_document(self, collection: str, doc_id: str) -> dict:
         """Supprime un document ; un front encore cité par une décision ou une crise est refusé."""
         self._verifier_collection(collection)
+        if collection == "occupants":
+            raise ValueError("occupants : utilise retirer (libérer ou supprimer la place)")
         with self._verrouille():
             d = self._lire()
+            if collection == "forces":
+                citeurs = [f"occupant {k}" for k, x in d["occupants"].items() if x.get("force") == doc_id]
+                if citeurs:
+                    raise ValueError(f"force {doc_id} encore citée par : {', '.join(citeurs)}")
             if collection == "fronts":
                 citeurs = [f"décision {k}" for k, x in d["decisions"].items() if doc_id in x.get("fronts", [])]
                 citeurs += [f"crise {k}" for k, x in d["crises"].items()
@@ -616,7 +666,25 @@ def fabriquer_gestionnaire(magasin: Magasin):
         def _campagne(self, methode: str):
             """Routes /campagne/... et /etat ; renvoie False si le chemin n'en est pas une."""
             m = re.fullmatch(r"/campagne/([^/]+)(?:/([^/]+))?", self.path)
-            if self.path == "/etat" and methode == "PUT":
+            mf = re.fullmatch(r"/campagne/(?:occupants/([^/]+)/(retirer|deplacer)|forces/([^/]+)/(places))", self.path)
+            if mf and methode == "POST":
+                def action(corps):
+                    if mf.group(4):
+                        c = champs_connus("places", corps, {"sous_groupe", "rang", "delta"})
+                        return 200, magasin.modifier_places(mf.group(3), c.get("sous_groupe", ""), c.get("rang"), c.get("delta"))
+                    if mf.group(2) == "retirer":
+                        c = champs_connus("retirer", corps, {"place"})
+                        return 200, magasin.retirer_occupant(mf.group(1), c.get("place"))
+                    c = champs_connus("deplacer", corps, {"rang", "sous_groupe"})
+                    return 200, magasin.deplacer_occupant(mf.group(1), c.get("rang"), c.get("sous_groupe", ""))
+            elif m and m.group(1) == "occupants" and methode == "POST" and not m.group(2):
+                def action(corps):
+                    c = champs_connus("requête", corps, {"occupant", "mode"})
+                    if not isinstance(c.get("occupant"), dict):
+                        raise ValueError("occupant : objet attendu")
+                    oid = magasin.placer_occupant(c["occupant"], c.get("mode", "promotion"))
+                    return 201, {"id": oid, "campagne": magasin.campagne()}
+            elif self.path == "/etat" and methode == "PUT":
                 def action(corps):
                     corps = champs_connus("etat", corps, {"date_jeu", "dernier"})
                     return 200, magasin.modifier_etat(corps.get("date_jeu"),
@@ -831,9 +899,58 @@ OUTILS = [
          "version": {"type": "integer", "description": "Version de la carte lue avec lire_carte"},
          "lieux": {"type": "object"}, "factions": {"type": "object"}, "arrondissements": {"type": "object"}, "quartiers": {"type": "object"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": True, "title": "Synchroniser la carte"}},
-    {"name": "lire_campagne", "description": "Lit toute la campagne : date en jeu, dernier événement, fronts, décisions, directions, crises et journal.",
+    {"name": "lire_campagne", "description": "Lit toute la campagne : date en jeu, dernier événement, fronts, décisions, directions, crises, journal, forces et occupants.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire la campagne"}},
+    {"name": "lire_forces", "description": "Lit les forces (factions et leurs places par rang et sous-groupe), leurs occupants et les cases : pour chaque case (force, sous-groupe, rang), les places, les places occupées et les places libres.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+     "annotations": {"readOnlyHint": True, "title": "Lire les forces"}},
+    {"name": "ecrire_force", "description": "Crée ou remplace une force (nom, groupe, rang_nom, rang_base, sous_groupes, places { sous-groupe: { rang: nombre } }, alias, a_part, ordre). Pour changer seulement le nombre de places, préfère modifier_places. Réécrire une force qui laisserait des occupants hors place est refusé.",
+     "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de la force (a-z, 0-9, _ et -)"},
+         "nom": {"type": "string"}, "groupe": {"type": "string"}, "rang_nom": {"type": "string", "description": "Nom du rang (Arété, Rang…)"},
+         "rang_base": {"type": "integer", "minimum": 1, "maximum": 13},
+         "sous_groupes": {"type": "array", "items": {"type": "string"}, "description": "Vide si la force n'a pas de sous-groupes"},
+         "places": {"type": "object", "description": "{ sous-groupe (chaîne vide si aucun): { rang: nombre de places } }"},
+         "alias": {"type": "array", "items": {"type": "string"}},
+         "a_part": {"type": "array", "items": {"type": "object", "properties": {"nom": {"type": "string"}, "note": {"type": "string"}}}},
+         "ordre": {"type": "integer", "minimum": 0}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Écrire une force"}},
+    {"name": "modifier_places", "description": "Ajoute ou retire des places à une case (force, sous-groupe, rang). delta : entier de -99 à 99 ; un résultat négatif est refusé. Pour un nouvel arrivant, préfère placer_occupant avec mode en_plus.",
+     "inputSchema": {"type": "object", "required": ["force", "rang", "delta"], "additionalProperties": False, "properties": {
+         "force": {"type": "string", "description": "Identifiant de la force"},
+         "sous_groupe": {"type": "string", "description": "Sous-groupe ; vide si la force n'en a pas"},
+         "rang": {"type": "integer", "minimum": 1, "maximum": 13},
+         "delta": {"type": "integer", "minimum": -99, "maximum": 99}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Modifier les places"}},
+    {"name": "placer_occupant", "description": "Place un occupant dans une force. Promotion par défaut : il prend une place libre de son rang s'il y en a une, sinon une place libre du rang de base, qui monte à son rang ; place en plus (mode en_plus) pour un nouvel arrivant : une place est créée à son rang. Renvoie son identifiant.",
+     "inputSchema": {"type": "object", "required": ["force", "rang", "nature"], "additionalProperties": False, "properties": {
+         "force": {"type": "string", "description": "Identifiant de la force"},
+         "sous_groupe": {"type": "string", "description": "Sous-groupe ; vide si la force n'en a pas"},
+         "rang": {"type": "integer", "minimum": 1, "maximum": 13},
+         "nature": {"type": "string", "enum": list(forces.NATURES)},
+         "nom": {"type": "string"}, "role": {"type": "string"}, "cabale": {"type": "string"},
+         "note": {"type": "string", "description": "Chemin relatif d'une note .md, ou vide"},
+         "mode": {"type": "string", "enum": list(forces.MODES), "description": "promotion (par défaut) ou en_plus"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Placer un occupant"}},
+    {"name": "modifier_occupant", "description": "Modifie les champs d'un occupant (nom, nature, role, cabale, note) sans toucher aux places. Pour changer son rang ou son sous-groupe, utilise deplacer_occupant.",
+     "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'occupant (o-xxxxxx)"},
+         "nom": {"type": "string"}, "nature": {"type": "string", "enum": list(forces.NATURES)},
+         "role": {"type": "string"}, "cabale": {"type": "string"},
+         "note": {"type": "string", "description": "Chemin relatif d'une note .md, ou vide"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Modifier un occupant"}},
+    {"name": "retirer_occupant", "description": "Retire un occupant. place est requis : liberer garde la place (au rang de base si elle était plus haute), supprimer la fait disparaître avec lui.",
+     "inputSchema": {"type": "object", "required": ["id", "place"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'occupant (o-xxxxxx)"},
+         "place": {"type": "string", "enum": list(forces.PLACES)}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": True, "title": "Retirer un occupant"}},
+    {"name": "deplacer_occupant", "description": "Déplace un occupant vers un autre rang ou sous-groupe ; sa place le suit. Refusé si le rang d'arrivée dépasse l'effectif maximal.",
+     "inputSchema": {"type": "object", "required": ["id", "rang"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'occupant (o-xxxxxx)"},
+         "rang": {"type": "integer", "minimum": 1, "maximum": 13},
+         "sous_groupe": {"type": "string", "description": "Sous-groupe d'arrivée ; vide si la force n'en a pas"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Déplacer un occupant"}},
     {"name": "ajouter_decision", "description": "Ajoute une décision au journal de la campagne. La date (AAAA-MM-JJ) vaut par défaut la date en jeu. Renvoie l'identifiant et la décision enregistrée.",
      "inputSchema": {"type": "object", "required": ["titre"], "additionalProperties": False, "properties": {
          "titre": {"type": "string"}, "detail": {"type": "string"},
@@ -880,6 +997,27 @@ def traiter_mcp(magasin: Magasin, message: dict):
                 donnees = magasin.remplacer_carte(args, version_lue)
             elif nom == "lire_campagne":
                 donnees = magasin.campagne()
+            elif nom == "lire_forces":
+                d = magasin.lire()
+                donnees = {"forces": d["forces"], "occupants": d["occupants"], "cases": forces.cases(d)}
+            elif nom == "ecrire_force":
+                donnees = magasin.ecrire_document("forces", args.pop("id", ""), args)
+            elif nom == "modifier_places":
+                c = champs_connus("modifier_places", args, {"force", "sous_groupe", "rang", "delta"})
+                donnees = magasin.modifier_places(c.get("force"), c.get("sous_groupe", ""), c.get("rang"), c.get("delta"))
+            elif nom == "placer_occupant":
+                mode = args.pop("mode", "promotion")
+                args.setdefault("sous_groupe", "")
+                oid = magasin.placer_occupant(args, mode)
+                donnees = {"id": oid, "occupant": magasin.lire()["occupants"][oid]}
+            elif nom == "modifier_occupant":
+                donnees = magasin.modifier_occupant(args.pop("id", ""), args)
+            elif nom == "retirer_occupant":
+                c = champs_connus("retirer_occupant", args, {"id", "place"})
+                donnees = magasin.retirer_occupant(c.get("id", ""), c.get("place"))
+            elif nom == "deplacer_occupant":
+                c = champs_connus("deplacer_occupant", args, {"id", "rang", "sous_groupe"})
+                donnees = magasin.deplacer_occupant(c.get("id", ""), c.get("rang"), c.get("sous_groupe", ""))
             elif nom == "ajouter_decision":
                 if not args.get("date"):
                     args["date"] = magasin.campagne()["date_jeu"]

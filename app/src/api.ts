@@ -46,6 +46,18 @@ export const ecrireDocument = (col: string, id: string, doc: object) =>
 export const creerDecision = (doc: object) =>
   appeler<{ id: string; campagne: Campagne }>("POST", "/campagne/decisions", doc);
 
+export const placerOccupant = (occupant: object, mode?: string) =>
+  appeler<{ id: string; campagne: Campagne }>("POST", "/campagne/occupants", mode ? { occupant, mode } : { occupant });
+
+export const retirerOccupant = (id: string, place: "liberer" | "supprimer") =>
+  appeler<Campagne>("POST", `/campagne/occupants/${encodeURIComponent(id)}/retirer`, { place });
+
+export const deplacerOccupant = (id: string, rang: number, sous_groupe: string) =>
+  appeler<Campagne>("POST", `/campagne/occupants/${encodeURIComponent(id)}/deplacer`, { rang, sous_groupe });
+
+export const modifierPlaces = (forceId: string, sous_groupe: string, rang: number, delta: number) =>
+  appeler<Campagne>("POST", `/campagne/forces/${encodeURIComponent(forceId)}/places`, { sous_groupe, rang, delta });
+
 export const supprimerDocument = (col: string, id: string) =>
   appeler<Campagne>("DELETE", `/campagne/${encodeURIComponent(col)}/${encodeURIComponent(id)}`);
 
@@ -70,5 +82,6 @@ export const montrer = (quoi: "carte") => appeler<{ seq: number }>("POST", "/dif
 export const defautApi = {
   ecrireDocument, creerDecision, supprimerDocument, ecrireEtat,
   modifierUnite, supprimerUnite, ecrireElementCarte, supprimerElementCarte, montrer,
+  placerOccupant, retirerOccupant, deplacerOccupant, modifierPlaces,
 };
 export type Api = typeof defautApi;
