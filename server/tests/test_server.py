@@ -456,6 +456,76 @@ class TestHTTP(unittest.TestCase):
         code, corps, _ = self.appel("DELETE", "/campagne/fronts/essai")
         self.assertEqual((code, "essai" in corps["fronts"]), (200, False))
 
+    FORCE_HTTP = {"nom": "Cercle d'essai", "groupe": "Traditions", "rang_nom": "Arété", "rang_base": 3,
+                  "sous_groupes": [], "places": {"": {"3": 2, "4": 1}}, "alias": [], "a_part": [], "ordre": 1}
+    OCCUPANT_HTTP = {"sous_groupe": "", "rang": 4, "nom": "Personnage inventé", "nature": "pnj",
+                     "role": "", "cabale": "", "note": ""}
+
+    def force_http(self, fid):
+        self.assertEqual(self.appel("PUT", f"/campagne/forces/{fid}", self.FORCE_HTTP)[0], 200)
+
+    def placer_http(self, fid):
+        return self.appel("POST", "/campagne/occupants", {"occupant": {**self.OCCUPANT_HTTP, "force": fid}})
+
+    def test_post_occupant_promotion(self):
+        self.force_http("fpromo")
+        code, corps, _ = self.placer_http("fpromo")
+        self.assertEqual(code, 201)
+        self.assertRegex(corps["id"], r"^o-[a-z0-9]{6}$")
+        self.assertEqual(corps["campagne"]["forces"]["fpromo"]["places"], {"": {"3": 1, "4": 2}})
+        self.assertEqual(corps["campagne"]["occupants"][corps["id"]]["rang"], 4)
+        code, corps, _ = self.appel("POST", "/campagne/occupants",
+                                    {"occupant": {**self.OCCUPANT_HTTP, "force": "fpromo", "nom": "Autre"},
+                                     "mode": "en_plus"})
+        self.assertEqual((code, corps["campagne"]["forces"]["fpromo"]["places"]), (201, {"": {"3": 1, "4": 3}}))
+
+    def test_post_occupant_mode_inconnu_400(self):
+        self.force_http("fmode")
+        occ = {**self.OCCUPANT_HTTP, "force": "fmode"}
+        self.assertEqual(self.appel("POST", "/campagne/occupants", {"occupant": occ, "mode": "magie"})[0], 400)
+        self.assertEqual(self.appel("POST", "/campagne/occupants", {"occupant": occ, "pirate": 1})[0], 400)
+        self.assertEqual(self.appel("POST", "/campagne/occupants", {"mode": "promotion"})[0], 400)
+        self.assertEqual(self.appel("POST", "/campagne/occupants", {"occupant": "x"})[0], 400)
+
+    def test_retirer_route(self):
+        self.force_http("fretire")
+        oid = self.placer_http("fretire")[1]["id"]
+        self.assertEqual(self.appel("POST", f"/campagne/occupants/{oid}/retirer", {"place": "x"})[0], 400)
+        self.assertEqual(self.appel("POST", f"/campagne/occupants/{oid}/retirer", {})[0], 400)
+        code, corps, _ = self.appel("POST", f"/campagne/occupants/{oid}/retirer", {"place": "liberer"})
+        self.assertEqual(code, 200)
+        self.assertNotIn(oid, corps["occupants"])
+        self.assertEqual(corps["forces"]["fretire"]["places"], {"": {"3": 2, "4": 1}})
+        self.assertEqual(self.appel("POST", "/campagne/occupants/o-inconnu/retirer", {"place": "liberer"})[0], 400)
+
+    def test_deplacer_route(self):
+        self.force_http("fdepl")
+        oid = self.placer_http("fdepl")[1]["id"]
+        code, corps, _ = self.appel("POST", f"/campagne/occupants/{oid}/deplacer", {"rang": 5, "sous_groupe": ""})
+        self.assertEqual(code, 200)
+        self.assertEqual(corps["occupants"][oid]["rang"], 5)
+        self.assertEqual(corps["forces"]["fdepl"]["places"], {"": {"3": 1, "4": 1, "5": 1}})
+        self.assertEqual(self.appel("POST", f"/campagne/occupants/{oid}/deplacer", {"rang": 99})[0], 400)
+
+    def test_places_route_delta(self):
+        self.force_http("fplaces")
+        code, corps, _ = self.appel("POST", "/campagne/forces/fplaces/places",
+                                    {"sous_groupe": "", "rang": 3, "delta": 2})
+        self.assertEqual((code, corps["forces"]["fplaces"]["places"][""]["3"]), (200, 4))
+        for delta in (-5, 100, "1"):
+            self.assertEqual(self.appel("POST", "/campagne/forces/fplaces/places",
+                                        {"sous_groupe": "", "rang": 3, "delta": delta})[0], 400)
+        self.assertEqual(self.appel("POST", "/campagne/forces/inconnue/places",
+                                    {"sous_groupe": "", "rang": 3, "delta": 1})[0], 400)
+
+    def test_delete_occupant_400(self):
+        self.force_http("fsuppr")
+        oid = self.placer_http("fsuppr")[1]["id"]
+        code, corps, _ = self.appel("DELETE", f"/campagne/occupants/{oid}")
+        self.assertEqual(code, 400)
+        self.assertIn("retirer", corps["erreur"])
+        self.assertEqual(self.appel("DELETE", "/campagne/forces/fsuppr")[0], 400)  # encore citée
+
     def test_corps_trop_grand(self):
         gros = {"titre": "x" * 100_000, "groupe": "Urgent", "statut": "actif"}
         self.assertEqual(self.appel("PUT", "/campagne/fronts/gros", gros)[0], 413)
@@ -595,7 +665,9 @@ class TestMCP(unittest.TestCase):
         noms = [o["name"] for o in traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
         self.assertEqual(r["result"]["serverInfo"]["version"], "1.0.0")
         self.assertEqual(noms, ["lister_unites", "modifier_unite", "etat_serveur_foundry", "lancer_serveur_foundry",
-                                "lire_carte", "synchroniser_carte", "lire_campagne", "ajouter_decision",
+                                "lire_carte", "synchroniser_carte", "lire_campagne", "lire_forces", "ecrire_force",
+                                "modifier_places", "placer_occupant", "modifier_occupant", "retirer_occupant",
+                                "deplacer_occupant", "ajouter_decision",
                                 "modifier_date_jeu"])
         self.assertNotIn("synchroniser_reserve", noms)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",

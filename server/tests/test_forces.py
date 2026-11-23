@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from control_room_server import Magasin  # noqa: E402
+from control_room_server import Magasin, OUTILS, traiter_mcp  # noqa: E402
 import forces  # noqa: E402
 from forces import valider_force, valider_occupant  # noqa: E402
 
@@ -278,6 +278,77 @@ class TestOperations(unittest.TestCase):
         cases = {c["rang"]: c for c in forces.cases(d) if c["force"] == "f1"}
         self.assertEqual(cases[3]["libres"], -1)
         self.assertEqual((cases[5]["places"], cases[5]["libres"]), (0, -1))
+
+
+class TestMCP(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.m = Magasin(Path(self.tmp.name) / "data.json")
+        self.m.ecrire_document("forces", "f1", FORCE)
+        self.n = 0
+
+    def appel(self, outil, /, **args):
+        self.n += 1
+        r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": self.n, "method": "tools/call",
+                                 "params": {"name": outil, "arguments": args}})
+        return r["result"]
+
+    def test_mcp_lire_forces_cases(self):
+        r = self.appel("lire_forces")
+        self.assertNotIn("isError", r)
+        self.assertEqual(set(r["structuredContent"]), {"forces", "occupants", "cases"})
+        self.assertEqual(r["structuredContent"]["cases"], forces.cases(self.m.lire()))
+        self.assertIn("f1", r["structuredContent"]["forces"])
+
+    def test_mcp_modifier_places_negatif_refuse(self):
+        r = self.appel("modifier_places", force="f1", rang=4, delta=-2)
+        self.assertTrue(r["isError"])
+        self.assertIn("delta", r["content"][0]["text"])
+        r = self.appel("modifier_places", force="f1", rang=3, delta=1)
+        self.assertNotIn("isError", r)
+        self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 5, "4": 1}})
+
+    def test_mcp_placer_defaut_promotion(self):
+        r = self.appel("placer_occupant", force="f1", rang=4, nature="pnj", nom="Personnage inventé")
+        self.assertNotIn("isError", r)
+        oid = r["structuredContent"]["id"]
+        self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 3, "4": 2}})
+        self.assertEqual(self.m.lire()["occupants"][oid]["sous_groupe"], "")
+        self.appel("placer_occupant", force="f1", rang=4, nature="pnj", nom="Autre", mode="en_plus")
+        self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 3, "4": 3}})
+        self.assertTrue(self.appel("placer_occupant", force="f1", rang=4, nature="pnj", mode="x")["isError"])
+
+    def test_mcp_retirer_place_requise(self):
+        oid = self.appel("placer_occupant", force="f1", rang=3, nature="pnj", nom="A")["structuredContent"]["id"]
+        r = self.appel("retirer_occupant", id=oid)
+        self.assertTrue(r["isError"])
+        self.assertIn("place", r["content"][0]["text"])
+        self.assertIn(oid, self.m.lire()["occupants"])
+        self.assertNotIn("isError", self.appel("retirer_occupant", id=oid, place="supprimer"))
+        self.assertNotIn(oid, self.m.lire()["occupants"])
+
+    def test_mcp_ecrire_force_modifier_deplacer(self):
+        r = self.appel("ecrire_force", id="f9", **{**FORCE, "nom": "Neuve"})
+        self.assertNotIn("isError", r)
+        self.assertEqual(self.m.lire()["forces"]["f9"]["nom"], "Neuve")
+        oid = self.appel("placer_occupant", force="f1", rang=3, nature="pnj", nom="A")["structuredContent"]["id"]
+        r = self.appel("modifier_occupant", id=oid, role="Chef")
+        self.assertNotIn("isError", r)
+        occ = self.m.lire()["occupants"][oid]
+        self.assertEqual((occ["role"], occ["nom"], occ["rang"]), ("Chef", "A", 3))
+        self.assertTrue(self.appel("modifier_occupant", id="o-inconnu", role="x")["isError"])
+        r = self.appel("deplacer_occupant", id=oid, rang=5)
+        self.assertNotIn("isError", r)
+        self.assertEqual(self.m.lire()["occupants"][oid]["rang"], 5)
+
+    def test_mcp_outils_annotes(self):
+        par_nom = {o["name"]: o for o in OUTILS}
+        for nom in ("lire_forces", "lire_campagne"):
+            self.assertTrue(par_nom[nom]["annotations"]["readOnlyHint"])
+        self.assertTrue(par_nom["retirer_occupant"]["annotations"]["destructiveHint"])
+        for nom in ("ecrire_force", "modifier_places", "placer_occupant", "modifier_occupant", "deplacer_occupant"):
+            self.assertIn(nom, par_nom)
 
 
 if __name__ == "__main__":
