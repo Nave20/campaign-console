@@ -67,6 +67,47 @@ export interface Campagne {
   directions: Record<string, Direction>;
   crises: Record<string, Crise>;
   journal: Record<string, EntreeJournal>;
+  forces: Record<string, Force>;
+  occupants: Record<string, Occupant>;
+}
+
+export interface Force {
+  nom: string;
+  groupe: string;
+  rang_nom: string;
+  rang_base: number;
+  sous_groupes: string[];
+  /** sous-groupe ("" sans sous-groupes) -> rang -> nombre de places */
+  places: Record<string, Record<string, number>>;
+  alias: string[];
+  a_part: { nom: string; note: string }[];
+  ordre: number;
+}
+
+export type NatureOccupant = "pnj" | "pj" | "redempteur";
+
+export interface Occupant {
+  force: string;
+  sous_groupe: string;
+  rang: number;
+  nom: string;
+  nature: NatureOccupant;
+  role: string;
+  cabale: string;
+  /** chemin relatif à la vault de la fiche, "" sinon */
+  note: string;
+}
+
+/** Fiche de personnage lue dans la vault (commande Rust vault_personnages). */
+export interface Personnage {
+  chemin: string;
+  titre: string;
+  tradition: string;
+  arete: number | null;
+  cabale: string;
+  statut: string;
+  role: string;
+  prioritaire: boolean;
 }
 
 export type StatutUnite = "disponible" | "engage" | "blesse" | "perdu" | "absent" | "vide";

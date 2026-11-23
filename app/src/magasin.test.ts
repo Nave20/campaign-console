@@ -70,16 +70,16 @@ describe("Magasin", () => {
     const m = new Magasin();
     const abonne = vi.fn();
     const fin = m.abonner(abonne);
-    m.appliquer({ version: 9, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
+    m.appliquer({ version: 9, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {} });
     fin();
-    m.appliquer({ version: 10, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
+    m.appliquer({ version: 10, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {} });
     expect(abonne).toHaveBeenCalledTimes(1);
   });
 
   it("une interrogation plus ancienne n'écrase pas une écriture récente", async () => {
     vi.stubGlobal("fetch", fauxServeur(() => 5));
     const m = new Magasin();
-    m.appliquer({ version: 6, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {} });
+    m.appliquer({ version: 6, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {} });
     await m.interroger();
     expect(m.campagne?.version).toBe(6);
   });
