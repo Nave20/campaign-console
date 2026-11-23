@@ -457,7 +457,7 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual((code, "essai" in corps["fronts"]), (200, False))
 
     FORCE_HTTP = {"nom": "Cercle d'essai", "groupe": "Traditions", "rang_nom": "Arété", "rang_base": 3,
-                  "sous_groupes": [], "places": {"": {"3": 2, "4": 1}}, "alias": [], "a_part": [], "ordre": 1}
+                  "sous_groupes": [], "places": {"": {"3": 2}}, "alias": [], "a_part": [], "ordre": 1}
     OCCUPANT_HTTP = {"sous_groupe": "", "rang": 4, "nom": "Personnage inventé", "nature": "pnj",
                      "role": "", "cabale": "", "note": ""}
 
@@ -472,12 +472,12 @@ class TestHTTP(unittest.TestCase):
         code, corps, _ = self.placer_http("fpromo")
         self.assertEqual(code, 201)
         self.assertRegex(corps["id"], r"^o-[a-z0-9]{6}$")
-        self.assertEqual(corps["campagne"]["forces"]["fpromo"]["places"], {"": {"3": 1, "4": 2}})
+        self.assertEqual(corps["campagne"]["forces"]["fpromo"]["places"], {"": {"3": 1, "4": 1}})
         self.assertEqual(corps["campagne"]["occupants"][corps["id"]]["rang"], 4)
         code, corps, _ = self.appel("POST", "/campagne/occupants",
                                     {"occupant": {**self.OCCUPANT_HTTP, "force": "fpromo", "nom": "Autre"},
                                      "mode": "en_plus"})
-        self.assertEqual((code, corps["campagne"]["forces"]["fpromo"]["places"]), (201, {"": {"3": 1, "4": 3}}))
+        self.assertEqual((code, corps["campagne"]["forces"]["fpromo"]["places"]), (201, {"": {"3": 1, "4": 2}}))
 
     def test_post_occupant_mode_inconnu_400(self):
         self.force_http("fmode")
@@ -495,7 +495,7 @@ class TestHTTP(unittest.TestCase):
         code, corps, _ = self.appel("POST", f"/campagne/occupants/{oid}/retirer", {"place": "liberer"})
         self.assertEqual(code, 200)
         self.assertNotIn(oid, corps["occupants"])
-        self.assertEqual(corps["forces"]["fretire"]["places"], {"": {"3": 2, "4": 1}})
+        self.assertEqual(corps["forces"]["fretire"]["places"], {"": {"3": 2, "4": 0}})
         self.assertEqual(self.appel("POST", "/campagne/occupants/o-inconnu/retirer", {"place": "liberer"})[0], 400)
 
     def test_deplacer_route(self):
@@ -504,8 +504,22 @@ class TestHTTP(unittest.TestCase):
         code, corps, _ = self.appel("POST", f"/campagne/occupants/{oid}/deplacer", {"rang": 5, "sous_groupe": ""})
         self.assertEqual(code, 200)
         self.assertEqual(corps["occupants"][oid]["rang"], 5)
-        self.assertEqual(corps["forces"]["fdepl"]["places"], {"": {"3": 1, "4": 1, "5": 1}})
+        self.assertEqual(corps["forces"]["fdepl"]["places"], {"": {"3": 1, "4": 0, "5": 1}})
         self.assertEqual(self.appel("POST", f"/campagne/occupants/{oid}/deplacer", {"rang": 99})[0], 400)
+
+    def test_put_occupant_generique_400(self):
+        self.force_http("fput")
+        oid = self.placer_http("fput")[1]["id"]
+        occ = {**self.OCCUPANT_HTTP, "force": "fput"}
+        code, corps, _ = self.appel("PUT", "/campagne/occupants/o-manuel", occ)
+        self.assertEqual(code, 400)
+        self.assertIn("id inconnu", corps["erreur"])
+        code, corps, _ = self.appel("PUT", f"/campagne/occupants/{oid}", {**occ, "rang": 5})
+        self.assertEqual(code, 400)
+        self.assertIn("utilise deplacer", corps["erreur"])
+        code, corps, _ = self.appel("PUT", f"/campagne/occupants/{oid}", {**occ, "role": "Chef"})
+        self.assertEqual((code, corps["occupants"][oid]["role"]), (200, "Chef"))
+        self.assertEqual(corps["forces"]["fput"]["places"], {"": {"3": 1, "4": 1}})
 
     def test_places_route_delta(self):
         self.force_http("fplaces")

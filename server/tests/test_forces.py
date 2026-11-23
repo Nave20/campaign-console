@@ -85,6 +85,20 @@ class TestValidation(unittest.TestCase):
         valider_occupant(avec(OCCUPANT, note="Projets/x/Personnage.md"), {"f1": FORCE})
 
 
+class TestClesDeRang(unittest.TestCase):
+    def test_cle_de_rang_chiffres_ascii_seulement(self):
+        for cle in ("\uff13", "\u0663", " 3", "+3", "3.0"):
+            with self.assertRaises(ValueError, msg=repr(cle)):
+                valider_force(avec(FORCE, places={"": {cle: 1}}))
+
+    def test_cle_de_rang_en_double_refusee(self):
+        with self.assertRaises(ValueError) as c:
+            valider_force(avec(FORCE, places={"": {"03": 1, "3": 2}}))
+        self.assertIn("places", str(c.exception))
+        self.assertIn("double", str(c.exception))
+        self.assertEqual(valider_force(avec(FORCE, places={"": {"03": 1}}))["places"], {"": {"3": 1}})
+
+
 class TestOperations(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -97,11 +111,27 @@ class TestOperations(unittest.TestCase):
         return self.m.lire()
 
     def test_placer_promotion_rang_superieur(self):
-        oid = self.m.placer_occupant(avec(OCCUPANT, rang=4))
+        oid = self.m.placer_occupant(avec(OCCUPANT, rang=5))
         d = self.doc()
         self.assertRegex(oid, r"^o-[a-z0-9]{6}$")
-        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 3, "4": 2}})
+        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 3, "4": 1, "5": 1}})
+        self.assertEqual(d["occupants"][oid]["rang"], 5)
+
+    def test_placer_promotion_prend_la_place_libre_du_rang(self):
+        d = self.doc()
+        d["forces"]["f1"]["places"] = {"": {"3": 2, "4": 1}}
+        oid = forces.placer(d, avec(OCCUPANT, rang=4), "promotion")
+        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 2, "4": 1}})
         self.assertEqual(d["occupants"][oid]["rang"], 4)
+        # la place du rang 4 est prise : la suivante monte depuis le rang de base
+        forces.placer(d, avec(OCCUPANT, rang=4, nom="Autre"), "promotion")
+        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 1, "4": 2}})
+
+    def test_placer_promotion_place_libre_du_rang_sans_base_libre(self):
+        d = self.doc()
+        d["forces"]["f1"]["places"] = {"": {"3": 0, "4": 1}}
+        forces.placer(d, avec(OCCUPANT, rang=4), "promotion")
+        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 0, "4": 1}})
 
     def test_placer_promotion_rang_base(self):
         d = self.doc()
@@ -115,7 +145,7 @@ class TestOperations(unittest.TestCase):
             self.m.placer_occupant(avec(OCCUPANT, nom=f"P{i}"))
         v = self.doc()["version"]
         with self.assertRaises(ValueError) as c:
-            self.m.placer_occupant(avec(OCCUPANT, rang=4))
+            self.m.placer_occupant(avec(OCCUPANT, rang=5))
         self.assertIn("place en plus", str(c.exception))
         self.assertEqual(self.doc()["version"], v)
         self.assertEqual(len(self.doc()["occupants"]), 4)
@@ -135,11 +165,11 @@ class TestOperations(unittest.TestCase):
         self.assertEqual(self.doc()["version"], v)
 
     def test_retirer_liberer_redescend(self):
-        oid = self.m.placer_occupant(avec(OCCUPANT, rang=4))
+        oid = self.m.placer_occupant(avec(OCCUPANT, rang=5))
         v = self.doc()["version"]
         self.m.retirer_occupant(oid, "liberer")
         d = self.doc()
-        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 4, "4": 1}})
+        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 4, "4": 1, "5": 0}})
         self.assertEqual(d["occupants"], {})
         self.assertEqual(d["version"], v + 1)
 
@@ -149,9 +179,17 @@ class TestOperations(unittest.TestCase):
         self.assertEqual(self.doc()["forces"]["f1"]["places"], {"": {"3": 4, "4": 1}})
 
     def test_retirer_supprimer(self):
-        oid = self.m.placer_occupant(avec(OCCUPANT, rang=4))
+        oid = self.m.placer_occupant(avec(OCCUPANT, rang=5))
         self.m.retirer_occupant(oid, "supprimer")
-        self.assertEqual(self.doc()["forces"]["f1"]["places"], {"": {"3": 3, "4": 1}})
+        self.assertEqual(self.doc()["forces"]["f1"]["places"], {"": {"3": 3, "4": 1, "5": 0}})
+
+    def test_retirer_liberer_sans_place_ne_cree_rien(self):
+        d = self.doc()
+        d["forces"]["f1"]["places"] = {"": {"3": 4, "4": 1}}
+        d["occupants"]["o-exces"] = avec(OCCUPANT, rang=5)  # en trop : aucune place au rang 5
+        forces.retirer(d, "o-exces", "liberer")
+        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 4, "4": 1}})
+        self.assertEqual(d["occupants"], {})
 
     def test_retirer_refus(self):
         with self.assertRaises(ValueError):
@@ -168,6 +206,14 @@ class TestOperations(unittest.TestCase):
         d = self.doc()
         self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 3, "4": 2}})
         self.assertEqual(d["occupants"][oid]["rang"], 4)
+
+    def test_deplacer_depuis_rang_sans_place_garde_le_total(self):
+        d = self.doc()
+        d["forces"]["f1"]["places"] = {"": {"3": 4, "4": 1}}
+        d["occupants"]["o-exces"] = avec(OCCUPANT, rang=5)  # en trop : aucune place au rang 5
+        forces.deplacer(d, "o-exces", 4, "")
+        self.assertEqual(d["forces"]["f1"]["places"], {"": {"3": 4, "4": 1}})
+        self.assertEqual(d["occupants"]["o-exces"]["rang"], 4)
 
     def test_deplacer_sous_groupe(self):
         oid = self.m.placer_occupant(avec(OCCUPANT, force="f2", sous_groupe="Maison A"))
@@ -213,11 +259,56 @@ class TestOperations(unittest.TestCase):
         self.assertIn("utilise retirer", str(c.exception))
         self.assertIn(oid, self.doc()["occupants"])
 
-    def test_ecrire_document_occupant_generique(self):
-        self.m.ecrire_document("occupants", "o-manuel", OCCUPANT)
+    def test_ecrire_document_occupant_id_inconnu_refuse(self):
+        v = self.doc()["version"]
+        with self.assertRaises(ValueError) as c:
+            self.m.ecrire_document("occupants", "o-manuel", OCCUPANT)
+        self.assertIn("occupants : id inconnu", str(c.exception))
+        self.assertIn("POST /campagne/occupants", str(c.exception))
+        self.assertEqual(self.doc()["occupants"], {})
+        self.assertEqual(self.doc()["version"], v)
+
+    def test_ecrire_document_occupant_force_rang_sous_groupe_refuses(self):
+        oid = self.m.placer_occupant(avec(OCCUPANT, force="f2", sous_groupe="Maison A"))
+        v = self.doc()["version"]
+        actuel = self.doc()["occupants"][oid]
+        for champ, valeur in (("rang", 4), ("sous_groupe", "Maison B"), ("force", "f1")):
+            with self.assertRaises(ValueError, msg=champ) as c:
+                self.m.ecrire_document("occupants", oid, avec(actuel, **{champ: valeur}))
+            self.assertIn(champ, str(c.exception))
+            self.assertIn("utilise deplacer", str(c.exception))
+        self.assertEqual(self.doc()["version"], v)
+        self.assertEqual(self.doc()["occupants"][oid], actuel)
+
+    def test_ecrire_document_occupant_valeurs_inchangees_ok(self):
+        oid = self.m.placer_occupant(OCCUPANT)
+        places = self.doc()["forces"]["f1"]["places"]
+        c = self.m.ecrire_document("occupants", oid, avec(OCCUPANT, role="Chef"))
+        self.assertEqual(c["occupants"][oid]["role"], "Chef")
+        self.assertEqual(c["forces"]["f1"]["places"], places)
         with self.assertRaises(ValueError):
-            self.m.ecrire_document("occupants", "o-autre", avec(OCCUPANT, force="absente"))
-        self.assertEqual(self.doc()["forces"]["f1"]["places"], {"": {"3": 4, "4": 1}})
+            self.m.ecrire_document("occupants", oid, avec(OCCUPANT, nature="inconnue"))
+
+    def test_note_deja_liee_refusee(self):
+        note = "Projets/x/Personnage.md"
+        a = self.m.placer_occupant(avec(OCCUPANT, nom="Alice", note=note))
+        b = self.m.placer_occupant(avec(OCCUPANT, nom="Bruno"))
+        r = self.m.placer_occupant(avec(OCCUPANT, nom="", nature="redempteur", note="Projets/x/R.md"))
+        v = self.doc()["version"]
+        with self.assertRaises(ValueError) as c:
+            self.m.placer_occupant(avec(OCCUPANT, nom="Autre", note=note))
+        self.assertEqual(str(c.exception), f"note : fiche déjà liée à Alice ({a})")
+        with self.assertRaises(ValueError) as c:
+            self.m.modifier_occupant(b, {"note": note})
+        self.assertIn(f"Alice ({a})", str(c.exception))
+        with self.assertRaises(ValueError) as c:
+            self.m.ecrire_document("occupants", b, avec(OCCUPANT, nom="Bruno", note="Projets/x/R.md"))
+        self.assertEqual(str(c.exception), f"note : fiche déjà liée à Rédempteur ({r})")
+        self.assertEqual(self.doc()["version"], v)
+        # sa propre fiche et une fiche vide restent permises
+        self.m.modifier_occupant(a, {"note": note, "role": "Chef"})
+        self.m.ecrire_document("occupants", b, avec(OCCUPANT, nom="Bruno", note=""))
+        self.m.placer_occupant(avec(OCCUPANT, nom="Chloé", note=""))
 
     def test_reecrire_force_retire_sous_groupe_occupe_refuse(self):
         self.m.placer_occupant(avec(OCCUPANT, force="f2", sous_groupe="Maison B"))
@@ -249,6 +340,8 @@ class TestOperations(unittest.TestCase):
     def test_plafond_ne_laisse_rien_a_moitie(self):
         d = self.doc()
         d["forces"]["f1"]["places"] = {"": {"3": 5, "4": 999}}
+        for i in range(999):  # rang 4 plein : la promotion doit faire monter une place
+            d["occupants"][f"o-{i:06d}"] = avec(OCCUPANT, rang=4, nom=f"P{i}")
         avant = copy.deepcopy(d)
         with self.assertRaises(ValueError):
             forces.placer(d, avec(OCCUPANT, rang=4), "promotion")
@@ -310,13 +403,13 @@ class TestMCP(unittest.TestCase):
         self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 5, "4": 1}})
 
     def test_mcp_placer_defaut_promotion(self):
-        r = self.appel("placer_occupant", force="f1", rang=4, nature="pnj", nom="Personnage inventé")
+        r = self.appel("placer_occupant", force="f1", rang=5, nature="pnj", nom="Personnage inventé")
         self.assertNotIn("isError", r)
         oid = r["structuredContent"]["id"]
-        self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 3, "4": 2}})
+        self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 3, "4": 1, "5": 1}})
         self.assertEqual(self.m.lire()["occupants"][oid]["sous_groupe"], "")
-        self.appel("placer_occupant", force="f1", rang=4, nature="pnj", nom="Autre", mode="en_plus")
-        self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 3, "4": 3}})
+        self.appel("placer_occupant", force="f1", rang=5, nature="pnj", nom="Autre", mode="en_plus")
+        self.assertEqual(self.m.lire()["forces"]["f1"]["places"], {"": {"3": 3, "4": 1, "5": 2}})
         self.assertTrue(self.appel("placer_occupant", force="f1", rang=4, nature="pnj", mode="x")["isError"])
 
     def test_mcp_retirer_place_requise(self):

@@ -265,6 +265,9 @@ class Magasin:
         """Crée ou remplace un document, après validation ; renvoie campagne()."""
         self._verifier_collection(collection)
         doc_id = verifier_id(doc_id)
+        if collection == "occupants":
+            # jamais de création ni de changement de place par cette voie : placer et deplacer tiennent les places
+            return self._operation_forces(forces.remplacer_occupant, doc_id, doc)
         with self._verrouille():
             d = self._lire()
             propre = self._valider_document(collection, doc, d)
@@ -302,17 +305,7 @@ class Magasin:
 
     def modifier_occupant(self, oid: str, champs: dict) -> dict:
         """Modifie les champs d'un occupant sans toucher aux places ; renvoie campagne()."""
-        with self._verrouille():
-            d = self._lire()
-            actuel = d["occupants"].get(oid)
-            if actuel is None:
-                raise ValueError(f"occupant : inconnu ({oid})")
-            if {"force", "sous_groupe", "rang"} & set(champs):
-                raise ValueError("force, sous_groupe, rang : utilise deplacer_occupant (modifier_occupant ne touche pas aux places)")
-            d["occupants"][oid] = forces.valider_occupant({**actuel, **champs}, d["forces"])
-            d["version"] += 1
-            self._ecrire(d)
-        return self.campagne()
+        return self._operation_forces(forces.modifier_occupant, oid, champs)
 
     def retirer_occupant(self, oid: str, place: str) -> dict:
         """Retire un occupant (place « liberer » ou « supprimer ») ; renvoie campagne()."""
@@ -930,7 +923,7 @@ OUTILS = [
          "rang": {"type": "integer", "minimum": 1, "maximum": 13},
          "delta": {"type": "integer", "minimum": -99, "maximum": 99}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Modifier les places"}},
-    {"name": "placer_occupant", "description": "Place un occupant dans une force. Promotion par défaut : il prend une place libre du rang de base, qui monte à son rang ; place en plus (mode en_plus) pour un nouvel arrivant : une place est créée à son rang. Renvoie son identifiant.",
+    {"name": "placer_occupant", "description": "Place un occupant dans une force. Promotion par défaut : il prend une place libre de son rang s'il y en a une, sinon une place libre du rang de base, qui monte à son rang ; place en plus (mode en_plus) pour un nouvel arrivant : une place est créée à son rang. Renvoie son identifiant.",
      "inputSchema": {"type": "object", "required": ["force", "rang", "nature"], "additionalProperties": False, "properties": {
          "force": {"type": "string", "description": "Identifiant de la force"},
          "sous_groupe": {"type": "string", "description": "Sous-groupe ; vide si la force n'en a pas"},

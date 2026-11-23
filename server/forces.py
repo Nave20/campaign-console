@@ -15,7 +15,8 @@ EFFECTIF_MAX = 999
 NATURES = ("pnj", "pj", "redempteur")
 PLACES = ("liberer", "supprimer")
 MODES = ("promotion", "en_plus")
-CLE_RANG = re.compile(r"\d{1,2}")
+CLE_RANG = re.compile(r"[0-9]{1,2}")  # chiffres ASCII seulement (\d accepte « ３ »)
+POSITION = ("force", "sous_groupe", "rang")
 
 
 def _rang_de(cle: str, force: dict, v) -> int:
@@ -55,6 +56,8 @@ def valider_force(doc: dict) -> dict:
         for r, n in rangs.items():
             if not isinstance(r, str) or not CLE_RANG.fullmatch(r) or not base <= int(r) <= RANG_MAX:
                 raise ValueError(f"places[{sg}] : rang de {base} à {RANG_MAX} (clé entière en texte), reçu {r!r}")
+            if str(int(r)) in propres[sg]:
+                raise ValueError(f"places[{sg}] : rang {int(r)} en double ({r!r})")
             propres[sg][str(int(r))] = entier(f"places[{sg}][{r}]", n, 0, EFFECTIF_MAX)
     a_part = [champs_connus(f"a_part[{i}]", p, {"nom", "note"})
               for i, p in enumerate(_liste("a_part", doc.get("a_part"), 20))]
@@ -96,6 +99,15 @@ def valider_occupant(doc: dict, forces: dict) -> dict:
         "cabale": texte("cabale", doc.get("cabale"), 80),
         "note": _note(doc.get("note")),
     }
+
+
+def verifier_note_libre(d: dict, note: str, sauf: str | None = None) -> None:
+    """Refuse une fiche de la vault déjà liée à un autre occupant (elle serait comptée deux fois)."""
+    if not note:
+        return
+    for k, o in d["occupants"].items():
+        if k != sauf and o.get("note") == note:
+            raise ValueError(f"note : fiche déjà liée à {o.get('nom') or 'Rédempteur'} ({k})")
 
 
 def _places(d: dict, fid: str, sg: str) -> dict:
@@ -143,15 +155,18 @@ def _nouvel_id(d: dict) -> str:
 
 
 def placer(d: dict, occupant: dict, mode: str) -> str:
-    """Place un occupant. « promotion » : il prend une place libre du rang de base, qui monte à son rang ;
-    « en_plus » : une place est créée à son rang. Renvoie son identifiant."""
+    """Place un occupant. « promotion » : il prend une place libre de son rang s'il y en a une, sinon une place
+    libre du rang de base, qui monte à son rang ; « en_plus » : une place est créée à son rang. Renvoie son identifiant."""
     _choix("mode", mode, MODES)
     occ = valider_occupant(occupant, d["forces"])
+    verifier_note_libre(d, occ["note"])
     force = d["forces"][occ["force"]]
     fid, sg, rang, base = occ["force"], occ["sous_groupe"], occ["rang"], force["rang_base"]
     places = _places(d, fid, sg)
     if mode == "en_plus":
         _ajuster(places, rang, 1, "rang")
+    elif rang != base and _libres(d, fid, sg, rang) >= 1:
+        pass  # une place libre l'attend déjà à son rang
     else:
         if _libres(d, fid, sg, base) < 1:
             raise ValueError(f"aucune place libre de {force['rang_nom']} {base} ({force['nom']}, {sg or 'sans sous-groupe'})"
@@ -181,7 +196,8 @@ def retirer(d: dict, oid: str, place: str) -> None:
         places = _places(d, occ["force"], occ["sous_groupe"])
         if place == "supprimer":
             _ajuster(places, occ["rang"], -1, "rang")
-        elif occ["rang"] > force["rang_base"]:
+        elif occ["rang"] > force["rang_base"] and places.get(str(occ["rang"]), 0) > 0:
+            # sans place à son rang (occupant en trop), il part sans rien créer au rang de base
             _plafond(places, force["rang_base"])
             _ajuster(places, occ["rang"], -1, "rang")
             _ajuster(places, force["rang_base"], 1, "rang")
@@ -195,11 +211,40 @@ def deplacer(d: dict, oid: str, rang: int, sous_groupe: str) -> None:
     if (nouveau["rang"], nouveau["sous_groupe"]) == (occ["rang"], occ["sous_groupe"]):
         return
     ancien = _places(d, occ["force"], occ["sous_groupe"])
-    cible = _places(d, nouveau["force"], nouveau["sous_groupe"])
-    if cible.get(str(nouveau["rang"]), 0) + 1 > EFFECTIF_MAX:
-        raise ValueError(f"rang : au plus {EFFECTIF_MAX} places au rang {nouveau['rang']}")
-    _ajuster(ancien, occ["rang"], -1, "rang")
-    _ajuster(cible, nouveau["rang"], 1, "rang")
+    # sans place à son rang (occupant en trop), il arrive en trop : le total ne gagne pas une place
+    if ancien.get(str(occ["rang"]), 0) > 0:
+        cible = _places(d, nouveau["force"], nouveau["sous_groupe"])
+        _plafond(cible, nouveau["rang"])
+        _ajuster(ancien, occ["rang"], -1, "rang")
+        _ajuster(cible, nouveau["rang"], 1, "rang")
+    d["occupants"][oid] = nouveau
+
+
+def modifier_occupant(d: dict, oid: str, champs: dict) -> None:
+    """Modifie les champs d'un occupant sans toucher aux places (force, sous_groupe et rang : deplacer)."""
+    actuel = _occupant(d, oid)
+    if not isinstance(champs, dict):
+        raise ValueError("occupant : objet attendu")
+    if set(POSITION) & set(champs):
+        raise ValueError("force, sous_groupe, rang : utilise deplacer_occupant (modifier_occupant ne touche pas aux places)")
+    nouveau = valider_occupant({**actuel, **champs}, d["forces"])
+    verifier_note_libre(d, nouveau["note"], oid)
+    d["occupants"][oid] = nouveau
+
+
+def remplacer_occupant(d: dict, oid: str, doc: dict) -> None:
+    """Écriture générique (PUT) d'un occupant existant : force, sous_groupe et rang ne peuvent pas changer
+    (la place ne suivrait pas) ; les autres champs sont remplacés."""
+    if oid not in d["occupants"]:
+        raise ValueError("occupants : id inconnu — utilise POST /campagne/occupants (placer)")
+    if not isinstance(doc, dict):
+        raise ValueError("occupant : objet attendu")
+    actuel = d["occupants"][oid]
+    for k in POSITION:
+        if k in doc and doc[k] != actuel[k]:
+            raise ValueError(f"{k} : changement refusé — utilise deplacer (POST /campagne/occupants/{oid}/deplacer)")
+    nouveau = valider_occupant({**doc, **{k: actuel[k] for k in POSITION}}, d["forces"])
+    verifier_note_libre(d, nouveau["note"], oid)
     d["occupants"][oid] = nouveau
 
 
