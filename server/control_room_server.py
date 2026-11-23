@@ -32,12 +32,13 @@ from pathlib import Path
 
 from campagne import (valider_crise, valider_date_jeu, valider_decision, valider_dernier, valider_direction,
                       valider_front, valider_journal)
+import forces
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
 VERSION_SERVEUR = "1.0.0"
 PORT_DEFAUT = 30010
-COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal")
+COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal", "forces", "occupants")
 _INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
 # Statuts d'une unité
 STATUTS = ("disponible", "engage", "blesse", "perdu", "absent", "vide")
@@ -254,6 +255,10 @@ class Magasin:
             return valider_direction(doc)
         if collection == "crises":
             return valider_crise(doc, fronts)
+        if collection == "forces":
+            return forces.valider_force(doc)
+        if collection == "occupants":
+            return forces.valider_occupant(doc, d["forces"])
         return valider_journal(doc)
 
     def ecrire_document(self, collection: str, doc_id: str, doc: dict) -> dict:
@@ -283,11 +288,46 @@ class Magasin:
             self._ecrire(d)
         return did
 
+    def placer_occupant(self, occupant: dict, mode: str = "promotion") -> str:
+        """Place un occupant dans une force (promotion par défaut) ; renvoie son identifiant o-xxxxxx."""
+        with self._verrouille():
+            d = self._lire()
+            oid = forces.placer(d, occupant, mode)
+            d["version"] += 1
+            self._ecrire(d)
+        return oid
+
+    def retirer_occupant(self, oid: str, place: str) -> dict:
+        """Retire un occupant (place « liberer » ou « supprimer ») ; renvoie campagne()."""
+        return self._operation_forces(forces.retirer, oid, place)
+
+    def deplacer_occupant(self, oid: str, rang: int, sous_groupe: str) -> dict:
+        """Déplace un occupant ; sa place le suit ; renvoie campagne()."""
+        return self._operation_forces(forces.deplacer, oid, rang, sous_groupe)
+
+    def modifier_places(self, force_id: str, sous_groupe: str, rang: int, delta: int) -> dict:
+        """Ajoute delta aux places d'une case de force ; renvoie campagne()."""
+        return self._operation_forces(forces.modifier_places, force_id, sous_groupe, rang, delta)
+
+    def _operation_forces(self, operation, *args) -> dict:
+        with self._verrouille():
+            d = self._lire()
+            operation(d, *args)
+            d["version"] += 1
+            self._ecrire(d)
+        return self.campagne()
+
     def supprimer_document(self, collection: str, doc_id: str) -> dict:
         """Supprime un document ; un front encore cité par une décision ou une crise est refusé."""
         self._verifier_collection(collection)
+        if collection == "occupants":
+            raise ValueError("occupants : utilise retirer (libérer ou supprimer la place)")
         with self._verrouille():
             d = self._lire()
+            if collection == "forces":
+                citeurs = [f"occupant {k}" for k, x in d["occupants"].items() if x.get("force") == doc_id]
+                if citeurs:
+                    raise ValueError(f"force {doc_id} encore citée par : {', '.join(citeurs)}")
             if collection == "fronts":
                 citeurs = [f"décision {k}" for k, x in d["decisions"].items() if doc_id in x.get("fronts", [])]
                 citeurs += [f"crise {k}" for k, x in d["crises"].items()
