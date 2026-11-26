@@ -185,7 +185,7 @@ export interface Arrondissement {
   statut: StatutTerritoire | string;
   /** texte libre (le serveur stocke du texte, pas une liste) */
   lieux: string;
-  /** camp calculé par le serveur (absent d'un serveur plus ancien) */
+  /** choix du MJ en cas d'égalité, absent sinon ; le camp calculé est dans `Carte.camps` */
   camp?: string;
 }
 

@@ -262,8 +262,11 @@ class TestCarte(unittest.TestCase):
 
     def test_put_carte_avec_camps_relus(self):
         self.m.remplacer_carte(CARTE)
-        self.m.remplacer_carte(self.m.carte())
+        version = self.m.carte()["version"]
+        r = self.m.remplacer_carte(self.m.carte(), version)
         self.assertNotIn("camps", self.m.lire()["carte"])
+        self.assertFalse(r["change"])
+        self.assertEqual(self.m.carte()["version"], version)
 
     def test_ecrire_camp_d_un_arrondissement(self):
         self.m.remplacer_carte(CARTE)
@@ -289,15 +292,20 @@ class TestCarte(unittest.TestCase):
         self.m.remplacer_carte(CARTE)
         self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Cercles"))
         self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp=""))
-        self.assertEqual(self.m.carte()["arrondissements"]["18"]["camp"], "")
+        self.assertNotIn("camp", self.m.carte()["arrondissements"]["18"])
         self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Cercles"))
         self.m.remplacer_carte({"arrondissements": {"18": {"controle": "cercle", "camp": ""}}})
-        self.assertEqual(self.m.carte()["arrondissements"]["18"]["camp"], "")
+        self.assertNotIn("camp", self.m.carte()["arrondissements"]["18"])
+
+    def test_sans_choix_pas_de_cle_camp(self):
+        self.m.remplacer_carte(CARTE)
+        for a in self.m.lire()["carte"]["arrondissements"].values():
+            self.assertNotIn("camp", a)
 
     def test_donnees_sans_champ_camp(self):
         self.m.remplacer_carte(CARTE)
         brut = json.loads(self.m.chemin.read_text(encoding="utf-8"))
-        del brut["carte"]["arrondissements"]["18"]["camp"]
+        brut["carte"]["arrondissements"]["18"].pop("camp", None)
         self.m.chemin.write_text(json.dumps(brut), encoding="utf-8")
         c = self.m.carte()
         self.assertIn("camps", c)

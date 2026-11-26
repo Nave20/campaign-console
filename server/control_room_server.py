@@ -550,8 +550,10 @@ def valider_carte(carte) -> dict:
             "resume": texte(f"arrondissement {n} : resume", a.get("resume", ""), 3000),
             "notes": texte(f"arrondissement {n} : notes", a.get("notes", ""), 3000),
             "statut": texte(f"arrondissement {n} : statut", a.get("statut", ""), 40),
-            "lieux": texte(f"arrondissement {n} : lieux", a.get("lieux", ""), 1000),
-            "camp": texte(f"arrondissement {n} : camp", a.get("camp", ""), 40)}
+            "lieux": texte(f"arrondissement {n} : lieux", a.get("lieux", ""), 1000)}
+        # Le choix du MJ n'est stocké que s'il existe : un ancien serveur refuse toute clé inconnue.
+        if camp := texte(f"arrondissement {n} : camp", a.get("camp", ""), 40):
+            propre["arrondissements"][str(int(n))]["camp"] = camp
     for code, q in quartiers.items():
         if not (str(code).isdigit() and 1 <= int(code) <= 80):
             raise ValueError(f"quartier {code} : numéro de 1 à 80")
