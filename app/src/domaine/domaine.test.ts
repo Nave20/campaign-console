@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterJours, borner, DATE_MIN, dateLongue, joursEntre, moisOuDate } from "./dates";
 import {
-  acteDe, aDeclencher, aTraiter, chaleurDe, enRetard, frontsTries, interventions, marquesFrise, palier, plusChaud,
-  positionFrise, presageEnAttente, prochainPresage,
+  acteDe, aTraiter, chaleurDe, frontsTries, interventions, marquesFrise, palier, plusChaud, presageEnAttente,
 } from "./fronts";
 import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
 import { campagne, crise, front, presage, unite } from "./essai";
@@ -28,40 +27,6 @@ describe("fronts", () => {
     expect(acteDe("2019-04-15").numero).toBe("I");
     expect(acteDe("2019-07-01")).toEqual({ numero: "II", titre: "Tenir la ligne" });
     expect(acteDe("2020-04-30").numero).toBe("IV");
-  });
-
-  it("retard d'un mois seul", () => {
-    const f = front({});
-    const p = presage({ prevu: "2019-05" });
-    expect(enRetard(f, p, "2019-05-31")).toBe(false);
-    expect(enRetard(f, p, "2019-06-01")).toBe(true);
-  });
-
-  it("exclusions du retard", () => {
-    const d = "2019-12-01";
-    expect(enRetard(front({}), presage({ prevu: "2019-05-01", fait: true }), d)).toBe(false);
-    expect(enRetard(front({}), presage({ prevu: "2019-05-01", bloque: true }), d)).toBe(false);
-    expect(enRetard(front({}), presage({ prevu: "" }), d)).toBe(false);
-    expect(enRetard(front({ statut: "resolu" }), presage({ prevu: "2019-05-01" }), d)).toBe(false);
-    expect(enRetard(front({ statut: "perdu" }), presage({ prevu: "2019-05-01" }), d)).toBe(false);
-  });
-
-  it("prochain présage : ignore le mois seul et le passé", () => {
-    const c = campagne({
-      date_jeu: "2019-04-20",
-      fronts: { fa: front({ presages: [presage({ prevu: "2019-05" }), presage({ prevu: "2019-04-10" }), presage({ prevu: "2019-04-24", t: "Le bon" })] }) },
-    });
-    const p = prochainPresage(c);
-    expect(p?.presage.prevu).toBe("2019-04-24");
-    expect(p?.index).toBe(2);
-    expect(aDeclencher(c).map((x) => x.presage.prevu)).toEqual(["2019-04-10"]);
-  });
-
-  it("position sur la frise", () => {
-    expect(positionFrise("2019-04-01")).toBe(0);
-    expect(positionFrise("2020-05-01")).toBe(100);
-    expect(positionFrise("2019-10")!).toBeCloseTo(((6 + 14 / 31) / 13) * 100, 2);
-    expect(positionFrise("")).toBeNull();
   });
 
   it("paliers", () => {

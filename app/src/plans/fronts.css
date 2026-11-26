@@ -1,57 +1,97 @@
-.fronts { display: flex; flex-direction: column; gap: 12px; }
+.fronts { display: flex; flex-direction: column; gap: 10px; }
 
-.bandeau-date { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.bandeau-date .date-longue { font: 1.15rem var(--police-titre); color: var(--accent); }
+.fronts .bandeau-date { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fronts .bandeau-date .date-longue { font: 1.15rem var(--police-titre); color: var(--accent); margin-left: 6px; }
+.fronts .bandeau-date .roue { margin-left: auto; }
 
-.maintenant { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 22px; border: 1px solid var(--liseré); padding: 10px 14px; }
-.maintenant .etiquette { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.06em; }
-.maintenant .fort { font-weight: 600; margin: 2px 0; }
-.liste-retards { margin: 4px 0; padding-left: 0; list-style: none; }
-.marque-retard { color: var(--alerte); font-family: var(--police-mono); font-size: 0.78rem; }
+.fronts .reglages-chauffe { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-end; border: 1px solid var(--liseré); border-radius: 6px; padding: 8px 12px; background: rgba(0, 0, 0, 0.3); }
+.fronts .reglages-chauffe label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; color: var(--texte-doux); }
+.fronts .reglages-chauffe input { width: 7em; font-family: var(--police-mono); }
+
+.fronts .dernier { font-size: 0.88em; }
+.fronts .dernier .texte { color: var(--texte); }
+
+.fronts .etiquette { font-family: var(--police-mono); font-size: 0.72rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.06em; margin: 8px 0 4px; }
 
 button.lien { border: 0; padding: 0; text-align: left; color: var(--texte); text-decoration: underline dotted var(--liseré); }
 button.lien:hover { box-shadow: none; color: var(--accent); }
 
-.frise { display: flex; flex-direction: column; gap: 2px; }
-.ligne-frise { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: center; min-height: 30px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
-.ligne-frise .nom { display: flex; gap: 6px; align-items: center; min-width: 0; }
-.ligne-frise .nom .lien { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ligne-frise.choisi { background: rgba(255, 255, 255, 0.04); }
-.groupe { font: 1rem var(--police-titre); color: var(--accent-2); margin-top: 8px; }
-.statut { font-family: var(--police-mono); font-size: 0.75rem; border: 1px solid var(--liseré); padding: 0 4px; }
+/* Paliers de chaleur : chaque élément marqué n-<palier> porte sa teinte dans --c. */
+.fronts .n-froid { --c: var(--chaleur-froid); }
+.fronts .n-tiede { --c: var(--chaleur-tiede); }
+.fronts .n-chaud { --c: var(--chaleur-chaud); }
+.fronts .n-brulant { --c: var(--chaleur-brulant); }
+.fronts .n-plein { --c: var(--chaleur-plein); }
 
-.piste { position: relative; height: 28px; }
-.entete-frise .piste { height: 38px; }
-.mois { display: grid; grid-template-columns: repeat(13, 1fr); white-space: nowrap; overflow: hidden; font-family: var(--police-mono); font-size: 0.7rem; color: var(--texte-doux); }
-.acte-repere { position: absolute; top: 20px; transform: translateX(-50%); font-family: var(--police-mono); font-size: 0.7rem; color: var(--accent); }
-.aujourdhui { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0.6; }
-.losange { position: absolute; top: 50%; transform: translate(-50%, -50%); color: var(--accent-2); font-size: 0.8rem; }
+.fronts .jauge { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fronts .jauge .barre { position: relative; flex: 1; height: 10px; min-width: 60px; border-radius: 5px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.fronts .jauge .barre i { position: absolute; inset: 0 auto 0 0; background: var(--c); border-radius: 5px; }
+.fronts .jauge .mot { flex: none; min-width: 62px; font-family: var(--police-mono); font-size: 0.75rem; color: var(--c); }
+.fronts .jauge .a-la-main { color: var(--texte-doux); }
+.fronts .jauge.n-plein .barre { box-shadow: 0 0 0 1px var(--chaleur-plein), 0 0 10px color-mix(in srgb, var(--chaleur-plein) 70%, transparent); }
+:root[data-animation="complete"] .fronts .jauge.n-plein .barre { animation: bat 1.6s ease-in-out 3; }
 
-.repere {
-  position: absolute; top: 50%; transform: translate(-50%, -50%);
-  width: 22px; height: 22px; padding: 0; border-radius: 50%;
-  font-family: var(--police-mono); font-size: 0.7rem; background: var(--fond);
+/* À traiter */
+.fronts .bloc-traiter {
+  display: grid; grid-template-columns: minmax(170px, 1.1fr) 150px minmax(200px, 2fr) auto; gap: 12px; align-items: center;
+  border: 1px solid var(--liseré); border-left: 4px solid var(--c); background: var(--panneau); padding: 10px 14px; margin-bottom: 8px;
 }
-.repere.declenche { background: var(--declenche); color: var(--fond); border-color: var(--declenche); }
-.repere.bloque { border-style: dashed; color: var(--bloque); text-decoration: line-through; }
-.repere.retard { border-color: var(--alerte); color: var(--alerte); box-shadow: 0 0 0 3px rgba(255, 176, 102, 0.25); }
-.repere.fin { border-width: 2px; }
+.fronts .bloc-traiter .lien { font: 1.05rem var(--police-titre); }
+.fronts .bloc-traiter .barre { height: 14px; border-radius: 7px; }
+.fronts .bloc-traiter .barre i { border-radius: 7px; }
+.fronts .bloc-traiter .intervention { font-size: 0.88em; }
+.fronts .bloc-traiter .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
-.horloge { width: 22px; height: 22px; flex: none; }
-.horloge .seg { stroke: var(--fond); stroke-width: 1; fill: rgba(255, 255, 255, 0.12); }
-.horloge .seg.declenche { fill: var(--declenche); }
-.horloge .seg.bloque { fill: var(--bloque); }
-.horloge .seg.retard { fill: var(--alerte); }
+/* Tous les fronts */
+.fronts .tous { overflow-x: auto; }
+.fronts .groupe { font: 1rem var(--police-titre); color: var(--accent-2); margin: 12px 0 2px; }
+.fronts .ligne-front {
+  display: grid; grid-template-columns: 220px 150px minmax(110px, 1fr) 220px; gap: 10px; align-items: center;
+  min-width: 700px; min-height: 32px; padding-left: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05); border-left: 3px solid var(--c);
+}
+.fronts .ligne-front.n-chaud { background: color-mix(in srgb, var(--c) 6%, transparent); }
+.fronts .ligne-front.n-brulant { background: color-mix(in srgb, var(--c) 11%, transparent); }
+.fronts .ligne-front.n-plein { background: color-mix(in srgb, var(--c) 17%, transparent); }
+.fronts .ligne-front.sans-jauge, .fronts .ligne-front.entete { --c: transparent; }
+.fronts .ligne-front.choisi { box-shadow: inset 0 0 0 1px var(--liseré); }
+.fronts .ligne-front.entete { border-top: 0; font-family: var(--police-mono); font-size: 0.7rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.06em; }
+.fronts .ligne-front .nom { min-width: 0; }
+.fronts .ligne-front .nom .lien { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fronts .ligne-front .nom b { font-weight: 600; color: var(--c); font-family: var(--police-mono); font-size: 0.8em; margin-right: 2px; }
+.fronts .ligne-front.sans-jauge .nom b { color: var(--texte-doux); }
+.fronts .ligne-front .suite { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; }
+.fronts .statut { font-family: var(--police-mono); font-size: 0.75rem; border: 1px solid var(--liseré); padding: 0 4px; }
 
-.detail { padding: 10px 14px; margin: 4px 0 8px; }
-.detail h4 { font: 0.95rem var(--police-titre); color: var(--accent); margin: 10px 0 4px; }
-.presages li { margin: 3px 0; }
-.presages .mot-etat { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); }
-.presages .declenche .mot-etat { color: var(--declenche); }
-.presages .retard .mot-etat { color: var(--alerte); }
-.si-rien { border-left: 3px solid var(--alerte); padding-left: 8px; }
-.colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+/* Frise des 14 derniers jours */
+.fronts .piste { position: relative; height: 28px; }
+.fronts .piste .auj { position: absolute; right: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0.7; }
+.fronts .piste .jour { position: absolute; top: 6px; font-size: 0.65rem; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.fronts .piste .jour.premier { left: 0; }
+.fronts .piste .jour.auj { right: 4px; }
+.fronts .m { display: inline-block; font-size: 0.85rem; line-height: 1; }
+.fronts .piste .m { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.fronts .m.decision { color: var(--accent-2); }
+.fronts .m.decision sup { font-family: var(--police-mono); font-size: 0.6rem; color: var(--texte); margin-left: 1px; }
+.fronts .m.declenche, .fronts .m.bloque { width: 14px; height: 14px; border-radius: 50%; }
+.fronts .m.declenche { background: var(--declenche); }
+.fronts .m.bloque { border: 1px dashed var(--texte-doux); }
+.fronts .m.declenche sup, .fronts .m.bloque sup { position: absolute; left: 100%; top: -4px; font-family: var(--police-mono); font-size: 0.6rem; color: var(--texte); }
+.fronts .legende { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.8rem; margin-top: 10px; }
+.fronts .legende > span { display: inline-flex; gap: 6px; align-items: center; }
+
+/* Fiche */
+.fronts .fiche-front { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; padding: 12px 16px; margin: 4px 0 8px; min-width: 700px; }
+.fronts .fiche-front h4 { font: 0.95rem var(--police-titre); color: var(--accent); margin: 10px 0 4px; }
+.fronts .fiche-front ol, .fronts .fiche-front ul { margin: 0; padding-left: 20px; }
+.fronts .fiche-front li { margin: 4px 0; }
+.fronts .reglage-chaleur { margin-top: 10px; }
+.fronts .reglage-chaleur input[type="range"] { width: 100%; accent-color: var(--c); }
+.fronts .reglage-chaleur .boutons { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.fronts .presages .mot-etat { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); }
+.fronts .presages .declenche .mot-etat { color: var(--declenche); }
+.fronts .presages .attente .mot-etat { color: var(--alerte); }
+.fronts .colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 
 @keyframes onde-repere { from { box-shadow: 0 0 0 0 var(--declenche); } 90% { box-shadow: 0 0 0 14px transparent; } }
-:root[data-animation="complete"] .repere.vient { animation: onde-repere 0.9s ease-out; }
-:root[data-animation="complete"] .repere.retard { animation: bat 1.6s ease-in-out 3; } /* décision D3 */
+:root[data-animation="complete"] .fronts .marque.vient { animation: onde-repere 0.9s ease-out; }

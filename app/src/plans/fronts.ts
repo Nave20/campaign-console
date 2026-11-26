@@ -1,48 +1,52 @@
-// Plan Fronts ouvert : date en jeu, « Maintenant », frise d'avril 2019 à avril 2020, horloges et présages.
-// Comportement repris de l'artefact « Rolling in the Deep » (renderNow, toggle, block).
+// Plan Fronts ouvert : date en jeu, réglages de chauffe, fronts à traiter, tous les fronts en jauges de chaleur
+// avec la frise des 14 derniers jours, et la fiche du front choisi.
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { ajouterJours, borner, DATE_MAX, DATE_MIN, dateLongue, joursEntre, moisOuDate } from "../domaine/dates";
-import { ACTES, aDeclencher, acteDe, enRetard, frontsTries, MOIS_FRISE, positionFrise, prochainPresage } from "../domaine/fronts";
+import {
+  acteDe, aTraiter, chaleurDe, frontsTries, interventions, JOURS_FRISE, marquesFrise, MOTS_PALIER, palier,
+  presageEnAttente, type MarqueFrise,
+} from "../domaine/fronts";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
-import type { Campagne, Front, GroupeFront, Presage, StatutFront } from "../types";
+import type { Campagne, Front, GroupeFront, Presage, ReglagesChauffe, StatutFront, Vitesse } from "../types";
 import "./fronts.css";
 
 const GROUPES: GroupeFront[] = ["Urgent", "Stratégique", "De fond", "Joker"];
 const STATUTS: Record<StatutFront, string> = { actif: "Actif", maitrise: "Sous contrôle", resolu: "Résolu", perdu: "Perdu" };
-const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-/** Nombre de présages en retard montrés dans « À déclencher maintenant ». */
-const RETARDS_MONTRES = 5;
+const VITESSES: Record<Vitesse, string> = { arret: "À l'arrêt", lente: "Lente", normale: "Normale", rapide: "Rapide" };
+const REGLAGES: Array<[keyof ReglagesChauffe, string]> = [
+  ["jours_plein", "De froid à plein, en jours (vitesse normale)"],
+  ["baisse_decision", "Baisse d'une décision"],
+  ["baisse_presage", "Baisse d'un présage déclenché"],
+  ["pas", "Pas des boutons Chauffer et Baisser"],
+];
+/** Interventions montrées dans la fiche. */
+const INTERVENTIONS_MONTREES = 5;
 
-type Etat = "declenche" | "bloque" | "retard" | "avenir";
+type Etat = "declenche" | "bloque" | "attente" | "avenir";
+const MOTS_ETAT: Record<Etat, string> = { declenche: "déclenché", bloque: "bloqué", attente: "en attente", avenir: "à venir" };
 
-function etatPresage(f: Front, p: Presage, date: string): Etat {
-  return p.fait ? "declenche" : p.bloque ? "bloque" : enRetard(f, p, date) ? "retard" : "avenir";
+function etatPresage(p: Presage, i: number, attente: number | undefined): Etat {
+  return p.fait ? "declenche" : p.bloque ? "bloque" : i === attente ? "attente" : "avenir";
 }
 
-const MOTS_ETAT: Record<Etat, string> = { declenche: "déclenché", bloque: "bloqué", retard: "en retard", avenir: "à venir" };
-
-/** Horloge à N segments, un par présage. */
-function horloge(f: Front, date: string): string {
-  const n = f.presages.length;
-  if (!n) return "";
-  const r = 11, c = 13;
-  const parts = f.presages.map((p, i) => {
-    const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
-    const x0 = c + r * Math.cos(a0), y0 = c + r * Math.sin(a0), x1 = c + r * Math.cos(a1), y1 = c + r * Math.sin(a1);
-    const grand = a1 - a0 > Math.PI ? 1 : 0;
-    const d = n === 1 ? `M ${c} ${c - r} A ${r} ${r} 0 1 1 ${c - 0.01} ${c - r} Z` : `M ${c} ${c} L ${x0} ${y0} A ${r} ${r} 0 ${grand} 1 ${x1} ${y1} Z`;
-    return `<path d="${d}" class="seg ${etatPresage(f, p, date)}"/>`;
-  });
-  return `<svg class="horloge" viewBox="0 0 26 26" aria-hidden="true">${parts.join("")}</svg>`;
+/** Jauge de chaleur : barre et mot du palier, annoncée comme un compteur. */
+function jauge(f: Front, h: number): string {
+  const n = palier(h), entier = Math.floor(h), mot = MOTS_PALIER[n];
+  return `<div class="jauge n-${n}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${entier}" aria-label="Chaleur de ${esc(f.code)} : ${mot}, ${entier} %">
+    <div class="barre"><i style="width:${Math.max(0, Math.min(100, h))}%"></i></div>
+    <span class="mot">${mot}${f.vitesse === "arret" ? ` <span class="a-la-main">à la main</span>` : ""}</span></div>`;
 }
+
+const FORMES: Record<MarqueFrise["type"], string> = { decision: "◆", declenche: "", bloque: "" };
 
 export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
   let choisi: string | null = null;
+  let reglagesOuverts = false;
   let erreur = "";
   let vuVersion: number | null = null;
   let vuErreur: string | null = null;
-  /** Présage qui vient d'être déclenché (`front:indice`) : son repère pulse une fois, puis la marque est levée. */
+  /** Présage qui vient d'être déclenché (`front:indice`) : sa marque pulse une fois, puis la marque est levée. */
   let vientDeTomber: string | null = null;
 
   const rendre = () => {
@@ -56,7 +60,7 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
     if (choisi && !c.fronts[choisi]) choisi = null;
     const defile = zone.scrollTop;
     const focus = cleFocus(zone);
-    zone.innerHTML = `<div class="fronts">${bandeau(c)}<div role="alert" class="erreur">${esc(erreur)}</div>${maintenant(c)}${frise(c)}</div>`;
+    zone.innerHTML = `<div class="fronts">${bandeau(c)}${reglagesOuverts ? reglages(c) : ""}<div role="alert" class="erreur">${esc(erreur)}</div>${dernier(c)}${traiter(c)}${tous(c)}</div>`;
     rendreFocus(zone, focus);
     zone.scrollTop = defile;
   };
@@ -74,85 +78,115 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
       <button type="button" data-jours="7">+1 semaine</button>
       <input type="date" data-date-jeu aria-label="Date en jeu (Entrée pour valider)" value="${esc(c.date_jeu)}" min="${DATE_MIN}" max="${DATE_MAX}">
       <span class="date-longue">${esc(dateLongue(c.date_jeu))}</span>
-      <span class="mono doux">Acte ${esc(a.numero)} · ${esc(a.titre)}</span></div>`;
+      <span class="mono doux">Acte ${esc(a.numero)} · ${esc(a.titre)}</span>
+      <button type="button" class="roue" data-reglages aria-expanded="${reglagesOuverts}">⚙ Réglages de chauffe</button></div>`;
   };
 
-  const lienFront = (id: string, f: Front) => `<button type="button" class="lien" data-sel="${esc(id)}">${esc(f.code)} · ${esc(f.titre)}</button>`;
+  const reglages = (c: Campagne) => `<div class="reglages-chauffe">${REGLAGES.map(([cle, libelle]) =>
+    `<label>${libelle} <input type="number" min="0" step="1" data-reglage="${cle}" value="${esc(c.reglages_chauffe[cle])}"></label>`).join("")}
+    <button type="button" data-enregistrer-reglages>Enregistrer</button></div>`;
 
-  const maintenant = (c: Campagne) => {
+  const lienFront = (id: string, f: Front, ou: string) =>
+    `<button type="button" class="lien" data-sel="${esc(id)}" data-ou="${ou}">${esc(f.code)} · ${esc(f.titre)}</button>`;
+
+  const dernier = (c: Campagne) => {
     const d = c.dernier;
-    const retards = aDeclencher(c);
-    const nx = prochainPresage(c);
-    const frontDernier = d?.front ? c.fronts[d.front] : undefined;
-    return `<div class="maintenant">
-      <div><div class="etiquette">Dernier événement</div>${d
-        ? `<div class="fort">${esc(d.texte)}</div><div class="doux">${frontDernier ? lienFront(d.front, frontDernier) + " · " : ""}${esc(dateLongue(d.date))}</div>`
-        : `<div class="fort">Rien pour l'instant</div>`}</div>
-      <div><div class="etiquette">À déclencher maintenant</div>${retards.length
-        ? `<ul class="liste-retards">${retards.slice(0, RETARDS_MONTRES).map((x) => `<li><span class="marque-retard">⚠ en retard</span> ${lienFront(x.id, x.front)} : ${esc(x.presage.t)} <span class="doux">(prévu ${esc(moisOuDate(x.presage.prevu))})</span></li>`).join("")}</ul>${retards.length > RETARDS_MONTRES ? `<div class="doux">et ${retards.length - RETARDS_MONTRES} autre(s)</div>` : ""}`
-        : `<div class="fort">Rien</div><div class="doux">Aucun présage en retard au ${esc(dateLongue(c.date_jeu))}.</div>`}</div>
-      <div><div class="etiquette">Prochain présage si rien n'est fait</div>${nx
-        ? `<div class="fort">${esc(nx.presage.t)}</div><div class="doux">${lienFront(nx.id, nx.front)} · le ${esc(moisOuDate(nx.presage.prevu))}, dans ${joursEntre(c.date_jeu, nx.presage.prevu)} jour(s)</div>`
-        : `<div class="fort">Plus rien de prévu</div>`}</div></div>`;
+    const f = d?.front ? c.fronts[d.front] : undefined;
+    return `<div class="dernier doux">Dernier événement : ${d
+      ? `<span class="texte">${esc(d.texte)}</span>${f ? " · " + lienFront(d.front, f, "dernier") : ""} · ${esc(dateLongue(d.date))}`
+      : "rien pour l'instant"}</div>`;
   };
 
-  const frise = (c: Campagne) => {
-    const mois = Array.from({ length: MOIS_FRISE }, (_, i) => {
-      const m0 = (3 + i) % 12, a = 2019 + Math.floor((3 + i) / 12);
-      return `<span>${MOIS_COURTS[m0]} ${String(a).slice(2)}</span>`;
+  const derniereIntervention = (c: Campagne, id: string) => {
+    const x = interventions(c, id)[0];
+    return x ? `Dernière intervention : ${esc(x.texte)} (${esc(dateLongue(x.date))})` : "Aucune intervention";
+  };
+
+  const boutonsChaleur = (id: string, f: Front, ou: string) =>
+    `<button type="button" class="petit" data-chauffer="${esc(id)}" data-ou="${ou}" aria-label="Chauffer ${esc(f.code)}">Chauffer</button>
+     <button type="button" class="petit" data-baisser="${esc(id)}" data-ou="${ou}" aria-label="Baisser ${esc(f.code)}">Baisser</button>`;
+
+  const traiter = (c: Campagne) => {
+    const liste = aTraiter(c);
+    const blocs = liste.map(({ id, front: f, chaleur }) => {
+      const a = presageEnAttente(f);
+      return `<div class="bloc-traiter n-${palier(chaleur)}">
+        <div>${lienFront(id, f, "traiter")}<div class="doux mono">${esc(f.groupe)}</div></div>
+        ${jauge(f, chaleur)}
+        <div><div>${a ? `<span class="doux">Présage en attente :</span> ${esc(a.presage.t)}` : `<span class="doux">Plus de présage en attente</span>`}</div>
+          <div class="doux intervention">${derniereIntervention(c, id)}</div></div>
+        <div class="actions">${a ? `<button type="button" class="petit" data-declencher="${a.index}" data-front="${esc(id)}" data-ou="traiter" aria-label="Déclencher ${esc(f.code)}">Déclencher</button>` : ""}
+          ${boutonsChaleur(id, f, "traiter")}</div></div>`;
     }).join("");
-    const actes = ACTES.slice(1).map((a) => `<span class="acte-repere" style="left:${positionFrise(a.debut)}%">Acte ${a.numero}</span>`).join("");
-    const losanges = Object.values(c.decisions).map((d) => {
-      const x = positionFrise(d.date);
-      return x === null ? "" : `<span class="losange" style="left:${x}%" title="${esc(dateLongue(d.date) + " : " + d.titre)}" aria-label="Décision du ${esc(dateLongue(d.date))} : ${esc(d.titre)}">◆</span>`;
-    }).join("");
-    const jour = positionFrise(c.date_jeu);
+    return `<section class="a-traiter"><div class="etiquette">À traiter · brûlant ou plein</div>${blocs || `<p class="doux">Rien ne brûle.</p>`}</section>`;
+  };
+
+  const tous = (c: Campagne) => {
+    const debut = ajouterJours(c.date_jeu, -(JOURS_FRISE - 1));
     const tries = frontsTries(c);
     const groupes = GROUPES.map((g) => {
       const lignes = tries.filter(([, f]) => f.groupe === g);
       if (!lignes.length) return "";
-      return `<div class="groupe">${esc(g)}</div>` + lignes.map(([id, f]) => ligneFront(c, id, f, jour)).join("");
+      return `<div class="groupe">${esc(g)}</div>` + lignes.map(([id, f]) => ligneFront(c, id, f, debut)).join("");
     }).join("");
-    return `<div class="frise">
-      <div class="ligne-frise entete-frise"><div></div><div class="piste"><div class="mois">${mois}</div>${actes}</div></div>
-      <div class="ligne-frise"><div class="doux">Décisions</div><div class="piste">${losanges}</div></div>
-      ${groupes}</div>`;
+    return `<section class="tous"><div class="etiquette">Tous les fronts</div>
+      <div class="ligne-front entete"><div>Front</div><div>Chaleur</div><div>Présage en attente</div>
+        <div class="piste"><span class="jour premier">${esc(dateLongue(debut))}</span><span class="jour auj">auj.</span></div></div>
+      ${groupes}
+      <div class="legende doux"><span><span class="m decision">◆</span> décision du Conseil (le chiffre : plusieurs le même jour)</span>
+        <span><span class="m declenche"></span> présage déclenché</span><span><span class="m bloque"></span> présage bloqué</span></div></section>`;
   };
 
-  const ligneFront = (c: Campagne, id: string, f: Front, jour: number | null) => {
-    const n = f.presages.length, faits = f.presages.filter((p) => p.fait).length;
-    const retard = f.presages.filter((p) => enRetard(f, p, c.date_jeu)).length;
-    const reperes = f.presages.map((p, i) => {
-      const x = positionFrise(p.prevu);
-      if (x === null) return "";
-      const e = etatPresage(f, p, c.date_jeu);
-      const vient = p.fait && vientDeTomber === `${id}:${i}` ? " vient" : "";
-      return `<button type="button" class="repere ${e}${p.fin ? " fin" : ""}${vient}" style="left:${x}%" data-sel="${esc(id)}"
-        title="${esc(`Présage ${i + 1} (${moisOuDate(p.prevu)}) : ${p.t}`)}" aria-label="Présage ${i + 1}, ${MOTS_ETAT[e]} : ${esc(p.t)}">${i + 1}</button>`;
-    }).join("");
+  const marque = (id: string, f: Front, x: MarqueFrise, debut: string) => {
+    const date = dateLongue(ajouterJours(debut, x.jour));
+    const texte = `${date} : ${x.titres.join(" ; ")}`;
+    let vient = "";
+    if (x.type === "declenche" && vientDeTomber?.startsWith(`${id}:`)) {
+      const p = f.presages[Number(vientDeTomber.slice(id.length + 1))];
+      if (p?.fait && p.date && joursEntre(debut, p.date) === x.jour) vient = " vient";
+    }
+    return `<span class="marque m ${x.type}${vient}" role="img" style="left:${((x.jour + 0.5) / JOURS_FRISE) * 100}%" title="${esc(texte)}" aria-label="${esc(texte)}">${FORMES[x.type]}${x.titres.length > 1 ? `<sup>${x.titres.length}</sup>` : ""}</span>`;
+  };
+
+  const ligneFront = (c: Campagne, id: string, f: Front, debut: string) => {
+    const h = chaleurDe(c, id);
+    const a = presageEnAttente(f);
     const ouvert = choisi === id;
-    return `<div class="ligne-frise front${ouvert ? " choisi" : ""}">
-      <div class="nom">${horloge(f, c.date_jeu)}<button type="button" class="lien" data-sel="${esc(id)}" aria-expanded="${ouvert}">${esc(f.code)} · ${esc(f.titre)}</button>
-        <span class="mono doux">${faits}/${n}</span>${retard ? `<span class="marque-retard">${retard} en retard</span>` : ""}
-        ${f.statut !== "actif" ? `<span class="statut">${esc(STATUTS[f.statut])}</span>` : ""}</div>
-      <div class="piste">${jour !== null ? `<span class="aujourdhui" style="left:${jour}%" aria-hidden="true"></span>` : ""}${reperes}</div></div>
-      ${ouvert ? detail(c, id, f) : ""}`;
+    const marques = marquesFrise(c, id).map((x) => marque(id, f, x, debut)).join("");
+    return `<div class="ligne-front${h !== null ? ` n-${palier(h)}` : " sans-jauge"}${ouvert ? " choisi" : ""}" data-ligne="${esc(id)}">
+      <div class="nom"><button type="button" class="lien" data-sel="${esc(id)}" data-ou="ligne" aria-expanded="${ouvert}"><b>${esc(f.code)}</b> ${esc(f.titre)}</button></div>
+      ${h !== null ? jauge(f, h) : `<div><span class="statut">${esc(STATUTS[f.statut])}</span></div>`}
+      <div class="suite doux">${a ? esc(a.presage.t) : "Plus de présage en attente"}</div>
+      <div class="piste">${marques}<span class="auj" aria-hidden="true"></span></div></div>
+      ${ouvert ? fiche(c, id, f, h) : ""}`;
   };
 
-  const detail = (c: Campagne, id: string, f: Front) => {
-    const suivant = f.presages.findIndex((p) => !p.fait && !p.bloque);
+  const fiche = (c: Campagne, id: string, f: Front, h: number | null) => {
+    const attente = presageEnAttente(f)?.index;
     const liste = (titre: string, items: string[]) => items.length ? `<div><h4>${titre}</h4><ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : "";
-    return `<div class="detail panneau">
-      <label>Statut <select data-statut="${esc(id)}">${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}"${f.statut === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-      ${f.resume ? `<p>${esc(f.resume)}</p>` : ""}
-      <h4>Présages</h4><ol class="presages">${f.presages.map((p, i) => {
-        const e = etatPresage(f, p, c.date_jeu);
-        return `<li class="${e}"><span class="mot-etat">${MOTS_ETAT[e]}</span> ${esc(p.t)} <span class="doux">(${esc(moisOuDate(p.prevu))})</span>
-          <button type="button" class="petit" data-declencher="${i}" data-front="${esc(id)}">${p.fait ? "Annuler" : "Déclencher"}</button>
-          <button type="button" class="petit" data-bloquer="${i}" data-front="${esc(id)}">${p.bloque ? "Débloquer" : "Bloquer"}</button></li>`;
-      }).join("")}</ol>
-      ${suivant >= 0 ? `<p class="si-rien"><b>Si rien n'est fait :</b> présage ${suivant + 1}, ${esc(f.presages[suivant].t)}</p>` : ""}
-      <div class="colonnes">${liste("Missions", f.missions)}${liste("Voies", f.voies)}${f.echec ? `<div><h4>Échec</h4><p>${esc(f.echec)}</p></div>` : ""}</div></div>`;
+    const recentes = interventions(c, id).slice(0, INTERVENTIONS_MONTREES);
+    const chaleur = h === null ? "" : `<div class="reglage-chaleur">
+        <input type="range" min="0" max="100" step="1" value="${Math.floor(h)}" data-curseur="${esc(id)}" aria-label="Chaleur de ${esc(f.code)}">
+        <div class="boutons">${boutonsChaleur(id, f, "fiche")}
+          <select data-vitesse="${esc(id)}" aria-label="Vitesse de chauffe de ${esc(f.code)}">${Object.entries(VITESSES).map(([k, v]) => `<option value="${k}"${f.vitesse === k ? " selected" : ""}>${v}</option>`).join("")}</select></div></div>`;
+    return `<div class="fiche-front panneau${h !== null ? ` n-${palier(h)}` : ""}">
+      <div>
+        <label>Statut <select data-statut="${esc(id)}">${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}"${f.statut === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+        ${chaleur}
+        <h4>Présages</h4><ol class="presages">${f.presages.map((p, i) => {
+          const e = etatPresage(p, i, attente);
+          return `<li class="${e}"><span class="mot-etat">${MOTS_ETAT[e]}</span> ${esc(p.t)}${p.prevu ? ` <span class="doux">(repère d'origine : ${esc(moisOuDate(p.prevu))})</span>` : ""}
+            <button type="button" class="petit" data-declencher="${i}" data-front="${esc(id)}" data-ou="fiche">${p.fait ? "Annuler" : "Déclencher"}</button>
+            <button type="button" class="petit" data-bloquer="${i}" data-front="${esc(id)}" data-ou="fiche">${p.bloque ? "Débloquer" : "Bloquer"}</button></li>`;
+        }).join("")}</ol>
+      </div>
+      <div>
+        <h4>Dernières interventions</h4>${recentes.length
+          ? `<ul class="interventions">${recentes.map((x) => `<li><span class="doux mono">${esc(dateLongue(x.date))}</span> ${esc(x.texte)}</li>`).join("")}</ul>`
+          : `<p class="doux">Aucune intervention</p>`}
+        ${f.resume ? `<p>${esc(f.resume)}</p>` : ""}
+        <div class="colonnes">${liste("Missions", f.missions)}${liste("Voies", f.voies)}${f.echec ? `<div><h4>Échec</h4><p>${esc(f.echec)}</p></div>` : ""}</div>
+      </div></div>`;
   };
 
   const montrerErreur = (e: unknown) => {
@@ -179,6 +213,17 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
     }
   };
 
+  /** Chaleur et réglages : le serveur renvoie la campagne entière ; pas de « dernier événement ». */
+  const ecrireChaleur = async (ecrire: () => Promise<Campagne>) => {
+    erreur = "";
+    try {
+      m.appliquer(await ecrire());
+      rendre();
+    } catch (e) {
+      montrerErreur(e);
+    }
+  };
+
   const changerDate = async (d: string) => {
     if (!d) return;
     erreur = "";
@@ -189,16 +234,30 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
     }
   };
 
+  const enregistrerReglages = () => {
+    const champs = Object.fromEntries(REGLAGES.map(([cle]) =>
+      [cle, Number(zone.querySelector<HTMLInputElement>(`[data-reglage="${cle}"]`)?.value)])) as unknown as ReglagesChauffe;
+    return void ecrireChaleur(() => api.reglerChauffe(champs));
+  };
+
   const surClic = (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b || !zone.contains(b)) return;
     const c = m.campagne;
     if (!c) return;
     if (b.dataset.jours) return void changerDate(ajouterJours(c.date_jeu, Number(b.dataset.jours)));
+    if (b.dataset.reglages !== undefined) {
+      reglagesOuverts = !reglagesOuverts;
+      return rendre();
+    }
+    if (b.dataset.enregistrerReglages !== undefined) return enregistrerReglages();
     if (b.dataset.sel) {
       choisi = choisi === b.dataset.sel ? null : b.dataset.sel;
       return rendre();
     }
+    const pas = c.reglages_chauffe.pas;
+    if (b.dataset.chauffer) return void ecrireChaleur(() => api.reglerChaleur(b.dataset.chauffer!, { delta: pas }));
+    if (b.dataset.baisser) return void ecrireChaleur(() => api.reglerChaleur(b.dataset.baisser!, { delta: -pas }));
     const id = b.dataset.front;
     if (!id) return;
     if (b.dataset.declencher !== undefined) {
@@ -236,6 +295,14 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
         f.statut = statut;
         return `Statut : ${STATUTS[statut]}`;
       });
+    }
+    if (el instanceof HTMLSelectElement && el.dataset.vitesse) {
+      const vitesse = el.value as Vitesse;
+      return void ecrireChaleur(() => api.reglerChaleur(el.dataset.vitesse!, { vitesse }));
+    }
+    if (el instanceof HTMLInputElement && el.dataset.curseur) {
+      const valeur = Number(el.value);
+      return void ecrireChaleur(() => api.reglerChaleur(el.dataset.curseur!, { valeur }));
     }
   };
 
