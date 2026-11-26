@@ -32,6 +32,7 @@ from pathlib import Path
 
 from campagne import (valider_crise, valider_date_jeu, valider_decision, valider_dernier, valider_direction,
                       valider_front, valider_journal)
+import chaleur
 import forces
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
@@ -138,9 +139,10 @@ class Magasin:
             if lire_donnees(self.chemin) is None:
                 self._ecrire({"version": 0, "unites": {}})
             else:
-                # Données d'avant les insignes (0.4.0) : attribution au démarrage
+                # Données d'avant les insignes (0.4.0) ou d'avant la chaleur : complétées au démarrage
                 d = self._lire()
-                if attribuer_insignes(d["unites"]):
+                insignes, jauges = attribuer_insignes(d["unites"]), chaleur.completer(d)  # les deux, sans court-circuit
+                if insignes or jauges:
                     d["version"] += 1
                     self._ecrire(d)
 
@@ -237,7 +239,8 @@ class Magasin:
         """Tout ce qui concerne la campagne : version, date en jeu, dernier événement et les cinq collections."""
         d = self.lire()
         return {"version": d["version"], "date_jeu": d.get("date_jeu", ""), "dernier": d["dernier"],
-                **{c: d[c] for c in COLLECTIONS}}
+                **{c: d[c] for c in COLLECTIONS},
+                "reglages_chauffe": chaleur.reglages(d), "chaleurs": chaleur.chaleurs(d)}
 
     @staticmethod
     def _verifier_collection(collection: str):
@@ -267,12 +270,14 @@ class Magasin:
         doc_id = verifier_id(doc_id)
         if collection == "occupants":
             # jamais de création ni de changement de place par cette voie : placer et deplacer tiennent les places
-            return self._operation_forces(forces.remplacer_occupant, doc_id, doc)
+            return self._operation(forces.remplacer_occupant, doc_id, doc)
         with self._verrouille():
             d = self._lire()
             propre = self._valider_document(collection, doc, d)
             if collection == "forces":
                 forces.verifier_occupants(d, doc_id, propre)
+            if collection == "fronts":
+                propre = chaleur.reprendre(d, d["fronts"].get(doc_id), propre)
             d[collection][doc_id] = propre
             d["version"] += 1
             self._ecrire(d)
@@ -290,6 +295,7 @@ class Magasin:
                 if did not in d["decisions"]:
                     break
             d["decisions"][did] = propre
+            chaleur.apres_decision(d, propre["fronts"])
             d["version"] += 1
             self._ecrire(d)
         return did
@@ -305,21 +311,29 @@ class Magasin:
 
     def modifier_occupant(self, oid: str, champs: dict) -> dict:
         """Modifie les champs d'un occupant sans toucher aux places ; renvoie campagne()."""
-        return self._operation_forces(forces.modifier_occupant, oid, champs)
+        return self._operation(forces.modifier_occupant, oid, champs)
 
     def retirer_occupant(self, oid: str, place: str) -> dict:
         """Retire un occupant (place « liberer » ou « supprimer ») ; renvoie campagne()."""
-        return self._operation_forces(forces.retirer, oid, place)
+        return self._operation(forces.retirer, oid, place)
 
     def deplacer_occupant(self, oid: str, rang: int, sous_groupe: str) -> dict:
         """Déplace un occupant ; sa place le suit ; renvoie campagne()."""
-        return self._operation_forces(forces.deplacer, oid, rang, sous_groupe)
+        return self._operation(forces.deplacer, oid, rang, sous_groupe)
 
     def modifier_places(self, force_id: str, sous_groupe: str, rang: int, delta: int) -> dict:
         """Ajoute delta aux places d'une case de force ; renvoie campagne()."""
-        return self._operation_forces(forces.modifier_places, force_id, sous_groupe, rang, delta)
+        return self._operation(forces.modifier_places, force_id, sous_groupe, rang, delta)
 
-    def _operation_forces(self, operation, *args) -> dict:
+    def regler_chaleur(self, fid: str, champs: dict) -> dict:
+        """Règle la chaleur (valeur ou delta) ou la vitesse d'un front ; renvoie campagne()."""
+        return self._operation(chaleur.regler_front, fid, champs)
+
+    def regler_chauffe(self, champs: dict) -> dict:
+        """Règle la chauffe (jours_plein, baisse_decision, baisse_presage, pas) ; renvoie campagne()."""
+        return self._operation(chaleur.regler_reglages, champs)
+
+    def _operation(self, operation, *args) -> dict:
         with self._verrouille():
             d = self._lire()
             operation(d, *args)
@@ -355,6 +369,7 @@ class Magasin:
             d = self._lire()
             if date_jeu is not None:
                 d["date_jeu"] = valider_date_jeu(date_jeu)
+                chaleur.completer(d)
             if dernier is not _INCHANGE:
                 d["dernier"] = valider_dernier(dernier)
             if date_jeu is not None or dernier is not _INCHANGE:

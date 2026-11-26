@@ -5,6 +5,7 @@ Chaque validateur renvoie une copie propre ou lÃ¨ve ValueError (message en franÃ
 import re
 from datetime import date
 
+from chaleur import VITESSE_GROUPE, VITESSES
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, nombre, texte
 
 DATE_MIN = "2019-04-01"
@@ -86,11 +87,15 @@ def _presage(cle: str, p) -> dict:
 
 def valider_front(doc: dict) -> dict:
     doc = champs_connus("front", doc, {"titre", "code", "groupe", "statut", "ordre", "resume", "echec",
-                                       "missions", "voies", "presages"})
+                                       "missions", "voies", "presages", "chaleur", "chaleur_date", "vitesse"})
+    groupe = _choix("groupe", doc.get("groupe"), GROUPES_FRONT)
     return {
         "titre": texte("titre", doc.get("titre"), 160, vide=False),
         "code": texte("code", doc.get("code"), 8),
-        "groupe": _choix("groupe", doc.get("groupe"), GROUPES_FRONT),
+        "groupe": groupe,
+        "chaleur": nombre("chaleur", doc.get("chaleur", 0), 0, 100),
+        "chaleur_date": _date_iso("chaleur_date", doc.get("chaleur_date", ""), vide=True),
+        "vitesse": _choix("vitesse", doc.get("vitesse", VITESSE_GROUPE[groupe]), VITESSES),
         "statut": _choix("statut", doc.get("statut"), STATUTS_FRONT),
         "ordre": nombre("ordre", doc.get("ordre", 0), 0, MAX_ORDRE),
         "resume": texte("resume", doc.get("resume"), 3000),

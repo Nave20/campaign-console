@@ -300,6 +300,11 @@ class TestVerification(unittest.TestCase):
         d = self._migrer()
         self.assertEqual(verifier_migration.comparer(self.export, d), [])
 
+    def test_verifier_tolere_la_chaleur(self):
+        d = self._migrer()
+        d["fronts"]["brume"].update(chaleur=40, chaleur_date="2019-05-04", vitesse="lente")
+        self.assertEqual(verifier_migration.comparer(self.export, d), [])
+
     def test_un_presage_modifie(self):
         d = self._migrer()
         d["fronts"]["brume"]["presages"][0]["fait"] = True

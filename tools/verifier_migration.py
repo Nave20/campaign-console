@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chaleur  # noqa: E402
 from control_room_server import DonneesIllisibles, chemin_defaut, lire_donnees  # noqa: E402
 from migrer_artefacts import CAMPAGNE, PARIS, _rejouer, lire_collection  # noqa: E402
 
@@ -126,7 +127,9 @@ def _comparer(export: Path, donnees: dict, avant: dict | None) -> tuple[list, in
 
     for nom_serveur, nom_export in (("fronts", "fronts"), ("decisions", "decisions"), ("directions", "directions"),
                                     ("crises", "crises"), ("journal", "journal_pont")):
-        n += _collection(nom_serveur, campagne(nom_export), donnees.get(nom_serveur), sortie)
+        # la chaleur d'un front est tenue par le serveur : l'export ne la porte pas
+        ignorer = chaleur.CHAMPS if nom_serveur == "fronts" else ()
+        n += _collection(nom_serveur, campagne(nom_export), donnees.get(nom_serveur), sortie, ignorer)
 
     etat = campagne("etat")
     for did in sorted(set(etat) - {"global"}):

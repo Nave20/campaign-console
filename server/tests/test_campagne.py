@@ -1,4 +1,5 @@
 import copy
+import json
 import sys
 import tempfile
 import unittest
@@ -29,6 +30,8 @@ DIRECTION = {"nom": "Faction d'essai", "groupe": "Traditions", "tendance": "repl
 CRISE = {"titre": "Crise d'essai", "date": "2019-06-17", "resume": "Résumé", "ordre": 1,
          "menaces": [{"t": "Menace", "front": "f1", "force": 3}, {"t": "Autre", "front": "", "force": 1}]}
 JOURNAL = {"seq": 1, "quand": "2000-01-01T00:00:00Z", "date_jeu": "2019-04-20", "texte": "Une entrée"}
+CHALEUR_DEFAUT = {"chaleur": 0, "chaleur_date": "", "vitesse": "rapide"}
+REGLAGES_DEFAUT = {"jours_plein": 14, "baisse_decision": 25, "baisse_presage": 12, "pas": 12}
 
 
 def avec(base, **champs):
@@ -40,8 +43,18 @@ def avec(base, **champs):
 class TestFront(unittest.TestCase):
     def test_valide(self):
         entree = copy.deepcopy(FRONT)
-        self.assertEqual(valider_front(entree), FRONT)
+        self.assertEqual(valider_front(entree), FRONT | CHALEUR_DEFAUT)
         self.assertEqual(entree, FRONT)
+
+    def test_front_champs_chaleur_par_defaut(self):
+        r = valider_front(copy.deepcopy(FRONT))
+        self.assertEqual((r["chaleur"], r["chaleur_date"], r["vitesse"]), (0, "", "rapide"))
+        self.assertEqual(valider_front(avec(FRONT, groupe="Joker"))["vitesse"], "arret")
+
+    def test_champs_chaleur_refus(self):
+        for champ, val in [("chaleur", 101), ("chaleur", "1"), ("chaleur_date", "avril"), ("vitesse", "vite")]:
+            with self.assertRaises(ValueError, msg=champ):
+                valider_front(avec(FRONT, **{champ: val}))
 
     def test_booleens_absents(self):
         r = valider_front(avec(FRONT, presages=[{"t": "x", "prevu": "", "date": ""}]))
@@ -137,13 +150,15 @@ class TestMagasinCampagne(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.m = Magasin(Path(self.tmp.name) / "data.json")
+        self.chemin = Path(self.tmp.name) / "data.json"
+        self.m = Magasin(self.chemin)
+        self.m.modifier_etat(date_jeu="2019-04-20")  # date en jeu posée avant d'écrire un front
 
     def test_ecrire_et_relire_front(self):
         v = self.m.campagne()["version"]
         self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
         c = self.m.campagne()
-        self.assertEqual(c["fronts"]["f1"], FRONT)
+        self.assertEqual(c["fronts"]["f1"], FRONT | CHALEUR_DEFAUT | {"chaleur_date": "2019-04-20"})
         self.assertEqual(c["version"], v + 1)
         self.assertIsNone(c["dernier"])
 
@@ -214,6 +229,83 @@ class TestMagasinCampagne(unittest.TestCase):
         self.assertEqual(c["directions"]["d1"], DIRECTION)
         self.assertEqual(c["journal"]["j1"], JOURNAL)
         self.assertEqual(c["crises"]["c1"], CRISE)
+
+    def test_nouveau_front_date_de_pose(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        self.assertEqual(self.m.campagne()["fronts"]["f1"]["chaleur_date"], "2019-04-20")
+
+    def test_front_cree_avant_la_date_en_jeu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = Magasin(Path(tmp) / "data.json")
+            m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+            self.assertEqual(m.campagne()["fronts"]["f1"]["chaleur_date"], "")
+            c = m.modifier_etat(date_jeu="2019-04-20")
+            self.assertEqual(c["fronts"]["f1"]["chaleur_date"], "2019-04-20")
+            self.assertEqual(m.modifier_etat(date_jeu="2019-04-27")["chaleurs"]["f1"], 100)
+
+    def test_campagne_contient_reglages_et_chaleurs(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        c = self.m.campagne()
+        self.assertEqual(c["reglages_chauffe"], REGLAGES_DEFAUT)
+        self.assertEqual(c["chaleurs"], {"f1": 0})
+
+    def test_changer_la_date_fait_monter(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        self.assertEqual(self.m.modifier_etat(date_jeu="2019-04-27")["chaleurs"]["f1"], 100)
+
+    def test_decision_baisse_les_fronts_cites(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        self.m.regler_chaleur("f1", {"valeur": 60})
+        self.m.creer_decision(avec(DECISION, fronts=[]))
+        self.assertEqual(self.m.campagne()["chaleurs"]["f1"], 60)
+        self.m.creer_decision(copy.deepcopy(DECISION))
+        self.assertEqual(self.m.campagne()["chaleurs"]["f1"], 35)
+
+    def test_put_front_perime_garde_la_chaleur(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        lu = copy.deepcopy(self.m.campagne()["fronts"]["f1"])
+        self.m.regler_chaleur("f1", {"valeur": 60})
+        self.m.creer_decision(copy.deepcopy(DECISION))
+        self.assertEqual(self.m.campagne()["chaleurs"]["f1"], 35)
+        self.m.ecrire_document("fronts", "f1", lu)
+        self.assertEqual(self.m.campagne()["chaleurs"]["f1"], 35)
+
+    def test_presage_declenche_baisse(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        self.m.regler_chaleur("f1", {"valeur": 60})
+        presages = copy.deepcopy(FRONT["presages"])
+        presages[0]["fait"] = True
+        c = self.m.ecrire_document("fronts", "f1", avec(FRONT, presages=presages))
+        self.assertEqual(c["chaleurs"]["f1"], 48)
+
+    def test_statut_resolu_retire_la_jauge(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        c = self.m.ecrire_document("fronts", "f1", avec(FRONT, statut="resolu"))
+        self.assertNotIn("f1", c["chaleurs"])
+        with self.assertRaises(ValueError):
+            self.m.regler_chaleur("f1", {"valeur": 10})
+
+    def test_reglage_ne_change_pas_la_chaleur_du_moment(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))
+        avant = self.m.modifier_etat(date_jeu="2019-04-23")["chaleurs"]["f1"]
+        c = self.m.regler_chauffe({"jours_plein": 28})
+        self.assertEqual(c["chaleurs"]["f1"], avant)
+        self.assertEqual(c["reglages_chauffe"]["jours_plein"], 28)
+
+    def test_donnees_d_avant_la_chaleur(self):
+        ancien = {k: v for k, v in FRONT.items()}
+        avant = {"version": 3, "unites": {}, "date_jeu": "2019-04-20", "fronts": {"f1": ancien}}
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = Path(tmp) / "data.json"
+            chemin.write_text(json.dumps(avant, ensure_ascii=False), encoding="utf-8")
+            c = Magasin(chemin).campagne()
+            self.assertEqual(c["fronts"]["f1"], FRONT | CHALEUR_DEFAUT | {"chaleur_date": "2019-04-20"})
+            self.assertEqual(c["chaleurs"], {"f1": 0})
+            self.assertEqual(c["version"], 4)
+            sans_date = {k: v for k, v in avant.items() if k != "date_jeu"}
+            chemin.write_text(json.dumps(sans_date, ensure_ascii=False), encoding="utf-8")
+            c = Magasin(chemin).campagne()
+            self.assertEqual(c["fronts"]["f1"]["chaleur_date"], "")
 
 
 if __name__ == "__main__":
