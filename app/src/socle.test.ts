@@ -37,7 +37,52 @@ function bloc(nom: string): string {
 }
 const noms = (corps: string) => [...corps.matchAll(/(--[\p{L}\d-]+)\s*:/gu)].map((m) => m[1]);
 
+/** Toutes les CSS de app/src, avec leur texte (commentaires blanchis, lignes conservées). */
+const feuilles = sources().filter(([nom]) => nom.endsWith(".css"))
+  .map(([nom, texte]): [string, string] => [nom, texte.replace(/\/\*[^]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))]);
+
+/** Déclarations de `proprietes` (nom exact, pas de variable ni de propriété voisine), avec fichier et ligne. */
+function declarations(proprietes: string): { lieu: string; propriete: string; valeur: string }[] {
+  const re = new RegExp(`(?<![\\w-])(${proprietes})\\s*:\\s*([^;}]+)`, "g");
+  return feuilles.flatMap(([nom, texte]) => [...texte.matchAll(re)].map((m) => ({
+    lieu: `${nom}:${texte.slice(0, m.index).split("\n").length}`,
+    propriete: m[1],
+    valeur: m[2].trim().replace(/\s+/g, " "),
+  })));
+}
+
+/** Seule taille hors jetons : les numéros de la carte de Paris (Task 5), à l'échelle de la carte. */
+const TAILLE_NUMEROS_PARIS = "calc(var(--t-xs) / var(--echelle-paris))";
+const TAILLE_SOCLE = /^(var\(--t-(xs|sm|md|xl|affiche)\)|inherit)$/;
+
 describe("socle", () => {
+  it("tailles de texte : seulement le socle", () => {
+    const fautifs = declarations("font-size|font").filter(({ propriete, valeur }) => {
+      if (propriete === "font-size") return !TAILLE_SOCLE.test(valeur) && valeur !== TAILLE_NUMEROS_PARIS;
+      // Raccourci `font` : la taille est le premier élément (suivie de `/ interligne` ou de la police).
+      const taille = valeur.match(/^(var\([^)]*\)|\S+?)(?=\s|\/|$)/)?.[1] ?? valeur;
+      return !TAILLE_SOCLE.test(taille);
+    }).map((d) => `${d.lieu}  ${d.propriete}: ${d.valeur}`);
+    expect(feuilles.length).toBeGreaterThan(5);
+    expect(fautifs, `${fautifs.length} déclaration(s) fautive(s)`).toEqual([]);
+  });
+
+  it("rayons : seulement le socle", () => {
+    const fautifs = declarations("border-radius|border-[a-z]+-[a-z]+-radius")
+      .filter(({ valeur }) => !valeur.split(/[\s/]+/).every((v) => ["var(--rayon)", "50%", "0"].includes(v)))
+      .map((d) => `${d.lieu}  ${d.propriete}: ${d.valeur}`);
+    expect(fautifs, `${fautifs.length} déclaration(s) fautive(s)`).toEqual([]);
+  });
+
+  it("chiffres alignés", () => {
+    for (const classe of ["mono", "chiffres"]) {
+      const re = new RegExp(`\\.${classe}(?![\\w-])[^{}]*\\{([^}]*)\\}`, "g");
+      const regles = feuilles.flatMap(([, texte]) => [...texte.matchAll(re)].map((m) => m[1]));
+      expect(regles.length, `.${classe} déclaré`).toBeGreaterThan(0);
+      for (const corps of regles) expect(corps, `.${classe}`).toMatch(/font-variant-numeric:\s*tabular-nums/);
+    }
+  });
+
   it("deux thèmes, mêmes variables", () => {
     const plan = noms(bloc("plan"));
     const ciel = noms(bloc("ciel"));

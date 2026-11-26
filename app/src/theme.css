@@ -115,7 +115,7 @@ html, body {
   height: 100%;
   background: radial-gradient(ellipse at center, var(--fond-2), var(--fond) 70%);
   color: var(--texte);
-  font: var(--taille-base) / 1.4 var(--police-texte);
+  font: var(--t-sm) / 1.4 var(--police-texte);
 }
 
 /* Lignes de balayage : décor pur, sous l'interface (#app est au-dessus), jamais sur les données. */
@@ -138,17 +138,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button {
   background: transparent;
   border: 1px solid var(--liseré);
-  border-radius: 4px;
+  border-radius: var(--rayon);
   padding: 4px 10px;
   cursor: pointer;
 }
 button:hover { box-shadow: var(--lueur); }
-button.petit { padding: 1px 8px; font-size: 0.85em; }
+button.petit { padding: 1px 8px; font-size: var(--t-xs); }
 
 input, select, textarea {
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid var(--liseré);
-  border-radius: 4px;
+  border-radius: var(--rayon);
   padding: 5px 8px;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -169,7 +169,7 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 }
 
 .doux { color: var(--texte-doux); }
-.mono { font-family: var(--police-mono); font-size: 0.85em; }
+.mono { font-family: var(--police-mono); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
 
 /* ---------- en-tête et voyant ---------- */
 .entete {
@@ -180,9 +180,9 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   position: relative;
 }
 .entete::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--liseré); transform-origin: 0 50%; }
-.entete h1 { font: 1.4rem var(--police-titre); font-weight: var(--graisse-titre); color: var(--accent); margin: 0; letter-spacing: var(--approche-titre); text-transform: var(--casse-titre); }
+.entete h1 { font: var(--t-xl) var(--police-titre); font-weight: var(--graisse-titre); color: var(--accent); margin: 0; letter-spacing: var(--approche-titre); text-transform: var(--casse-titre); }
 .voyant-zone { flex: 1; }
-.voyant { display: flex; gap: 22px; font-family: var(--police-mono); font-size: 0.82rem; color: var(--texte-doux); align-items: center; }
+.voyant { display: flex; gap: 22px; font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); align-items: center; }
 .voyant > span { display: inline-flex; gap: 6px; align-items: center; }
 .pastille { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .pastille.ok { background: var(--ok); }
@@ -268,7 +268,7 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 .carte-plan:not(.actif):is(:hover, :focus-visible) .touche { color: var(--fond); background: var(--accent); }
 .carte-plan.actif::before { width: 56%; }
 .carte-plan h2 {
-  font: 1.05rem var(--police-titre);
+  font: var(--t-md) var(--police-titre);
   font-weight: var(--graisse-titre);
   text-transform: var(--casse-titre);
   letter-spacing: var(--approche-titre);
@@ -277,15 +277,15 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   display: flex;
   justify-content: space-between;
 }
-.carte-plan .touche { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
+.carte-plan .touche { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
 .carte-plan .ligne-forte { font-weight: 600; }
-.carte-plan .ligne { color: var(--texte-doux); font-size: 0.9em; }
-.carte-plan .chiffres { font-family: var(--police-mono); font-size: 0.78rem; color: var(--texte-doux); margin-top: 6px; }
+.carte-plan .ligne { color: var(--texte-doux); font-size: var(--t-sm); }
+.carte-plan .chiffres { font-family: var(--police-mono); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--texte-doux); margin-top: 6px; }
 .carte-plan .ouvert { display: none; }
 .carte-plan.actif { cursor: default; display: flex; flex-direction: column; overflow: hidden; }
 .carte-plan.actif .reduit { display: none; }
 .carte-plan.actif .ouvert { display: block; flex: 1; min-height: 0; overflow: auto; }
-.carte-plan.actif h2 { font-size: 1.4rem; }
+.carte-plan.actif h2 { font-size: var(--t-xl); }
 
 @keyframes apparait { from { opacity: 0; } }
 @keyframes efface { to { opacity: 0; } }
@@ -340,9 +340,9 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   pointer-events: none;
 }
 button.centre { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
-button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 6px; }
+button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: var(--rayon); }
 .centre span { display: block; }
-.centre .date-jeu { font: 1.8rem var(--police-titre); color: var(--accent); text-shadow: var(--lueur); }
+.centre .date-jeu { font: var(--t-affiche) var(--police-titre); color: var(--accent); text-shadow: var(--lueur); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
 .centre .acte { font-family: var(--police-mono); color: var(--texte-doux); margin-top: 4px; }
 .plan-ouvert .centre { display: none; }
 
@@ -366,7 +366,7 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .anneaux .cran { transform-origin: 50% 50%; }
 :root[data-animation="complete"] .anneaux .cran { transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1); }
 :root[data-animation="complete"] .centre .date-jeu.ecrit { animation: ecrit 0.6s ease-out; }
-.anneaux .runes { font-size: 15px; fill: var(--accent); opacity: 0.85; }
+.anneaux .runes { font-size: var(--t-sm); fill: var(--accent); opacity: 0.85; }
 @keyframes tourne-anneau { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .anneaux .tourne, .anneaux .tourne-inverse { animation: none; }
@@ -386,7 +386,7 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }
 
-.a-venir .grand { font-size: 1.2rem; margin: 4px 0; }
+.a-venir .grand { font-size: var(--t-md); margin: 4px 0; }
 .a-venir .annonce { margin-top: 18px; color: var(--accent-2); }
 
 [role="alert"]:not(:empty) { color: var(--alerte); margin: 6px 0; }

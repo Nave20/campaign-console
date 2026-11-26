@@ -1,35 +1,35 @@
 /* Plan Forces : barres à gauche, pyramide des places à droite. Classes préfixées frc- (le CSS des plans est global). */
 .frc { display: flex; flex-direction: column; gap: 10px; }
-.frc-corps h2 { font: 1.05rem var(--police-titre); color: var(--accent); margin: 0 0 6px; letter-spacing: 0.04em; }
-.frc-corps h3 { font-size: 0.8rem; color: var(--accent); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+.frc-corps h2 { font: var(--t-md) var(--police-titre); color: var(--accent); margin: 0 0 6px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.frc-corps h3 { font-size: var(--t-xs); color: var(--accent); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 0.06em; }
 .frc-corps ul { list-style: none; margin: 0; padding: 0; }
 .frc-tete { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .frc-onglets { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
-.frc-onglets button { border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; color: var(--texte-doux); }
+.frc-onglets button { border-radius: var(--rayon); padding: 3px 12px; font-size: var(--t-xs); color: var(--texte-doux); }
 .frc-onglets button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--fond); }
 .frc-message:empty { display: none; }
-.frc-message { font-family: var(--police-mono); font-size: 0.85rem; color: var(--texte-doux); }
+.frc-message { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); }
 
 .frc-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .frc-corps { grid-template-columns: minmax(0, 1fr); } }
-.frc-ensemble, .frc-detail { border: 1px solid var(--liseré); border-radius: var(--coin); background: var(--panneau); padding: 12px 14px; }
+.frc-ensemble, .frc-detail { border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--panneau); padding: 12px 14px; }
 
 /* Barres empilées */
-.frc-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: 0.8rem; color: var(--texte-doux); }
-.frc-legende i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.frc-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: var(--t-xs); color: var(--texte-doux); }
+.frc-legende i { display: inline-block; width: 10px; height: 10px; border-radius: var(--rayon); margin-right: 5px; vertical-align: -1px; }
 .frc-legende .frc-pion { margin-right: 5px; vertical-align: -2px; }
 .frc-barre { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%;
-  text-align: left; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; margin: 2px 0; }
+  text-align: left; border: 1px solid transparent; border-radius: var(--rayon); padding: 4px 6px; margin: 2px 0; }
 .frc-barre:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: none; }
 .frc-barre[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--liseré); }
 .frc-nom { text-align: right; }
 .frc-segments { display: flex; gap: 2px; height: 20px; }
-.frc-seg { display: flex; align-items: center; justify-content: center; min-width: 4px; border-radius: 3px; font-size: 0.7rem; color: var(--texte); }
+.frc-seg { display: flex; align-items: center; justify-content: center; min-width: 4px; border-radius: var(--rayon); font-size: var(--t-xs); color: var(--texte); }
 .frc-seg[data-i="0"] { background: var(--accent); color: var(--fond); }
 .frc-seg[data-i="1"] { background: var(--accent-2); }
 .frc-seg[data-i="2"] { background: color-mix(in srgb, var(--accent-2) 45%, var(--fond)); }
-.frc-chiffres { font-size: 0.8rem; color: var(--texte-doux); white-space: nowrap; }
-.frc-chiffres small { font-size: 0.72rem; }
+.frc-chiffres { font-size: var(--t-xs); color: var(--texte-doux); white-space: nowrap; }
+.frc-chiffres small { font-size: var(--t-xs); }
 
 /* Détail d'une force */
 .frc-detail-tete { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
@@ -38,22 +38,22 @@
 .frc-detail-tete [data-modif][aria-pressed="true"] { background: var(--accent); color: var(--fond); }
 .frc-vide { text-align: center; font-style: italic; padding: 30px 0; }
 .frc-maisons { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; margin: 10px 0; }
-.frc-maison { text-align: left; border-radius: 8px; padding: 5px 8px; background: color-mix(in srgb, var(--texte) 3%, transparent); }
-.frc-maison b { display: block; font-size: 0.85rem; }
-.frc-maison span { font-size: 0.72rem; color: var(--texte-doux); }
+.frc-maison { text-align: left; border-radius: var(--rayon); padding: 5px 8px; background: color-mix(in srgb, var(--texte) 3%, transparent); }
+.frc-maison b { display: block; font-size: var(--t-xs); }
+.frc-maison span { font-size: var(--t-xs); color: var(--texte-doux); }
 .frc-maison[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); }
 .frc-bilan { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-.frc-bilan div { border: 1px solid var(--liseré); border-radius: 8px; padding: 5px 10px; font-size: 0.75rem; color: var(--texte-doux); }
-.frc-bilan b { display: block; font-size: 1.05rem; color: var(--texte); }
+.frc-bilan div { border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 5px 10px; font-size: var(--t-xs); color: var(--texte-doux); }
+.frc-bilan b { display: block; font-size: var(--t-md); color: var(--texte); }
 .frc-avis { color: var(--texte-doux); font-style: italic; margin: 4px 0; }
 
 /* Pyramide */
 .frc-pyramide { margin: 8px 0 12px; }
 .frc-marche { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 3px 6px;
-  border-radius: 8px; cursor: pointer; }
+  border-radius: var(--rayon); cursor: pointer; }
 .frc-marche:hover { background: color-mix(in srgb, var(--accent-2) 12%, transparent); }
 .frc-marche.sel { background: color-mix(in srgb, var(--accent-2) 22%, transparent); outline: 1px solid var(--accent-2); }
-.frc-rang { border: 0; padding: 0; text-align: right; font-size: 0.8rem; color: var(--texte-doux); }
+.frc-rang { border: 0; padding: 0; text-align: right; font-size: var(--t-xs); color: var(--texte-doux); }
 .frc-rang:hover { box-shadow: none; color: var(--texte); }
 .frc-pions { display: flex; gap: 3px; flex-wrap: wrap; }
 .frc-pion { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--accent); }
@@ -62,24 +62,24 @@
 .frc-pion[data-etat="redemp"] { background: var(--accent-2); border-color: var(--accent-2); }
 .frc-pion[data-etat="introuvable"] { border-color: var(--alerte); border-style: dotted; }
 .frc-pion[data-etat="libre"] { border-color: var(--bloque); }
-.frc-compte { font-size: 0.78rem; color: var(--texte-doux); white-space: nowrap; }
+.frc-compte { font-size: var(--t-xs); color: var(--texte-doux); white-space: nowrap; }
 .frc-places { display: flex; gap: 3px; }
-.frc-ecart { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 0.72rem; color: var(--alerte); }
+.frc-ecart { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-xs); color: var(--alerte); }
 
 /* Liste d'un rang */
-.frc-perso { border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 8px; padding: 5px 10px; margin: 4px 0; }
+.frc-perso { border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: var(--rayon); padding: 5px 10px; margin: 4px 0; }
 .frc-perso-tete { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .frc-lien { color: var(--accent); text-decoration: none; }
 .frc-lien:hover { text-decoration: underline; }
 .frc-sans { color: var(--texte-doux); font-style: italic; }
-.frc-tag { font-size: 0.75rem; color: var(--texte-doux); flex: 1; }
+.frc-tag { font-size: var(--t-xs); color: var(--texte-doux); flex: 1; }
 .frc-boutons, .frc-retrait, .frc-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .frc-retrait { margin-top: 5px; }
 .frc-libres { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; margin: 6px 0;
-  border: 1px dashed var(--bloque); border-radius: 8px; color: var(--texte-doux); }
+  border: 1px dashed var(--bloque); border-radius: var(--rayon); color: var(--texte-doux); }
 .frc-libres span { flex: 1; }
 .frc-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px 10px; margin: 8px 0; padding: 8px;
-  border: 1px solid var(--liseré); border-radius: 8px; font-size: 0.85rem; }
+  border: 1px solid var(--liseré); border-radius: var(--rayon); font-size: var(--t-xs); }
 .frc-form label { display: grid; gap: 2px; color: var(--texte-doux); }
 .frc-form .frc-large { grid-column: 1 / -1; }
 .frc-form label:has(> input[type="checkbox"]) { display: flex; gap: 6px; align-items: center; }
@@ -88,7 +88,7 @@
 .frc-np ul { width: 100%; }
 .frc-candidat { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--liseré) 40%, transparent); }
 .frc-candidat .frc-form { flex-basis: 100%; }
-.frc-vault { font-size: 0.8rem; font-style: italic; }
+.frc-vault { font-size: var(--t-xs); font-style: italic; }
 .frc-apart li { color: var(--texte-doux); font-style: italic; padding: 2px 0; }
 
 /* Surcouche : la fiche de la vault, avec le rendu du plan Vault.
@@ -98,7 +98,7 @@
   background: color-mix(in srgb, var(--fond) 80%, transparent); }
 .frc-surcouche[hidden] { display: none; }
 .frc-fenetre { width: min(900px, 100%); max-height: 100%; display: flex; flex-direction: column; border: 1px solid var(--liseré);
-  border-radius: var(--coin); background: var(--fond-2); box-shadow: var(--lueur); }
+  border-radius: var(--rayon); background: var(--fond-2); box-shadow: var(--lueur); }
 .frc-fermer { display: flex; justify-content: flex-end; padding: 6px 8px 0; }
 .frc-fenetre .note-vault { overflow: auto; border: 0; }
 
