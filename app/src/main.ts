@@ -1,4 +1,6 @@
 // Point d'entrée de l'interface : en-tête (titre, voyant, thème) et orbite des plans.
+import "@fontsource/barlow-condensed/500.css";
+import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";
 import "./theme.css";
@@ -9,7 +11,8 @@ import { Orbite } from "./orbite/orbite";
 import { PLANS } from "./plans";
 import { Voyant, type PontTauri } from "./voyant";
 
-const THEMES = ["arcanique", "holographique"] as const;
+export const THEMES = ["plan", "ciel"] as const;
+export const LIBELLES_THEME: Record<(typeof THEMES)[number], string> = { plan: "Plan de Paris", ciel: "Carte du ciel" };
 const LIBELLES_NIVEAU: Record<Niveau, string> = { complete: "complètes", legere: "légères", aucune: "aucune" };
 /** Durée de la classe passagère `allumage` : séquence d'allumage au lancement. */
 export const DUREE_ALLUMAGE_MS = 2200;
@@ -52,7 +55,7 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   const tauri = options.tauri ?? { invoke: () => Promise.reject(new Error("hors Tauri")), listen: () => Promise.reject(new Error("hors Tauri")) };
   const voyant = new Voyant(entete.querySelector(".voyant-zone")!, magasin, tauri);
   const bouton = entete.querySelector<HTMLButtonElement>(".bouton-theme")!;
-  const majBouton = () => (bouton.textContent = `Thème : ${document.documentElement.dataset.theme}`);
+  const majBouton = () => (bouton.textContent = `Thème : ${LIBELLES_THEME[document.documentElement.dataset.theme as (typeof THEMES)[number]]}`);
   majBouton();
   bouton.addEventListener("click", () => {
     const i = THEMES.indexOf(document.documentElement.dataset.theme as (typeof THEMES)[number]);

@@ -108,4 +108,21 @@ describe("demarrer", () => {
     demarrer(div, { interroger: false });
     expect(div.classList.contains("allumage")).toBe(false);
   });
+
+  it("bouton_theme_fait_le_tour", () => {
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    const b = div.querySelector<HTMLButtonElement>(".bouton-theme")!;
+    expect(b.textContent).toBe("Thème : Plan de Paris");
+    b.click();
+    expect(b.textContent).toBe("Thème : Carte du ciel");
+    expect(document.documentElement.dataset.theme).toBe("ciel");
+  });
+
+  it("thème mémorisé inconnu : plan", () => {
+    localStorage.setItem("campaign-console.theme", "arcanique");
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(document.documentElement.dataset.theme).toBe("plan");
+  });
 });

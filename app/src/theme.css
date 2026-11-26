@@ -1,15 +1,7 @@
 /* Thèmes : toutes les couleurs, polices, tailles et intensités d'effets passent par ces variables. */
-:root,
-:root[data-theme="arcanique"] {
+/* Variables communes aux deux thèmes. */
+:root {
   color-scheme: dark;
-  --fond: #0b0d16;
-  --fond-2: #121527;
-  --panneau: rgba(26, 22, 44, 0.78);
-  --liseré: rgba(212, 175, 55, 0.55);
-  --texte: #ece6d6;
-  --texte-doux: #b3aac6;
-  --accent: #d4af37;
-  --accent-2: #8a5cf6;
   --alerte: #ffb066;
   --declenche: #ff7a80;
   --ok: #6fd39a;
@@ -32,47 +24,84 @@
   --attitude-neutre: #7a8094;
   --attitude-favorable: #3f9a7a;
   --attitude-allie: #2f5aa8;
-  --police-titre: "IM Fell English SC", Georgia, serif;
+  --camp-vampires: #d0405a;
+  --camp-mages: #8a72f0;
+  --camp-garous: #35b070;
+  --camp-technocratie: #b9c1cc;
+  --camp-autre: #7f7f86;
   --police-texte: "Segoe UI", system-ui, sans-serif;
   --police-runes: "Noto Sans Runic", serif;
   --police-mono: "Cascadia Mono", Consolas, monospace;
-  --taille-base: 15px;
-  --lueur: 0 0 14px rgba(138, 92, 246, 0.35);
-  --coin: 12px;
+  --taille-base: 14px;
+  --t-xs: 12px;
+  --t-sm: 14px;
+  --t-md: 16px;
+  --t-xl: 24px;
+  --t-affiche: 40px;
+  --rayon: 4px;
+  --lueur: none;
   --duree: 0.5s;
-  --balayage: 0.28;
-  --balayage-teinte: 7%;
+  /* Décor : valeurs neutres, supprimées avec leurs usages à la tâche 3. */
+  --balayage: 0;
+  --balayage-teinte: 0%;
   --cadre-taille: 26px;
-  --cadre-opacite: 0.65;
+  --cadre-opacite: 0;
   --liseré-largeur: 38%;
-  --liseré-lueur: 8px;
+  --liseré-lueur: 0px;
   --coin-deco: 10px;
-  --coin-deco-opacite: 0.7;
+  --coin-deco-opacite: 0;
   /* Valeur de repli : à l'accueil, l'orbite la remplace sur .scene selon la place laissée par les cartes. */
   --taille-coeur: min(470px, 52vh, 40vw);
+}
+
+/* Plan de Paris : thème par défaut. */
+:root,
+:root[data-theme="plan"] {
+  --fond: #0a0d0e;
+  --fond-2: #0a0d0e;
+  --panneau: #12171a;
+  --surface-2: #182024;
+  --surface-3: #222c31;
+  --trait: rgba(236, 231, 218, 0.12);
+  --liseré: rgba(236, 231, 218, 0.24);
+  --texte: #ece7da;
+  --texte-doux: #9ea9a8;
+  --accent: #ece7da;
+  --accent-2: #ece7da;
+  --clair: #ffffff;
+  --police-titre: "Barlow Condensed", "Bahnschrift", "Segoe UI", sans-serif;
+  --graisse-titre: 600;
+  --casse-titre: uppercase;
+  --approche-titre: 0.11em;
+  --coin: 0px;
+  --cadre-carte: inset 0 0 0 1px var(--liseré);
+  --carte-plein: 0.58;
+}
+
+/* Carte du ciel. */
+:root[data-theme="ciel"] {
+  --fond: #07070a;
+  --fond-2: #07070a;
+  --panneau: #121216;
+  --surface-2: #19191e;
+  --surface-3: #24242b;
+  --trait: rgba(236, 230, 214, 0.1);
+  --liseré: rgba(236, 230, 214, 0.18);
+  --texte: #ece6d6;
+  --texte-doux: #a5a3a8;
+  --accent: #d4af37;
+  --accent-2: #d4af37;
   --clair: #ffe08a;
+  --police-titre: "IM Fell English SC", Georgia, serif;
+  --graisse-titre: 400;
+  --casse-titre: none;
+  --approche-titre: 0.04em;
+  --coin: 14px;
+  --cadre-carte: none;
+  --carte-plein: 0.46;
 }
 
-:root[data-theme="holographique"] {
-  --fond: #05090d;
-  --fond-2: #0a141b;
-  --panneau: rgba(8, 28, 38, 0.78);
-  --liseré: rgba(56, 225, 255, 0.55);
-  --texte: #dff8ff;
-  --texte-doux: #8fb9c7;
-  --accent: #38e1ff;
-  --accent-2: #38e1ff;
-  --chaleur-froid: #5fa8c9;
-  --chaleur-tiede: #9fe8d0;
-  --chaleur-chaud: #ffd27a;
-  --chaleur-brulant: #ff9a5c;
-  --chaleur-plein: #ff5a6e;
-  --police-titre: "Bahnschrift", "Segoe UI", sans-serif;
-  --lueur: 0 0 14px rgba(56, 225, 255, 0.35);
-  --clair: #c9f7ff;
-}
-
-:root[data-theme="holographique"] .runes { display: none; }
+:root[data-theme="plan"] .runes { display: none; }
 .runes { font-family: var(--police-runes); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -151,7 +180,7 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   position: relative;
 }
 .entete::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--liseré); transform-origin: 0 50%; }
-.entete h1 { font: 1.4rem var(--police-titre); color: var(--accent); margin: 0; letter-spacing: 0.04em; }
+.entete h1 { font: 1.4rem var(--police-titre); font-weight: var(--graisse-titre); color: var(--accent); margin: 0; letter-spacing: var(--approche-titre); text-transform: var(--casse-titre); }
 .voyant-zone { flex: 1; }
 .voyant { display: flex; gap: 22px; font-family: var(--police-mono); font-size: 0.82rem; color: var(--texte-doux); align-items: center; }
 .voyant > span { display: inline-flex; gap: 6px; align-items: center; }
@@ -240,13 +269,14 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 .carte-plan.actif::before { width: 56%; }
 .carte-plan h2 {
   font: 1.05rem var(--police-titre);
+  font-weight: var(--graisse-titre);
+  text-transform: var(--casse-titre);
+  letter-spacing: var(--approche-titre);
   color: var(--accent);
   margin: 0 0 6px;
   display: flex;
   justify-content: space-between;
 }
-:root[data-theme="holographique"] .carte-plan h2,
-:root[data-theme="holographique"] .entete h1 { text-transform: uppercase; letter-spacing: 0.1em; }
 .carte-plan .touche { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
 .carte-plan .ligne-forte { font-weight: 600; }
 .carte-plan .ligne { color: var(--texte-doux); font-size: 0.9em; }
