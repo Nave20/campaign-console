@@ -185,6 +185,8 @@ export interface Arrondissement {
   statut: StatutTerritoire | string;
   /** texte libre (le serveur stocke du texte, pas une liste) */
   lieux: string;
+  /** camp calculé par le serveur (absent d'un serveur plus ancien) */
+  camp?: string;
 }
 
 export interface Quartier {
@@ -199,6 +201,9 @@ export interface Quartier {
   statut: StatutTerritoire | string;
 }
 
+/** Camp d'un arrondissement tel que le serveur le calcule ; `egalite` : camps à égalité si `camp` est nul. */
+export interface CampArrondissement { camp: string | null; egalite: string[]; tranche: boolean }
+
 export interface Carte {
   version: number;
   maj: string;
@@ -206,6 +211,7 @@ export interface Carte {
   factions: Record<string, Faction>;
   arrondissements: Record<string, Arrondissement>;
   quartiers: Record<string, Quartier>;
+  camps?: Record<string, CampArrondissement>;
 }
 
 export type BlocCarte = "lieux" | "factions" | "arrondissements" | "quartiers";

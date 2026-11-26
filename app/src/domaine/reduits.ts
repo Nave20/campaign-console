@@ -1,6 +1,7 @@
 // Formes réduites des plans : l'essentiel affiché en permanence sur chaque carte de l'orbite.
 import type { Campagne, Carte, Unites } from "../types";
 import { dateLongue, joursEntre, pluriel } from "./dates";
+import { aTrancher, campDe, ordinal } from "./carte";
 import { barres } from "./forces";
 import { aTraiter, MOTS_PALIER, palier, plusChaud, presageEnAttente } from "./fronts";
 import { couverture, statutEffectif } from "./reserve";
@@ -91,7 +92,13 @@ export function resumeCarte({ k }: Donnees): ResumePlan {
   if (!k) return ATTENTE;
   const lieux = Object.values(k.lieux);
   const reveles = lieux.filter((l) => l.pj === true).length;
-  return { lignes: [`${pluriel(reveles, "lieu révélé", "lieux révélés")} sur ${lieux.length}`], chiffres: "" };
+  const compte = `${pluriel(reveles, "lieu révélé", "lieux révélés")} sur ${lieux.length}`;
+  const ns = aTrancher(k);
+  if (!ns.length) return { lignes: [compte], chiffres: "" };
+  if (ns.length > 1) return { lignes: [`${ns.length} arrondissements à trancher`, ns.map(ordinal).join(", ")], chiffres: compte };
+  const camps = campDe(k, ns[0]).egalite;
+  const joints = camps.length > 1 ? `${camps.slice(0, -1).join(", ")} et ${camps[camps.length - 1]}` : camps[0];
+  return { lignes: [`${ordinal(ns[0])} à trancher`, `${joints} à égalité`], chiffres: compte };
 }
 
 export function resumeVault({ v }: Donnees): ResumePlan {
