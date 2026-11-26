@@ -196,6 +196,14 @@ export function ecarts(
   return r;
 }
 
+/** Mots de l'interface selon la force : les mages (rang « Arété ») se rangent par maisons, les autres par groupes. */
+export function mots(f: Force): { membres: string; sousGroupe: string; unSousGroupe: string } {
+  return normaliser(f.rang_nom) === "arete"
+    ? { membres: "mages", sousGroupe: "maison", unSousGroupe: "une maison" }
+    : { membres: "membres", sousGroupe: "groupe", unSousGroupe: "un groupe" };
+}
+
 export function demandeFiche(f: Force, sg: string): string {
-  return `${f.nom}${sg ? `, maison ${sg}` : ""}, ${f.rang_nom} ${f.rang_base} : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.`;
+  const ou = sg ? (mots(f).sousGroupe === "maison" ? `, maison ${sg}` : `, ${sg}`) : "";
+  return `${f.nom}${ou}, ${f.rang_nom} ${f.rang_base} : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.`;
 }

@@ -35,6 +35,10 @@ const FORCES: Record<string, Force> = {
   }),
   cercle: force({ nom: "Cercle d'Essai", ordre: 2, places: { "": { "3": 4 } }, a_part: [{ nom: "Ermite fictif", note: "" }] }),
   autre: force({ nom: "Bande d'ailleurs", groupe: "Groupe B", rang_nom: "Rang", rang_base: 1, ordre: 3, places: { "": { "1": 2 } } }),
+  clan: force({
+    nom: "Clan d'ailleurs", groupe: "Groupe B", rang_nom: "Rang", rang_base: 1, ordre: 4, sous_groupes: ["Nord", "Sud"],
+    places: { Nord: { "1": 2 }, Sud: { "1": 1 } },
+  }),
 };
 
 const OCCUPANTS: Record<string, Occupant> = {
@@ -49,6 +53,7 @@ const PERSONNAGES: Personnage[] = [
   perso({ chemin: "Fiches/Nina.md", titre: "Nina Candidate", tradition: "Ordre d'Essai", arete: 3 }),
   perso({ chemin: "Fiches/Zoe.md", titre: "Zoé Arrivante", tradition: "Ordre d'Essai (Aube)", arete: 5 }),
   perso({ chemin: "Fiches/Max.md", titre: "Max Cercle", tradition: "Cercle d'Essai", arete: 3 }),
+  perso({ chemin: "Fiches/Rok.md", titre: "Rok Clan", tradition: "Clan d'ailleurs", arete: 1 }),
 ];
 
 const NOTE_IRIS: NoteComplete = {
@@ -450,6 +455,60 @@ describe("plan Forces", () => {
     await attendre();
     expect(appel.mock.calls.some((x) => x[0] === "vault_personnages")).toBe(true);
     expect(texte(zone)).not.toContain("vault indisponible");
+  });
+
+  describe("hors Arété : membres et groupes, pas mages et maisons", () => {
+    async function groupeB(force: string) {
+      const r = monter();
+      await attendre();
+      bouton(r.zone, "Groupe B").click();
+      bouton(r.zone, force).click();
+      return r;
+    }
+
+    it("les barres comptent des membres", async () => {
+      const { zone } = await groupeB("Bande d'ailleurs");
+      expect(texte(bouton(zone, "Bande d'ailleurs"))).toContain("2 membres");
+      expect(texte(bouton(zone, "Clan d'ailleurs"))).toContain("3 membres");
+    });
+
+    it("l'en-tête et le bouton Tout comptent des membres", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      expect(zone.querySelector(".frc-detail-tete .doux")!.textContent).toBe("3 membres");
+      expect(texte(zone.querySelector<HTMLElement>(".frc-maison[data-tout]")!)).toContain("3 membres");
+    });
+
+    it("modifier les places exige un groupe", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      bouton(zone, "Modifier les places").click();
+      expect(texte(zone)).toContain("Choisis un groupe pour modifier ses places");
+    });
+
+    it("sur Tout, demander et ajouter exigent un groupe", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      rang(zone, 1).click();
+      expect(texte(zone.querySelector(".frc-libres") as HTMLElement)).toContain("Choisis un groupe pour demander une fiche ou ajouter un nom");
+    });
+
+    it("une fiche non placée attend son groupe, et le formulaire le demande", async () => {
+      const { zone, api } = await groupeB("Clan d'ailleurs");
+      bouton(zone, "Fiches non placées").click();
+      expect(texte(zone.querySelector(".frc-candidat") as HTMLElement)).toContain("groupe à choisir");
+      parLabel<HTMLButtonElement>(zone, "Placer Rok Clan").click();
+      expect(champ<HTMLSelectElement>(zone, "sous_groupe").closest("label")!.textContent).toContain("Groupe");
+      bouton(zone, "Enregistrer").click();
+      await attendre();
+      expect(api.placerOccupant).not.toHaveBeenCalled();
+      expect(statut(zone)).toContain("Choisis un groupe");
+    });
+
+    it("aucun texte ne parle de mage ni de maison", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      bouton(zone, "Modifier les places").click();
+      rang(zone, 1).click();
+      bouton(zone, "Fiches non placées").click();
+      expect(texte(zone).toLowerCase()).not.toMatch(/mages|maison/);
+    });
   });
 
   it("forces en huitième position", () => {

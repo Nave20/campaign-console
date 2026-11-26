@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Campagne, Force, Occupant, Personnage } from "../types";
 import {
-  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, normaliser, placesDe, rapprocher,
+  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, normaliser, placesDe, rapprocher,
 } from "./forces";
 import { campagne } from "./essai";
 
@@ -261,5 +261,22 @@ describe("demandeFiche", () => {
     expect(demandeFiche(force(), "")).toBe(
       "Force d'essai, Arété 3 : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.",
     );
+  });
+
+  it("hors Arété, le sous-groupe est nommé sans « maison »", () => {
+    const bande = force({ nom: "Bande d'essai", rang_nom: "Rang", rang_base: 1, sous_groupes: ["Nord"], places: { Nord: { "1": 1 } } });
+    expect(demandeFiche(bande, "Nord")).toBe(
+      "Bande d'essai, Nord, Rang 1 : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.",
+    );
+  });
+});
+
+describe("mots", () => {
+  it("une force à Arété parle de mages et de maisons", () => {
+    expect(mots(force())).toEqual({ membres: "mages", sousGroupe: "maison", unSousGroupe: "une maison" });
+  });
+
+  it("une autre force parle de membres et de groupes", () => {
+    expect(mots(force({ rang_nom: "Rang", rang_base: 1 }))).toEqual({ membres: "membres", sousGroupe: "groupe", unSousGroupe: "un groupe" });
   });
 });
