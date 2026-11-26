@@ -692,6 +692,10 @@ def fabriquer_gestionnaire(magasin: Magasin):
                         return 200, magasin.retirer_occupant(mf.group(1), c.get("place"))
                     c = champs_connus("deplacer", corps, {"rang", "sous_groupe"})
                     return 200, magasin.deplacer_occupant(mf.group(1), c.get("rang"), c.get("sous_groupe", ""))
+            elif (mc := re.fullmatch(r"/campagne/fronts/([^/]+)/chaleur", self.path)) and methode == "POST":
+                action = lambda corps: (200, magasin.regler_chaleur(mc.group(1), corps))  # noqa: E731
+            elif self.path == "/chauffe" and methode == "PUT":
+                action = lambda corps: (200, magasin.regler_chauffe(corps))  # noqa: E731
             elif m and m.group(1) == "occupants" and methode == "POST" and not m.group(2):
                 def action(corps):
                     c = champs_connus("requête", corps, {"occupant", "mode"})
@@ -914,7 +918,7 @@ OUTILS = [
          "version": {"type": "integer", "description": "Version de la carte lue avec lire_carte"},
          "lieux": {"type": "object"}, "factions": {"type": "object"}, "arrondissements": {"type": "object"}, "quartiers": {"type": "object"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": True, "title": "Synchroniser la carte"}},
-    {"name": "lire_campagne", "description": "Lit toute la campagne : date en jeu, dernier événement, fronts, décisions, directions, crises, journal, forces et occupants.",
+    {"name": "lire_campagne", "description": "Lit toute la campagne : date en jeu, dernier événement, fronts, décisions, directions, crises, journal, forces et occupants ; `chaleurs` : chaleur du moment de chaque front, de 0 à 100 ; `reglages_chauffe`.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire la campagne"}},
     {"name": "lire_forces", "description": "Lit les forces (factions et leurs places par rang et sous-groupe), leurs occupants et les cases : pour chaque case (force, sous-groupe, rang), les places, les places occupées et les places libres.",
@@ -966,12 +970,19 @@ OUTILS = [
          "rang": {"type": "integer", "minimum": 1, "maximum": 13},
          "sous_groupe": {"type": "string", "description": "Sous-groupe d'arrivée ; vide si la force n'en a pas"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Déplacer un occupant"}},
-    {"name": "ajouter_decision", "description": "Ajoute une décision au journal de la campagne. La date (AAAA-MM-JJ) vaut par défaut la date en jeu. Renvoie l'identifiant et la décision enregistrée.",
+    {"name": "ajouter_decision", "description": "Ajoute une décision au journal de la campagne. La date (AAAA-MM-JJ) vaut par défaut la date en jeu. Chaque front cité baisse de `baisse_decision`. Renvoie l'identifiant et la décision enregistrée.",
      "inputSchema": {"type": "object", "required": ["titre"], "additionalProperties": False, "properties": {
          "titre": {"type": "string"}, "detail": {"type": "string"},
          "date": {"type": "string", "description": "Date en jeu de la décision (AAAA-MM-JJ) ; par défaut la date en jeu"},
          "fronts": {"type": "array", "items": {"type": "string"}, "description": "Identifiants des fronts concernés"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Ajouter une décision"}},
+    {"name": "regler_chaleur", "description": "Règle la jauge de chaleur d'un front actif ou maîtrisé : valeur (0 à 100) ou delta (-100 à 100), un seul des deux ; vitesse change la cadence de montée (la chaleur du moment est figée avant). Renvoie la chaleur du moment et la vitesse.",
+     "inputSchema": {"type": "object", "required": ["front"], "additionalProperties": False, "properties": {
+         "front": {"type": "string", "description": "Identifiant du front"},
+         "valeur": {"type": "number", "minimum": 0, "maximum": 100, "description": "Chaleur à poser"},
+         "delta": {"type": "number", "minimum": -100, "maximum": 100, "description": "Variation de chaleur"},
+         "vitesse": {"type": "string", "enum": list(chaleur.VITESSES)}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Régler la chaleur d'un front"}},
     {"name": "modifier_date_jeu", "description": "Fixe la date en jeu de la campagne (AAAA-MM-JJ).",
      "inputSchema": {"type": "object", "required": ["date_jeu"], "additionalProperties": False, "properties": {
          "date_jeu": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ)"}}},
@@ -1040,6 +1051,10 @@ def traiter_mcp(magasin: Magasin, message: dict):
                         raise ValueError("date : indiquez la date de la décision ou fixez d'abord la date en jeu")
                 did = magasin.creer_decision(args)
                 donnees = {"id": did, "decision": magasin.campagne()["decisions"][did]}
+            elif nom == "regler_chaleur":
+                fid = args.pop("front", "")
+                c = magasin.regler_chaleur(fid, args)
+                donnees = {"front": fid, "chaleur": c["chaleurs"][fid], "vitesse": c["fronts"][fid]["vitesse"]}
             elif nom == "modifier_date_jeu":
                 if args.get("date_jeu") is None:
                     raise ValueError("date_jeu : champ requis")

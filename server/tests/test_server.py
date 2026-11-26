@@ -553,6 +553,27 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(self.appel("PUT", "/etat", {"date_jeu": "2025-01-01"})[0], 400)
         self.assertEqual(self.appel("PUT", "/etat", ["pas", "un", "objet"])[0], 400)
 
+    def front_chaud_http(self, fid, valeur=60):
+        self.appel("PUT", "/etat", {"date_jeu": "2019-06-01"})
+        self.appel("PUT", f"/campagne/fronts/{fid}", {"titre": "Front d'essai", "groupe": "Urgent", "statut": "actif"})
+        self.m.regler_chaleur(fid, {"valeur": valeur})
+
+    def test_post_chaleur(self):
+        self.front_chaud_http("fchaud")
+        code, corps, _ = self.appel("POST", "/campagne/fronts/fchaud/chaleur", {"delta": -12})
+        self.assertEqual((code, corps["chaleurs"]["fchaud"]), (200, 48))
+        self.assertEqual(self.appel("POST", "/campagne/fronts/fchaud/chaleur", {"valeur": 10, "delta": 1})[0], 400)
+        self.assertEqual(self.appel("POST", "/campagne/fronts/inconnu/chaleur", {"delta": 1})[0], 400)
+        code, corps, _ = self.appel("POST", "/campagne/fronts/fchaud/chaleur", {"vitesse": "arret"})
+        self.assertEqual((code, corps["fronts"]["fchaud"]["vitesse"]), (200, "arret"))
+
+    def test_put_chauffe(self):
+        code, corps, _ = self.appel("PUT", "/chauffe", {"jours_plein": 28})
+        self.assertEqual((code, corps["reglages_chauffe"]["jours_plein"]), (200, 28))
+        self.assertEqual(self.appel("PUT", "/chauffe", {"jours_plein": 0})[0], 400)
+        self.assertEqual(self.appel("PUT", "/chauffe", {})[0], 400)
+        self.appel("PUT", "/chauffe", {"jours_plein": 14})
+
     def test_origine_tauri_acceptee(self):
         for origine in ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"):
             code, _, entetes = self.appel("GET", "/campagne", origine=origine)
@@ -564,6 +585,7 @@ class TestHTTP(unittest.TestCase):
         for origine in ("https://exemple.com", "http://tauri.localhost.evil.com", "http://evil.com/tauri.localhost",
                         "tauri://localhost.evil.com", "http://localhost.evil.com", "ftp://tauri.localhost"):
             for methode, chemin in (("GET", "/campagne"), ("POST", "/campagne/decisions"), ("PUT", "/etat"),
+                                    ("POST", "/campagne/fronts/a/chaleur"), ("PUT", "/chauffe"),
                                     ("DELETE", "/campagne/fronts/a"), ("OPTIONS", "/campagne")):
                 self.assertEqual(self.appel(methode, chemin, {}, origine=origine)[0], 403, (origine, methode))
 
@@ -580,7 +602,8 @@ class TestHTTP(unittest.TestCase):
     def test_verrou_indisponible_503(self):
         cas = (("GET", "/campagne", "campagne"), ("PUT", "/campagne/fronts/a", "ecrire_document"),
                ("POST", "/campagne/decisions", "creer_decision"), ("DELETE", "/campagne/fronts/a", "supprimer_document"),
-               ("PUT", "/etat", "modifier_etat"), ("GET", "/unites", "public"))
+               ("PUT", "/etat", "modifier_etat"), ("GET", "/unites", "public"),
+               ("POST", "/campagne/fronts/a/chaleur", "regler_chaleur"), ("PUT", "/chauffe", "regler_chauffe"))
         for methode, chemin, nom in cas:
             with mock.patch.object(Magasin, nom, side_effect=TimeoutError("verrou")):
                 code, corps, _ = self.appel(methode, chemin, {"date_jeu": "2019-06-01"} if methode != "GET" else None)
@@ -682,7 +705,7 @@ class TestMCP(unittest.TestCase):
                                 "lire_carte", "synchroniser_carte", "lire_campagne", "lire_forces", "ecrire_force",
                                 "modifier_places", "placer_occupant", "modifier_occupant", "retirer_occupant",
                                 "deplacer_occupant", "ajouter_decision",
-                                "modifier_date_jeu"])
+                                "regler_chaleur", "modifier_date_jeu"])
         self.assertNotIn("synchroniser_reserve", noms)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                  "params": {"name": "modifier_unite", "arguments": {"id": "a", "force": 4}}})
@@ -705,6 +728,14 @@ class TestMCP(unittest.TestCase):
         self.assertIn(sortie["id"], self.outil("lire_campagne")["structuredContent"]["decisions"])
         r = self.outil("ajouter_decision", {"titre": "Autre", "date": "2019-07-02"})
         self.assertEqual(r["structuredContent"]["decision"]["date"], "2019-07-02")
+
+    def test_outil_regler_chaleur(self):
+        self.m.modifier_etat(date_jeu="2019-06-01")
+        self.m.ecrire_document("fronts", "f1", {"titre": "Front d'essai", "groupe": "Urgent", "statut": "actif"})
+        r = self.outil("regler_chaleur", {"front": "f1", "valeur": 40})
+        self.assertNotIn("isError", r)
+        self.assertEqual(r["structuredContent"], {"front": "f1", "chaleur": 40, "vitesse": "rapide"})
+        self.assertTrue(self.outil("regler_chaleur", {"front": "inconnu", "valeur": 40})["isError"])
 
     def test_synchroniser_carte_par_blocs(self):
         self.m.remplacer_carte(CARTE)
