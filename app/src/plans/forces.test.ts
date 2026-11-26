@@ -35,12 +35,21 @@ const FORCES: Record<string, Force> = {
   }),
   cercle: force({ nom: "Cercle d'Essai", ordre: 2, places: { "": { "3": 4 } }, a_part: [{ nom: "Ermite fictif", note: "" }] }),
   autre: force({ nom: "Bande d'ailleurs", groupe: "Groupe B", rang_nom: "Rang", rang_base: 1, ordre: 3, places: { "": { "1": 2 } } }),
+  clan: force({
+    nom: "Clan d'ailleurs", groupe: "Groupe B", rang_nom: "Rang", rang_base: 1, ordre: 4, sous_groupes: ["Nord", "Sud"],
+    places: { Nord: { "1": 2 }, Sud: { "1": 1 } },
+  }),
+  lignee: force({
+    nom: "Lignée d'ailleurs", groupe: "Groupe B", rang_nom: "Palier", rang_base: 1, ordre: 5,
+    places: { "": { "1": 2, "2": 1 } }, noms_rangs: { "1": "9 et plus", "2": "8", "3": "7" },
+  }),
 };
 
 const OCCUPANTS: Record<string, Occupant> = {
   o1: occupant({ sous_groupe: "Aube", rang: 4, nom: "Iris Témoin", note: "Fiches/Iris.md", role: "Doyenne" }),
   o2: occupant({ sous_groupe: "Aube", rang: 3, nom: "", nature: "redempteur" }),
   o3: occupant({ sous_groupe: "Crépuscule", rang: 3, nom: "Paul Exemple", nature: "pj" }),
+  o4: occupant({ force: "lignee", rang: 2, nom: "Ada Lignée" }),
 };
 
 const PERSONNAGES: Personnage[] = [
@@ -49,6 +58,7 @@ const PERSONNAGES: Personnage[] = [
   perso({ chemin: "Fiches/Nina.md", titre: "Nina Candidate", tradition: "Ordre d'Essai", arete: 3 }),
   perso({ chemin: "Fiches/Zoe.md", titre: "Zoé Arrivante", tradition: "Ordre d'Essai (Aube)", arete: 5 }),
   perso({ chemin: "Fiches/Max.md", titre: "Max Cercle", tradition: "Cercle d'Essai", arete: 3 }),
+  perso({ chemin: "Fiches/Rok.md", titre: "Rok Clan", tradition: "Clan d'ailleurs", arete: 1 }),
 ];
 
 const NOTE_IRIS: NoteComplete = {
@@ -450,6 +460,110 @@ describe("plan Forces", () => {
     await attendre();
     expect(appel.mock.calls.some((x) => x[0] === "vault_personnages")).toBe(true);
     expect(texte(zone)).not.toContain("vault indisponible");
+  });
+
+  describe("hors Arété : membres et groupes, pas mages et maisons", () => {
+    async function groupeB(force: string) {
+      const r = monter();
+      await attendre();
+      bouton(r.zone, "Groupe B").click();
+      bouton(r.zone, force).click();
+      return r;
+    }
+
+    it("les barres comptent des membres", async () => {
+      const { zone } = await groupeB("Bande d'ailleurs");
+      expect(texte(bouton(zone, "Bande d'ailleurs"))).toContain("2 membres");
+      expect(texte(bouton(zone, "Clan d'ailleurs"))).toContain("3 membres");
+    });
+
+    it("l'en-tête et le bouton Tout comptent des membres", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      expect(zone.querySelector(".frc-detail-tete .doux")!.textContent).toBe("3 membres");
+      expect(texte(zone.querySelector<HTMLElement>(".frc-maison[data-tout]")!)).toContain("3 membres");
+    });
+
+    it("modifier les places exige un groupe", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      bouton(zone, "Modifier les places").click();
+      expect(texte(zone)).toContain("Choisis un groupe pour modifier ses places");
+    });
+
+    it("sur Tout, demander et ajouter exigent un groupe", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      rang(zone, 1).click();
+      expect(texte(zone.querySelector(".frc-libres") as HTMLElement)).toContain("Choisis un groupe pour demander une fiche ou ajouter un nom");
+    });
+
+    it("une fiche non placée attend son groupe, et le formulaire le demande", async () => {
+      const { zone, api } = await groupeB("Clan d'ailleurs");
+      bouton(zone, "Fiches non placées").click();
+      expect(texte(zone.querySelector(".frc-candidat") as HTMLElement)).toContain("groupe à choisir");
+      parLabel<HTMLButtonElement>(zone, "Placer Rok Clan").click();
+      expect(champ<HTMLSelectElement>(zone, "sous_groupe").closest("label")!.textContent).toContain("Groupe");
+      bouton(zone, "Enregistrer").click();
+      await attendre();
+      expect(api.placerOccupant).not.toHaveBeenCalled();
+      expect(statut(zone)).toContain("Choisis un groupe");
+    });
+
+    it("aucun texte ne parle de mage ni de maison", async () => {
+      const { zone } = await groupeB("Clan d'ailleurs");
+      bouton(zone, "Modifier les places").click();
+      rang(zone, 1).click();
+      bouton(zone, "Fiches non placées").click();
+      expect(texte(zone).toLowerCase()).not.toMatch(/mages|maison/);
+    });
+  });
+
+  describe("une force qui nomme ses rangs", () => {
+    async function lignee() {
+      const r = monter();
+      await attendre();
+      bouton(r.zone, "Groupe B").click();
+      bouton(r.zone, "Lignée d'ailleurs").click();
+      return r;
+    }
+
+    it("la pyramide affiche les noms, du plus puissant au moins puissant", async () => {
+      const { zone } = await lignee();
+      expect([...zone.querySelectorAll(".frc-rang")].map((b) => b.textContent)).toEqual(["Palier 8", "Palier 9 et plus"]);
+    });
+
+    it("la liste d'un rang porte son nom", async () => {
+      const { zone } = await lignee();
+      rang(zone, 2).click();
+      expect(zone.querySelector(".frc-liste h3")!.textContent).toBe("Palier 8");
+      expect(texte(zone.querySelector(".frc-liste") as HTMLElement)).toContain("Ada Lignée");
+    });
+
+    it("la barre nomme ses segments", async () => {
+      const { zone } = await lignee();
+      const titres = [...bouton(zone, "Lignée d'ailleurs").querySelectorAll<HTMLElement>(".frc-seg")].map((s) => s.title);
+      expect([...titres].sort()).toEqual(["Palier 8", "Palier 9 et plus"]);
+    });
+
+    it("le formulaire propose les rangs par leur nom et envoie le rang stocké", async () => {
+      const { zone, api } = await lignee();
+      rang(zone, 1).click();
+      bouton(zone, "Ajouter un nom").click();
+      const sel = champ<HTMLSelectElement>(zone, "rang");
+      expect(sel.tagName).toBe("SELECT");
+      expect([...sel.options].map((o) => [o.value, o.textContent])).toEqual([["3", "Palier 7"], ["2", "Palier 8"], ["1", "Palier 9 et plus"]]);
+      expect(sel.value).toBe("1");
+      saisir(champ(zone, "nom"), "Nouvelle Lignée");
+      saisir(champ<HTMLSelectElement>(zone, "rang"), "3");
+      bouton(zone, "Enregistrer").click();
+      await attendre();
+      expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "lignee", rang: 3, nom: "Nouvelle Lignée" }), "promotion");
+    });
+
+    it("les boutons de places nomment le rang", async () => {
+      const { zone } = await lignee();
+      bouton(zone, "Modifier les places").click();
+      expect(parLabel(zone, "Une place de plus : Palier 8")).not.toBeNull();
+      expect(parLabel(zone, "Une place de moins : Palier 9 et plus")).not.toBeNull();
+    });
   });
 
   it("forces en huitième position", () => {

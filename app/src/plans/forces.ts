@@ -4,7 +4,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { defautApi, ErreurServeur, type Api } from "../api";
 import {
-  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, normaliser, placesDe, type Case, type Fiches,
+  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, nomRang, normaliser, placesDe, type Case, type Fiches,
 } from "../domaine/forces";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, estChamp, rendreFocus } from "../outils";
@@ -103,7 +103,7 @@ export function ouvrirForces(
         <span class="frc-nom">${esc(b.nom)}</span>
         <span class="frc-segments" aria-hidden="true">${b.segments.map((s, i) => s.n
           ? `<span class="frc-seg" data-i="${i % 3}" style="width:${(s.n / max) * 100}%" title="${esc(s.libelle)}">${s.n}</span>` : "").join("")}</span>
-        <span class="frc-chiffres">${b.total} mages<br><small>${b.fiches} fiches · ${b.libres} libres</small></span>
+        <span class="frc-chiffres">${b.total} ${mots(c.forces[b.forceId]).membres}<br><small>${b.fiches} fiches · ${b.libres} libres</small></span>
       </button>`).join("") || `<p class="doux">Aucune force dans ce groupe.</p>`}`;
   };
 
@@ -122,6 +122,8 @@ export function ouvrirForces(
     const texte = (k: "nom" | "role" | "cabale", l: string) =>
       `<label>${l} <input type="text" data-champ="${k}" value="${esc(b[k])}" maxlength="120"></label>`;
     const enPlus = Number(b.rang) > f.rang_base;
+    // une force qui nomme ses rangs les propose par leur nom, du plus puissant au moins puissant
+    const nommes = Object.keys(f.noms_rangs ?? {}).map(Number).sort((x, y) => y - x);
     return `<form class="frc-form" data-form="${esc(b.cle)}">
       ${texte("nom", "Nom")}${texte("role", "Rôle")}
       <label>Nature <select data-champ="nature">${NATURES.map(([v, l]) => `<option value="${v}"${v === b.nature ? " selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -130,8 +132,10 @@ export function ouvrirForces(
         ? `<input type="search" data-champ="recherche" value="${esc(b.recherche)}" placeholder="Filtrer les fiches" aria-label="Filtrer les fiches">
            <select data-champ="note" aria-label="Fiche liée">${optionsFiches(b)}</select>`
         : vaultAbsente()}</label>
-      <label>Rang <input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1"></label>
-      ${f.sous_groupes.length ? `<label>Maison <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
+      <label>Rang ${nommes.length
+        ? `<select data-champ="rang">${nommes.map((r) => `<option value="${r}"${String(r) === b.rang ? " selected" : ""}>${esc(nomRang(f, r))}</option>`).join("")}</select>`
+        : `<input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1">`}</label>
+      ${f.sous_groupes.length ? `<label>${mots(f).sousGroupe === "maison" ? "Maison" : "Groupe"} <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
         `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
       ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}
       <div class="frc-actions"><button type="submit">Enregistrer</button><button type="button" data-annuler>Annuler</button></div>
@@ -164,12 +168,13 @@ export function ouvrirForces(
     }
     const fid = forceId;
     const aMaisons = f.sous_groupes.length > 0;
+    const mot = mots(f);
     if (!aMaisons || (sg !== null && !f.sous_groupes.includes(sg))) sg = null;
     const tout = aMaisons && sg === null;
     const fs = fiches();
     const cases = casesDe(c, fid, sg);
     if (rangOuvert !== null && !cases.some((k) => k.rang === rangOuvert)) rangOuvert = null;
-    const rangDe = (r: number) => `${esc(f.rang_nom)} ${r}`;
+    const rangDe = (r: number) => esc(nomRang(f, r));
     const ordreSg = (o: Occupant) => f.sous_groupes.indexOf(o.sous_groupe);
     const tries = (k: Case) => (tout ? [...k.occupants].sort((a, b) => ordreSg(a[1]) - ordreSg(b[1])) : k.occupants);
     const k4 = compteursDe(c, fid, sg, fs);
@@ -177,7 +182,7 @@ export function ouvrirForces(
     const placesBloquees = modifPlaces && tout;
 
     const maisons = aMaisons ? `<div class="frc-maisons">
-        <button type="button" class="frc-maison" data-tout aria-pressed="${sg === null}"><b>Tout : ${esc(f.nom)}</b><span>${placesDe(casesDe(c, fid, null))} mages</span></button>
+        <button type="button" class="frc-maison" data-tout aria-pressed="${sg === null}"><b>Tout : ${esc(f.nom)}</b><span>${placesDe(casesDe(c, fid, null))} ${mot.membres}</span></button>
         ${f.sous_groupes.map((s) => {
           const k = casesDe(c, fid, s);
           const n = compteurs(k, fs);
@@ -205,11 +210,12 @@ export function ouvrirForces(
       return { html, libres };
     };
 
+    const auRang = (r: number) => (f.noms_rangs?.[String(r)] ? ` : ${rangDe(r)}` : ` au rang ${r}`);
     const pyramide = cases.map((k) => {
       const occ = k.occupants;
       const { html: pions, libres } = pionsDe(k);
       const places = modifPlaces && !placesBloquees
-        ? `<span class="frc-places"><button type="button" class="petit" data-places="-1" data-prang="${k.rang}" aria-label="Une place de moins au rang ${k.rang}">−</button><button type="button" class="petit" data-places="1" data-prang="${k.rang}" aria-label="Une place de plus au rang ${k.rang}">+</button></span>` : "";
+        ? `<span class="frc-places"><button type="button" class="petit" data-places="-1" data-prang="${k.rang}" aria-label="Une place de moins${auRang(k.rang)}">−</button><button type="button" class="petit" data-places="1" data-prang="${k.rang}" aria-label="Une place de plus${auRang(k.rang)}">+</button></span>` : "";
       const alertes = lesEcarts.filter((e) => e.rang === k.rang)
         .map((e) => `<span>${tout && e.sous_groupe ? `${esc(e.sous_groupe)} : ` : ""}${esc(e.texte)}</span>`).join("");
       return `<div class="frc-marche${rangOuvert === k.rang ? " sel" : ""}" data-ligne="${k.rang}">
@@ -226,7 +232,7 @@ export function ouvrirForces(
       liste = `<h3>${rangDe(kOuvert.rang)}</h3>
         <ul class="frc-personnes">${tries(kOuvert).map(([id, o]) => ligneOccupant(id, o, f, tout, fs)).join("")}</ul>
         ${libres ? `<div class="frc-libres"><span>${libres} ${libres > 1 ? "places libres" : "place libre"}${sg ? ` chez ${esc(sg)}` : ""}</span>
-          ${tout ? `<span class="frc-avis">Choisis une maison pour demander une fiche ou ajouter un nom</span>`
+          ${tout ? `<span class="frc-avis">Choisis ${mot.unSousGroupe} pour demander une fiche ou ajouter un nom</span>`
             : `<button type="button" class="petit" data-demande>Demander une fiche à Claude</button>
           <button type="button" class="petit" data-ajouter="${kOuvert.rang}">Ajouter un nom</button>`}</div>` : ""}
         ${brouillon?.cle === `a:${kOuvert.rang}` ? formulaire(brouillon, f) : ""}`;
@@ -236,20 +242,20 @@ export function ouvrirForces(
     const np = `<div class="frc-np"><button type="button" class="petit" data-np aria-expanded="${nonPlaces}">Fiches non placées${vault === "ok" ? ` (${cands.length})` : ""}</button>
       ${vault !== "ok" ? vaultAbsente() : ""}
       ${nonPlaces && vault === "ok" ? (cands.length ? `<ul>${cands.map(({ personnage: p, rapprochement: r }) => `<li class="frc-candidat">
-          <span>${esc(p.titre)}</span><span class="doux">${rangDe(r.rang)}${r.sous_groupe ? ` · ${esc(r.sous_groupe)}` : aMaisons ? " · maison à choisir" : ""}</span>
+          <span>${esc(p.titre)}</span><span class="doux">${rangDe(r.rang)}${r.sous_groupe ? ` · ${esc(r.sous_groupe)}` : aMaisons ? ` · ${mot.sousGroupe} à choisir` : ""}</span>
           <button type="button" class="petit" data-placer="${esc(p.chemin)}" aria-label="Placer ${esc(p.titre)}">Placer</button>
           ${brouillon?.cle === `p:${p.chemin}` ? formulaire(brouillon, f) : ""}</li>`).join("")}</ul>`
         : `<p class="doux">Aucune fiche à placer.</p>`) : ""}</div>`;
 
     detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(f.nom)}${sg ? ` · ${esc(sg)}` : ""}</h2>
-        <span class="doux">${placesDe(cases)} mages</span>
+        <span class="doux">${placesDe(cases)} ${mot.membres}</span>
         <button type="button" class="petit" data-modif aria-pressed="${modifPlaces}">Modifier les places</button></div>
       ${maisons}
       <div class="frc-bilan">
         <div><b>${k4.fiches}</b>avec fiche</div><div><b>${k4.aCreer}</b>fiche à créer</div>
         <div><b>${k4.redempteurs}</b>Rédempteurs sans nom</div><div><b>${k4.libres}</b>places libres</div></div>
       <div class="frc-legende">${LEGENDE.map(([e, l]) => `<span><span class="frc-pion" data-etat="${e}"></span>${l}</span>`).join("")}</div>
-      ${placesBloquees ? `<p class="frc-avis">Choisis une maison pour modifier ses places</p>` : ""}
+      ${placesBloquees ? `<p class="frc-avis">Choisis ${mot.unSousGroupe} pour modifier ses places</p>` : ""}
       <div class="frc-pyramide">${pyramide}</div>
       <div class="frc-liste">${liste}</div>
       ${np}
@@ -364,7 +370,7 @@ export function ouvrirForces(
     const rang = Number(b.rang);
     if (b.rang.trim() === "" || !Number.isInteger(rang)) return dire("Rang invalide.");
     const sous_groupe = f.sous_groupes.length ? b.sous_groupe : "";
-    if (f.sous_groupes.length && !sous_groupe) return dire("Choisis une maison.");
+    if (f.sous_groupes.length && !sous_groupe) return dire(`Choisis ${mots(f).unSousGroupe}.`);
     const champs = { nom: b.nom.trim(), nature: b.nature, role: b.role.trim(), cabale: b.cabale.trim(), note: b.note };
     void ecrire(async () => {
       if (b.mode === "modifier") {

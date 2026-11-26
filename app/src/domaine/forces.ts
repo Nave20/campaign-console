@@ -116,7 +116,7 @@ export function barres(c: Campagne, groupe: string, fiches: Fiches = null): Barr
               { libelle: "Commandeurs", n: somme((r) => r === 4) },
               { libelle: "Mages", n: somme((r) => r === 3) },
             ]
-          : cases.map((k) => ({ libelle: `${f.rang_nom} ${k.rang}`, n: k.places }));
+          : cases.map((k) => ({ libelle: nomRang(f, k.rang), n: k.places }));
       const k = compteursDe(c, forceId, null, fiches);
       return { forceId, nom: f.nom, segments, total, fiches: k.fiches, libres: k.libres };
     });
@@ -196,6 +196,19 @@ export function ecarts(
   return r;
 }
 
+/** Nom affiché d'un rang : « Arété 4 », ou le nom que la force lui donne (« Génération 10 et plus »). */
+export function nomRang(f: Force, rang: number): string {
+  return `${f.rang_nom} ${f.noms_rangs?.[String(rang)] ?? rang}`;
+}
+
+/** Mots de l'interface selon la force : les mages (rang « Arété ») se rangent par maisons, les autres par groupes. */
+export function mots(f: Force): { membres: string; sousGroupe: string; unSousGroupe: string } {
+  return normaliser(f.rang_nom) === "arete"
+    ? { membres: "mages", sousGroupe: "maison", unSousGroupe: "une maison" }
+    : { membres: "membres", sousGroupe: "groupe", unSousGroupe: "un groupe" };
+}
+
 export function demandeFiche(f: Force, sg: string): string {
-  return `${f.nom}${sg ? `, maison ${sg}` : ""}, ${f.rang_nom} ${f.rang_base} : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.`;
+  const ou = sg ? (mots(f).sousGroupe === "maison" ? `, maison ${sg}` : `, ${sg}`) : "";
+  return `${f.nom}${ou}, ${nomRang(f, f.rang_base)} : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.`;
 }

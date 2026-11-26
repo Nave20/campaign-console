@@ -88,6 +88,8 @@ export interface Force {
   groupe: string;
   rang_nom: string;
   rang_base: number;
+  /** rang -> nom affiché (« 10 et plus »). Absent ou vide : le rang s'affiche par son numéro. */
+  noms_rangs?: Record<string, string>;
   sous_groupes: string[];
   /** sous-groupe ("" sans sous-groupes) -> rang -> nombre de places */
   places: Record<string, Record<string, number>>;

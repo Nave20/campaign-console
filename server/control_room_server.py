@@ -924,7 +924,7 @@ OUTILS = [
     {"name": "lire_forces", "description": "Lit les forces (factions et leurs places par rang et sous-groupe), leurs occupants et les cases : pour chaque case (force, sous-groupe, rang), les places, les places occupées et les places libres.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire les forces"}},
-    {"name": "ecrire_force", "description": "Crée ou remplace une force (nom, groupe, rang_nom, rang_base, sous_groupes, places { sous-groupe: { rang: nombre } }, alias, a_part, ordre). Pour changer seulement le nombre de places, préfère modifier_places. Réécrire une force qui laisserait des occupants hors place est refusé.",
+    {"name": "ecrire_force", "description": "Crée ou remplace une force (nom, groupe, rang_nom, rang_base, sous_groupes, places { sous-groupe: { rang: nombre } }, alias, a_part, ordre, noms_rangs). Le rang stocké est un ordinal : plus il est haut, plus on est puissant. noms_rangs { rang: nom } donne le nom affiché de chaque rang (par exemple { 1: « 10 et plus », 2: « 9 » } avec rang_nom « Génération ») ; s'il est rempli, chaque rang utilisé doit y figurer. Pour changer seulement le nombre de places, préfère modifier_places. Réécrire une force qui laisserait des occupants hors place est refusé.",
      "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
          "id": {"type": "string", "description": "Identifiant de la force (a-z, 0-9, _ et -)"},
          "nom": {"type": "string"}, "groupe": {"type": "string"}, "rang_nom": {"type": "string", "description": "Nom du rang (Arété, Rang…)"},
@@ -933,7 +933,8 @@ OUTILS = [
          "places": {"type": "object", "description": "{ sous-groupe (chaîne vide si aucun): { rang: nombre de places } }"},
          "alias": {"type": "array", "items": {"type": "string"}},
          "a_part": {"type": "array", "items": {"type": "object", "properties": {"nom": {"type": "string"}, "note": {"type": "string"}}}},
-         "ordre": {"type": "integer", "minimum": 0}}},
+         "ordre": {"type": "integer", "minimum": 0},
+         "noms_rangs": {"type": "object", "description": "{ rang: nom affiché } ; vide si les rangs s'affichent par leur numéro"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Écrire une force"}},
     {"name": "modifier_places", "description": "Ajoute ou retire des places à une case (force, sous-groupe, rang). delta : entier de -99 à 99 ; un résultat négatif est refusé. Pour un nouvel arrivant, préfère placer_occupant avec mode en_plus.",
      "inputSchema": {"type": "object", "required": ["force", "rang", "delta"], "additionalProperties": False, "properties": {

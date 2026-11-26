@@ -10,11 +10,15 @@ import forces  # noqa: E402
 from forces import valider_force, valider_occupant  # noqa: E402
 
 FORCE = {"nom": "Cercle d'essai", "groupe": "Traditions", "rang_nom": "Arété", "rang_base": 3,
-         "sous_groupes": [], "places": {"": {"3": 4, "4": 1}}, "alias": ["Cercle d essai"], "a_part": [], "ordre": 1}
+         "sous_groupes": [], "places": {"": {"3": 4, "4": 1}}, "alias": ["Cercle d essai"], "a_part": [], "ordre": 1,
+         "noms_rangs": {}}
 FORCE_SG = {**FORCE, "nom": "Ordre d'essai", "sous_groupes": ["Maison A", "Maison B"],
             "places": {"Maison A": {"3": 2, "4": 1}, "Maison B": {"3": 1}}}
 OCCUPANT = {"force": "f1", "sous_groupe": "", "rang": 3, "nom": "Personnage inventé", "nature": "pnj",
             "role": "", "cabale": "", "note": ""}
+# Une force qui nomme ses rangs : le rang stocké reste un ordinal (plus haut = plus puissant), le nom est ce qu'on affiche.
+FORCE_NOMS = {**FORCE, "nom": "Lignée d'essai", "rang_nom": "Palier", "rang_base": 1, "alias": [],
+              "places": {"": {"1": 3, "2": 1}}, "noms_rangs": {"1": "9 et plus", "2": "8", "3": "7"}}
 
 
 def avec(base, **champs):
@@ -83,6 +87,48 @@ class TestValidation(unittest.TestCase):
             with self.assertRaises(ValueError, msg=note):
                 valider_occupant(avec(OCCUPANT, note=note), {"f1": FORCE})
         valider_occupant(avec(OCCUPANT, note="Projets/x/Personnage.md"), {"f1": FORCE})
+
+
+class TestNomsRangs(unittest.TestCase):
+    def test_noms_rangs_acceptes_et_cles_normalisees(self):
+        propre = valider_force(avec(FORCE_NOMS, noms_rangs={"01": " 9 et plus ", "2": "8", "3": "7"}))
+        self.assertEqual(propre["noms_rangs"], {"1": "9 et plus", "2": "8", "3": "7"})
+        self.assertEqual(valider_force(FORCE_NOMS), FORCE_NOMS)
+
+    def test_sans_noms_rangs_objet_vide(self):
+        entree = copy.deepcopy(FORCE)
+        del entree["noms_rangs"]
+        self.assertEqual(valider_force(entree)["noms_rangs"], {})
+
+    def test_noms_rangs_refuses(self):
+        for noms in ("x", ["a"], {"0": "a", "1": "b"}, {"1": "a", "14": "b"}, {"1": ""}, {"1": "x" * 31}, {"un": "a"}, {"1": 3},
+                     {"1": "a", "01": "b"}):
+            with self.assertRaises(ValueError, msg=repr(noms)) as c:
+                valider_force(avec(FORCE_NOMS, places={"": {"1": 1}}, noms_rangs=noms))
+            self.assertIn("noms_rangs", str(c.exception))
+
+    def test_place_a_un_rang_sans_nom_refusee(self):
+        with self.assertRaises(ValueError) as c:
+            valider_force(avec(FORCE_NOMS, places={"": {"1": 1, "4": 1}}))
+        self.assertIn("noms_rangs", str(c.exception))
+
+    def test_rang_de_base_sans_nom_refuse(self):
+        with self.assertRaises(ValueError) as c:
+            valider_force(avec(FORCE_NOMS, places={"": {"2": 1}}, noms_rangs={"2": "8"}))
+        self.assertIn("noms_rangs", str(c.exception))
+
+    def test_occupant_a_un_rang_sans_nom_refuse(self):
+        self.assertEqual(valider_occupant(avec(OCCUPANT, rang=3), {"f1": FORCE_NOMS})["rang"], 3)
+        with self.assertRaises(ValueError) as c:
+            valider_occupant(avec(OCCUPANT, rang=4), {"f1": FORCE_NOMS})
+        self.assertIn("Palier", str(c.exception))
+
+    def test_nom_rang(self):
+        self.assertEqual(forces.nom_rang(FORCE_NOMS, 1), "Palier 9 et plus")
+        self.assertEqual(forces.nom_rang(FORCE_NOMS, 3), "Palier 7")
+        self.assertEqual(forces.nom_rang(FORCE, 4), "Arété 4")
+        ancienne = {k: v for k, v in FORCE.items() if k != "noms_rangs"}  # force enregistrée avant ce champ
+        self.assertEqual(forces.nom_rang(ancienne, 3), "Arété 3")
 
 
 class TestClesDeRang(unittest.TestCase):
@@ -329,6 +375,28 @@ class TestOperations(unittest.TestCase):
         self.assertIn("rang_base", str(c.exception))
         self.assertEqual(self.doc()["version"], v)
 
+    def test_reecrire_force_qui_ote_le_nom_d_un_rang_occupe_refuse(self):
+        self.m.ecrire_document("forces", "f3", FORCE_NOMS)
+        self.m.placer_occupant(avec(OCCUPANT, force="f3", rang=2))
+        v = self.doc()["version"]
+        with self.assertRaises(ValueError) as c:
+            self.m.ecrire_document("forces", "f3", avec(FORCE_NOMS, places={"": {"1": 3}}, noms_rangs={"1": "9 et plus"}))
+        self.assertIn("noms_rangs", str(c.exception))
+        self.assertEqual(self.doc()["version"], v)
+
+    def test_plus_de_place_libre_le_message_nomme_le_rang(self):
+        self.m.ecrire_document("forces", "f3", avec(FORCE_NOMS, places={"": {"1": 0}}))
+        with self.assertRaises(ValueError) as c:
+            self.m.placer_occupant(avec(OCCUPANT, force="f3", rang=2))
+        self.assertIn("Palier 9 et plus", str(c.exception))
+
+    def test_force_enregistree_avant_les_noms_de_rangs(self):
+        d = self.doc()
+        del d["forces"]["f1"]["noms_rangs"]
+        self.m.chemin.write_text(__import__("json").dumps(d), encoding="utf-8")
+        oid = self.m.placer_occupant(avec(OCCUPANT, rang=4))
+        self.assertEqual(self.doc()["occupants"][oid]["rang"], 4)
+
     def test_reecrire_force_compatible_ok(self):
         oid = self.m.placer_occupant(avec(OCCUPANT, force="f2", sous_groupe="Maison A"))
         self.m.ecrire_document("forces", "f2", avec(FORCE_SG, nom="Ordre renommé", sous_groupes=["Maison A", "Maison C"],
@@ -420,6 +488,13 @@ class TestMCP(unittest.TestCase):
         self.assertIn(oid, self.m.lire()["occupants"])
         self.assertNotIn("isError", self.appel("retirer_occupant", id=oid, place="supprimer"))
         self.assertNotIn(oid, self.m.lire()["occupants"])
+
+    def test_mcp_ecrire_force_noms_rangs(self):
+        schema = next(o for o in OUTILS if o["name"] == "ecrire_force")["inputSchema"]["properties"]
+        self.assertIn("noms_rangs", schema)
+        r = self.appel("ecrire_force", id="f8", **FORCE_NOMS)
+        self.assertNotIn("isError", r)
+        self.assertEqual(self.m.lire()["forces"]["f8"]["noms_rangs"], FORCE_NOMS["noms_rangs"])
 
     def test_mcp_ecrire_force_modifier_deplacer(self):
         r = self.appel("ecrire_force", id="f9", **{**FORCE, "nom": "Neuve"})

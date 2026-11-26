@@ -19,8 +19,19 @@ CLE_RANG = re.compile(r"[0-9]{1,2}")  # chiffres ASCII seulement (\d accepte « 
 POSITION = ("force", "sous_groupe", "rang")
 
 
+def nom_rang(force: dict, rang: int) -> str:
+    """Nom affiché d'un rang : « Arété 4 », ou le nom que la force lui donne (« Génération 10 et plus »)."""
+    noms = force.get("noms_rangs") or {}  # absent des forces enregistrées avant ce champ
+    return f"{force['rang_nom']} {noms.get(str(rang), rang)}"
+
+
 def _rang_de(cle: str, force: dict, v) -> int:
-    return entier(cle, v, force["rang_base"], RANG_MAX)
+    rang = entier(cle, v, force["rang_base"], RANG_MAX)
+    noms = force.get("noms_rangs") or {}
+    if noms and str(rang) not in noms:
+        permis = ", ".join(f"{r} ({nom_rang(force, int(r))})" for r in sorted(noms, key=int))
+        raise ValueError(f"{cle} : ce rang n'a pas de nom dans {force['nom']}, attendu : {permis}")
+    return rang
 
 
 def _sous_groupe_de(cle: str, force: dict, v) -> str:
@@ -35,7 +46,7 @@ def _sous_groupe_de(cle: str, force: dict, v) -> str:
 
 def valider_force(doc: dict) -> dict:
     doc = champs_connus("force", doc, {"nom", "groupe", "rang_nom", "rang_base", "sous_groupes", "places",
-                                       "alias", "a_part", "ordre"})
+                                       "alias", "a_part", "ordre", "noms_rangs"})
     base = entier("rang_base", doc.get("rang_base"), 1, RANG_MAX)
     sous_groupes = _textes("sous_groupes", doc.get("sous_groupes"), 20, 60)
     if len(set(sous_groupes)) != len(sous_groupes):
@@ -59,6 +70,22 @@ def valider_force(doc: dict) -> dict:
             if str(int(r)) in propres[sg]:
                 raise ValueError(f"places[{sg}] : rang {int(r)} en double ({r!r})")
             propres[sg][str(int(r))] = entier(f"places[{sg}][{r}]", n, 0, EFFECTIF_MAX)
+    noms = doc.get("noms_rangs")
+    noms = {} if noms is None else noms
+    if not isinstance(noms, dict):
+        raise ValueError("noms_rangs : objet attendu { rang: nom }")
+    noms_propres = {}
+    for r, nom in noms.items():
+        if not isinstance(r, str) or not CLE_RANG.fullmatch(r) or not base <= int(r) <= RANG_MAX:
+            raise ValueError(f"noms_rangs : rang de {base} à {RANG_MAX} (clé entière en texte), reçu {r!r}")
+        if str(int(r)) in noms_propres:
+            raise ValueError(f"noms_rangs : rang {int(r)} en double ({r!r})")
+        noms_propres[str(int(r))] = texte(f"noms_rangs[{r}]", nom, 30, vide=False)
+    if noms_propres:
+        sans_nom = sorted({int(r) for rangs in propres.values() for r in rangs} | {base}, key=int)
+        sans_nom = [r for r in sans_nom if str(r) not in noms_propres]
+        if sans_nom:
+            raise ValueError("noms_rangs : chaque rang utilisé doit avoir un nom, il manque : " + ", ".join(map(str, sans_nom)))
     a_part = [champs_connus(f"a_part[{i}]", p, {"nom", "note"})
               for i, p in enumerate(_liste("a_part", doc.get("a_part"), 20))]
     return {
@@ -72,6 +99,7 @@ def valider_force(doc: dict) -> dict:
         "a_part": [{"nom": texte(f"a_part[{i}].nom", p.get("nom"), 120, vide=False),
                     "note": texte(f"a_part[{i}].note", p.get("note"), 300)} for i, p in enumerate(a_part)],
         "ordre": entier("ordre", doc.get("ordre", 0), 0, MAX_ORDRE),
+        "noms_rangs": noms_propres,
     }
 
 
@@ -145,6 +173,10 @@ def verifier_occupants(d: dict, fid: str, force: dict) -> None:
     n = sum(1 for o in mes if o["rang"] < force["rang_base"])
     if n:
         raise ValueError(f"rang_base : {n} occupant(s) sous ce rang")
+    noms = force.get("noms_rangs") or {}
+    n = sum(1 for o in mes if noms and str(o["rang"]) not in noms)
+    if n:
+        raise ValueError(f"noms_rangs : {n} occupant(s) à un rang sans nom")
 
 
 def _nouvel_id(d: dict) -> str:
@@ -169,7 +201,7 @@ def placer(d: dict, occupant: dict, mode: str) -> str:
         pass  # une place libre l'attend déjà à son rang
     else:
         if _libres(d, fid, sg, base) < 1:
-            raise ValueError(f"aucune place libre de {force['rang_nom']} {base} ({force['nom']}, {sg or 'sans sous-groupe'})"
+            raise ValueError(f"aucune place libre de {nom_rang(force, base)} ({force['nom']}, {sg or 'sans sous-groupe'})"
                              " : choisis « place en plus »")
         if rang != base:
             _plafond(places, rang)
