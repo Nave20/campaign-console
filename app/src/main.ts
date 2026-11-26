@@ -5,6 +5,7 @@ import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";
 import "./theme.css";
 import { ecouterSysteme, lireChoix, NIVEAUX, niveau, poserChoix, suivreMouvement, systemeReduit, type Niveau } from "./mouvement";
+import { Fond } from "./fond/fond";
 import { Magasin } from "./magasin";
 import { Orbite } from "./orbite/orbite";
 import { PLANS } from "./plans";
@@ -41,6 +42,9 @@ function poserTheme(t: string) {
   }
 }
 
+/** Le fond du document : un seul à la fois, même si `demarrer` est appelée plusieurs fois (tests). */
+let fond: Fond | null = null;
+
 export function demarrer(racine: HTMLElement, options: Options = {}): void {
   poserTheme(lireTheme());
   suivreMouvement();
@@ -75,10 +79,12 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   });
   ecouterSysteme(majAnim);
 
+  fond?.detruire();
+  const lefond = (fond = new Fond(document.body));
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
   racine.append(zone);
-  new Orbite(zone, PLANS, magasin, { centre: "carte" });
+  new Orbite(zone, PLANS, magasin, { centre: "carte", surGeometrie: (g) => lefond.maj(g) });
   if (niveau() === "complete" && !document.hidden) {
     racine.classList.add("allumage");
     setTimeout(() => racine.classList.remove("allumage"), DUREE_ALLUMAGE_MS);

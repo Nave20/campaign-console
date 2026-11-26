@@ -109,6 +109,13 @@ html, body {
   font: var(--t-sm) / 1.4 var(--police-texte);
 }
 
+/* Fonds dessinés (fond/fond.ts) : sous #app, sans pointeur ; la lueur ne se voit qu'en ciel. */
+.fond { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.lumiere {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0;
+  background: radial-gradient(circle at var(--cx) var(--cy), color-mix(in srgb, var(--accent) 9%, transparent) 0, color-mix(in srgb, var(--accent) 5.5%, transparent) 18%, color-mix(in srgb, var(--accent) 2.6%, transparent) 36%, color-mix(in srgb, var(--accent) 1%, transparent) 54%, transparent 72%);
+}
+:root[data-theme="ciel"] .lumiere { opacity: 0.6; }
 #app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100vh; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -128,6 +128,14 @@ describe("demarrer", () => {
     expect(document.documentElement.dataset.theme).toBe("ciel");
   });
 
+  it("le fond est monté dans le body", () => {
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(document.body.querySelector("svg.fond")).not.toBeNull();
+    expect(document.body.querySelectorAll("svg.fond").length).toBe(1);
+    expect(document.body.querySelector(".lumiere")).not.toBeNull();
+  });
+
   it("thème mémorisé inconnu : plan", () => {
     localStorage.setItem("campaign-console.theme", "arcanique");
     const div = document.createElement("div");
