@@ -32,6 +32,7 @@ from pathlib import Path
 
 from campagne import (valider_crise, valider_date_jeu, valider_decision, valider_dernier, valider_direction,
                       valider_front, valider_journal)
+import camps
 import chaleur
 import forces
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
@@ -229,11 +230,13 @@ class Magasin:
         return self.public()
 
     def carte(self) -> dict:
-        """La carte de Paris : { version, maj, lieux, factions, arrondissements, quartiers } (vide au départ)"""
+        """La carte de Paris : { version, maj, lieux, factions, arrondissements, quartiers, camps } (vide au départ).
+        `camps` est calculé à chaque lecture et jamais stocké."""
         d = self.lire()
         c = d.get("carte") or {}
-        return {"version": c.get("version", 0), "maj": c.get("maj", ""),
-                **{k: c.get(k, {}) for k in ("lieux", "factions", "arrondissements", "quartiers")}}
+        carte = {"version": c.get("version", 0), "maj": c.get("maj", ""),
+                 **{k: c.get(k, {}) for k in ("lieux", "factions", "arrondissements", "quartiers")}}
+        return {**carte, "camps": camps.camps(carte)}
 
     def campagne(self) -> dict:
         """Tout ce qui concerne la campagne : version, date en jeu, dernier événement et les cinq collections."""
@@ -390,8 +393,24 @@ class Magasin:
             actuelle = avant.get("version", 0)
             if version_lue is not None and version_lue != actuelle:
                 raise ValueError(f"la carte a changé depuis ta lecture (version {actuelle}) : relis-la avec lire_carte")
+            if isinstance(carte.get("arrondissements"), dict):
+                carte = {**carte, "arrondissements": dict(carte["arrondissements"])}
+                self._garder_camps(avant, carte["arrondissements"])
+            propre = valider_carte(carte)
             fusion = {k: (propre[k] if k in envoyes else avant.get(k, {})) for k in BLOCS_CARTE}
             return self._enregistrer_carte(d, fusion)
+
+    @staticmethod
+    def _garder_camps(avant: dict, arrs: dict) -> None:
+        """Un client qui ne connaît pas `camp` ne doit pas effacer le choix du MJ : tout arrondissement entrant sans la clé
+        `camp` reprend celui qui est stocké (un `camp` vide explicite l'efface). Modifie `arrs` ; à appeler sous verrou."""
+        stockes = avant.get("arrondissements") or {}
+        for n, a in list(arrs.items()):
+            if isinstance(a, dict) and "camp" not in a:
+                cle = str(int(n)) if str(n).isdigit() else n
+                choix = (stockes.get(cle) or {}).get("camp")
+                if choix:
+                    arrs[n] = {**a, "camp": choix}
 
     def _enregistrer_carte(self, d: dict, fusion: dict) -> dict:
         """Écrit la carte fusionnée si elle diffère de l'actuelle (version + 1, nouveau maj) ; à appeler sous verrou."""
@@ -417,6 +436,7 @@ class Magasin:
             d = self._lire()
             carte = {k: dict((d.get("carte") or {}).get(k, {})) for k in BLOCS_CARTE}
             carte[bloc][eid] = doc
+            self._garder_camps(d.get("carte") or {}, carte["arrondissements"])
             self._enregistrer_carte(d, valider_carte(carte))
         return self.carte()
 
@@ -485,7 +505,7 @@ def faction_id(cle: str, v) -> str:
 
 def valider_carte(carte) -> dict:
     """Vérifie une carte complète ; renvoie une copie propre ou lève ValueError."""
-    carte = champs_connus("carte", carte, {"lieux", "factions", "arrondissements", "quartiers", "version", "maj"})
+    carte = champs_connus("carte", carte, {"lieux", "factions", "arrondissements", "quartiers", "version", "maj", "camps"})
     lieux, factions, arrs, quartiers = (carte.get(k, {}) for k in ("lieux", "factions", "arrondissements", "quartiers"))
     for cle, bloc, maxi in (("lieux", lieux, 500), ("factions", factions, 100), ("arrondissements", arrs, 20), ("quartiers", quartiers, 80)):
         if not isinstance(bloc, dict) or len(bloc) > maxi:
@@ -522,7 +542,7 @@ def valider_carte(carte) -> dict:
     for n, a in arrs.items():
         if not (str(n).isdigit() and 1 <= int(n) <= 20):
             raise ValueError(f"arrondissement {n} : numéro de 1 à 20")
-        champs_connus(f"arrondissement {n}", a, {"controle", "pj", "titre", "resume", "notes", "statut", "lieux"})
+        champs_connus(f"arrondissement {n}", a, {"controle", "pj", "titre", "resume", "notes", "statut", "lieux", "camp"})
         propre["arrondissements"][str(int(n))] = {
             "controle": faction_id(f"arrondissement {n} : controle", a.get("controle", "")),
             "pj": booleen(f"arrondissement {n} : pj", a.get("pj", False)),
@@ -530,7 +550,8 @@ def valider_carte(carte) -> dict:
             "resume": texte(f"arrondissement {n} : resume", a.get("resume", ""), 3000),
             "notes": texte(f"arrondissement {n} : notes", a.get("notes", ""), 3000),
             "statut": texte(f"arrondissement {n} : statut", a.get("statut", ""), 40),
-            "lieux": texte(f"arrondissement {n} : lieux", a.get("lieux", ""), 1000)}
+            "lieux": texte(f"arrondissement {n} : lieux", a.get("lieux", ""), 1000),
+            "camp": texte(f"arrondissement {n} : camp", a.get("camp", ""), 40)}
     for code, q in quartiers.items():
         if not (str(code).isdigit() and 1 <= int(code) <= 80):
             raise ValueError(f"quartier {code} : numéro de 1 à 80")
@@ -910,7 +931,7 @@ OUTILS = [
     {"name": "lancer_serveur_foundry", "description": "Lance le serveur pour Foundry dans sa propre fenêtre, s'il ne tourne pas déjà.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Lancer le serveur pour Foundry"}},
-    {"name": "lire_carte", "description": "Carte de Paris de la table de contrôle : lieux, factions, arrondissements, quartiers.",
+    {"name": "lire_carte", "description": "Carte de Paris de la table de contrôle : lieux, factions, arrondissements, quartiers ; `camps` : camp calculé de chaque arrondissement (le groupe de faction qui tient le plus de ses quatre quartiers) et égalités à trancher (le choix du MJ est le champ `camp` de l'arrondissement).",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lire la carte"}},
     {"name": "synchroniser_carte", "description": "Exige `version` : la version de la carte telle que lire_carte l'a renvoyée ; si la carte a changé depuis, l'appel est refusé (relis-la avec lire_carte). Remplace les blocs envoyés (lieux, factions, arrondissements, quartiers) ; un bloc absent est gardé tel quel. Attention : un bloc envoyé remplace tout ce bloc (envoyer `lieux` remplace tous les lieux). Formes : lieux { id: { nom, type, faction, lon, lat, arr, texte, texte_joueurs, pj } }, factions { id: { nom, couleur, groupe, motif, ordre } }, arrondissements { n: { controle, pj, titre, resume } }, quartiers { code: { ar, nom, controle, pj } }.",
