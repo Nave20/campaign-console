@@ -7,7 +7,7 @@ import { rejouer } from "../mouvement";
 import type { Magasin } from "../magasin";
 import { esc, estChamp } from "../outils";
 import type { Plan } from "../plans";
-import { dispositionAccueil, dispositionOuverte, tailleCoeur, type Rect } from "./disposition";
+import { angleCarte, dispositionAccueil, dispositionOuverte, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
 
 /** Touches 1 à 9 : les neuf premiers plans de la liste. */
 const TOUCHES_MAX = 9;
@@ -103,7 +103,7 @@ export class Orbite {
       const carte = document.createElement("section");
       carte.className = "carte-plan panneau";
       carte.dataset.plan = p.id;
-      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / plans.length;
+      const angle = angleCarte(i, plans.length);
       carte.style.setProperty("--n", String(i));
       carte.style.setProperty("--dx", `${(-22 * Math.cos(angle)).toFixed(1)}px`);
       carte.style.setProperty("--dy", `${(-22 * Math.sin(angle)).toFixed(1)}px`);
@@ -368,6 +368,7 @@ export class Orbite {
     const L = this.scene.clientWidth, H = this.scene.clientHeight;
     const n = this.plans.length;
     const i = this.plans.findIndex((p) => p.id === this.actif);
+    this.scene.classList.toggle("serre", H < SEUIL_SERRE);
     const rects: Rect[] = i < 0 ? dispositionAccueil(n, L, H) : dispositionOuverte(n, i, L, H);
     if (i < 0) this.scene.style.setProperty("--taille-coeur", `${tailleCoeur(rects, L, H)}px`);
     this.plans.forEach((p, k) => {

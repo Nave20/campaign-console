@@ -6,7 +6,7 @@ import type { SceneParis } from "../holo/scene";
 import { Magasin } from "../magasin";
 import type { Plan } from "../plans";
 import { DUREE_ECLAT_MS, DUREE_ECRIT_MS, DUREE_OUVERTURE_MS, Orbite } from "./orbite";
-import { dispositionAccueil, tailleCoeur } from "./disposition";
+import { angleCarte, dispositionAccueil, tailleCoeur, SEUIL_SERRE } from "./disposition";
 
 const resume = () => ({ lignes: ["Essai"], chiffres: "" });
 
@@ -138,6 +138,21 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("scene_serree_sous_le_seuil", () => {
+    const o = monter(plansFactices(3));
+    const scene = document.querySelector<HTMLElement>(".scene")!;
+    const taille = (L: number, H: number) => {
+      Object.defineProperty(scene, "clientWidth", { value: L, configurable: true });
+      Object.defineProperty(scene, "clientHeight", { value: H, configurable: true });
+      window.dispatchEvent(new Event("resize"));
+    };
+    taille(1072, SEUIL_SERRE - 1);
+    expect(scene.classList.contains("serre")).toBe(true);
+    taille(1372, SEUIL_SERRE);
+    expect(scene.classList.contains("serre")).toBe(false);
+    o.detruire();
+  });
+
   it("centre_inerte_sans_option", () => {
     const o = monter([{ id: "carte", titre: "Carte", resume, ouvrir: () => () => {} }]);
     const centre = document.querySelector<HTMLElement>(".centre")!;
@@ -166,8 +181,10 @@ describe("Orbite : relief du centre", () => {
     const o = monter(plansFactices(6), { relief: fabrique });
     const c = [...document.querySelectorAll<HTMLElement>(".carte-plan")];
     expect(c.map((x) => x.style.getPropertyValue("--n"))).toEqual(["0", "1", "2", "3", "4", "5"]);
-    expect(parseFloat(c[0].style.getPropertyValue("--dx"))).toBeCloseTo(0, 5);
-    expect(parseFloat(c[0].style.getPropertyValue("--dy"))).toBeCloseTo(22, 5);
+    c.forEach((x, i) => {
+      expect(parseFloat(x.style.getPropertyValue("--dx"))).toBeCloseTo(-22 * Math.cos(angleCarte(i, 6)), 1);
+      expect(parseFloat(x.style.getPropertyValue("--dy"))).toBeCloseTo(-22 * Math.sin(angleCarte(i, 6)), 1);
+    });
     expect(document.querySelectorAll(".anneaux .naissance")).toHaveLength(2);
     o.detruire();
   });

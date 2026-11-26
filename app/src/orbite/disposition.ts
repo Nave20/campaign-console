@@ -2,37 +2,71 @@
 
 export interface Rect { x: number; y: number; l: number; h: number }
 
-/** Taille d'une carte à l'accueil (prototype : 250 × 135). */
-const CARTE = { l: 250, h: 135 };
+/** Taille d'une carte à l'accueil : 248 × 160, ou 248 × 124 quand la scène est basse. */
+const CARTE = { l: 248, h: 160, hBasse: 124 };
+/** Hauteur de scène sous laquelle les cartes sont basses (la classe `serre` masque alors leurs lignes de détail). */
+export const SEUIL_SERRE = 640;
 /** Au-delà de ce nombre de plans, les cartes de l'accueil rétrécissent. */
 const PLANS_PLEINE_TAILLE = 8;
-const CARTE_MIN = { l: 150, h: 90 };
-/** Rayon horizontal maximal de l'ellipse de l'accueil (pas de plafond vertical : les cartes vont jusqu'aux bords). */
-const RAYON_MAX = { x: 440 };
+const LARGEUR_PLANCHER = 170;
+/** Largeur en dessous de laquelle on réduit la hauteur des cartes plutôt que leur largeur. */
+const LARGEUR_SERREE = 120;
+/** Jeu laissé entre deux cartes voisines. */
+const JEU = 16;
 /** Anneau du centre : taille maximale, minimale, et écart laissé jusqu'aux cartes. */
 const COEUR_MAX = 470;
 const COEUR_MIN = 260;
-const ECART_COEUR = 26;
-const MARGE = 10;
+export const ECART_COEUR = 20;
 /** Vue ouverte : largeur des bords, écart, hauteur des cartes réduites et haut du plan actif. */
 const BORD = { min: 180, part: 0.17, max: 260 };
 const ECART = 12;
 const HAUTEUR_REDUITE = { min: 60, max: 170 };
 const HAUT_ACTIF = 34;
 
-export function tailleCarte(n: number): { l: number; h: number } {
-  const f = n > PLANS_PLEINE_TAILLE ? PLANS_PLEINE_TAILLE / n : 1;
-  return { l: Math.max(CARTE_MIN.l, CARTE.l * f), h: Math.max(CARTE_MIN.h, CARTE.h * f) };
+/** Angle du centre de la carte `i` : demi-pas de décalage, donc aucune carte tout en haut ni tout en bas (n pair). */
+export function angleCarte(i: number, n: number): number {
+  return -Math.PI / 2 - Math.PI / n + (i * 2 * Math.PI) / n;
 }
 
-/** Cartes sur une ellipse, la première en haut, dans le sens horaire. */
+/** Taille et rayon de l'accueil : un seul calcul, partagé par `rayonAccueil` et `dispositionAccueil`. */
+function geometrieAccueil(n: number, L: number, H: number): { r: number; l: number; h: number } {
+  let l = n > PLANS_PLEINE_TAILLE ? (CARTE.l * PLANS_PLEINE_TAILLE) / n : CARTE.l;
+  const h = H < SEUIL_SERRE ? CARTE.hBasse : CARTE.h;
+  let S = 0, C = 0;
+  for (let i = 0; i < n; i++) {
+    S = Math.max(S, Math.abs(Math.sin(angleCarte(i, n))));
+    C = Math.max(C, Math.abs(Math.cos(angleCarte(i, n))));
+  }
+  const rayon = (largeur: number) => Math.max(0, Math.min((H / 2 - h / 2) / S, (L / 2 - largeur / 2) / C));
+  let r = rayon(l);
+  const corde = 2 * Math.cos(Math.PI / 2 - Math.PI / n);
+  if (l > corde * r - JEU) {
+    l = Math.max(LARGEUR_PLANCHER, Math.floor(corde * r - JEU));
+    r = rayon(l);
+  }
+  // Beaucoup de plans : deux voisines peuvent se chevaucher en hauteur sans que la corde le dise.
+  // On réduit alors la largeur (sous le plancher si besoin) ; si elle tomberait sous LARGEUR_SERREE, on réduit la hauteur.
+  const paires = Array.from({ length: n }, (_, i) => {
+    const a = angleCarte(i, n), b = angleCarte(i + 1, n);
+    return { dx: r * Math.abs(Math.cos(b) - Math.cos(a)), dy: r * Math.abs(Math.sin(b) - Math.sin(a)) };
+  });
+  const gene = (p: { dy: number }) => n > 2 && p.dy < h + JEU;
+  for (const p of paires) if (gene(p) && p.dx - JEU >= LARGEUR_SERREE) l = Math.min(l, Math.floor(p.dx - JEU));
+  let hh = h;
+  for (const p of paires) if (gene(p) && p.dx - JEU < LARGEUR_SERREE) hh = Math.min(hh, Math.floor(p.dy - JEU / 2));
+  return { r, l, h: hh };
+}
+
+export function rayonAccueil(n: number, L: number, H: number): number {
+  return geometrieAccueil(n, L, H).r;
+}
+
+/** Cartes sur un cercle autour du cœur, toutes à la même distance du centre. */
 export function dispositionAccueil(n: number, L: number, H: number): Rect[] {
-  const { l, h } = tailleCarte(n);
-  const rx = Math.max(0, Math.min(L / 2 - l / 2 - MARGE, RAYON_MAX.x));
-  const ry = Math.max(0, H / 2 - h / 2 - MARGE);
+  const { r, l, h } = geometrieAccueil(n, L, H);
   return Array.from({ length: n }, (_, i) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-    return { x: L / 2 + rx * Math.cos(a) - l / 2, y: H / 2 + ry * Math.sin(a) - h / 2, l, h };
+    const a = angleCarte(i, n);
+    return { x: L / 2 + r * Math.cos(a) - l / 2, y: H / 2 + r * Math.sin(a) - h / 2, l, h };
   });
 }
 

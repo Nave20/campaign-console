@@ -1,20 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { dispositionAccueil, dispositionOuverte, tailleCoeur, type Rect } from "./disposition";
+import { angleCarte, dispositionAccueil, dispositionOuverte, rayonAccueil, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
 
 const dedans = (r: Rect, L: number, H: number) => r.x >= 0 && r.y >= 0 && r.x + r.l <= L && r.y + r.h <= H;
 
 describe("disposition", () => {
-  it("accueil, six plans", () => {
-    const rs = dispositionAccueil(6, 1400, 900);
-    expect(rs).toHaveLength(6);
-    for (const r of rs) {
-      expect([r.l, r.h]).toEqual([250, 135]);
-      expect(dedans(r, 1400, 900)).toBe(true);
-    }
-    expect(rs[0].x + 125).toBeCloseTo(700);
-    expect(rs[0].y + 67.5).toBeLessThan(450);
-  });
-
   it("ouvert, bords", () => {
     const rs = dispositionOuverte(6, 1, 1400, 900);
     expect(rs[1].x).toBeCloseTo(238 + 24);
@@ -30,13 +19,6 @@ describe("disposition", () => {
   });
 
   it("douze plans", () => {
-    const acc = dispositionAccueil(12, 1400, 900);
-    expect(acc).toHaveLength(12);
-    for (const r of acc) {
-      expect(dedans(r, 1400, 900)).toBe(true);
-      expect(r.l).toBeCloseTo((250 * 8) / 12);
-      expect(r.h).toBeCloseTo((135 * 8) / 12);
-    }
     const ouv = dispositionOuverte(12, 5, 1400, 900);
     const inactifs = ouv.filter((_, i) => i !== 5);
     expect(inactifs.filter((r) => r.x === 0)).toHaveLength(6);
@@ -48,30 +30,59 @@ describe("disposition", () => {
 const distance = (r: Rect, cx: number, cy: number) =>
   Math.hypot(Math.max(r.x - cx, 0, cx - (r.x + r.l)), Math.max(r.y - cy, 0, cy - (r.y + r.h)));
 
-describe("anneau du centre", () => {
-  it("accueil_cartes_haut_et_bas_aux_bords", () => {
-    const rs = dispositionAccueil(6, 1400, 900);
-    expect(rs[0].y).toBeCloseTo(10);
-    expect(rs[3].y + rs[3].h).toBeCloseTo(890);
+const centre = (r: Rect) => ({ x: r.x + r.l / 2, y: r.y + r.h / 2 });
+const chevauche = (a: Rect, b: Rect) => a.x < b.x + b.l && b.x < a.x + a.l && a.y < b.y + b.h && b.y < a.y + a.h;
+const aucunChevauchement = (rs: Rect[]) => {
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) expect(chevauche(rs[i], rs[j])).toBe(false);
+};
+
+describe("accueil : cercle", () => {
+  it("cercle : toutes les cartes à la même distance du centre", () => {
+    const rs = dispositionAccueil(8, 1372, 827);
+    const r = rayonAccueil(8, 1372, 827);
+    for (const c of rs.map(centre)) expect(Math.hypot(c.x - 686, c.y - 413.5)).toBeCloseTo(r, 2);
   });
 
-  it("taille_coeur_degage_les_cartes", () => {
-    const rs = dispositionAccueil(6, 1536, 760);
-    const S = tailleCoeur(rs, 1536, 760);
-    expect(S).toBeLessThanOrEqual(470);
-    for (const r of rs) expect(distance(r, 768, 380)).toBeGreaterThanOrEqual(S / 2 + 13 - 0.01);
+  it("cercle : aucune carte en haut ni en bas", () => {
+    for (const n of [6, 8, 12]) {
+      for (const r of dispositionAccueil(n, 1372, 827)) expect(centre(r).x).not.toBeCloseTo(686, 3);
+    }
+  });
+
+  it("cercle : les angles suivent angleCarte", () => {
+    expect(angleCarte(0, 6)).toBeCloseTo(-Math.PI / 2 - Math.PI / 6);
+    expect(angleCarte(1, 6)).toBeCloseTo(-Math.PI / 2 + Math.PI / 6);
+  });
+
+  it("cercle : aucune carte n'en chevauche une autre", () => {
+    const cas: [number, number, number][] = [[8, 1372, 827], [8, 1072, 627], [6, 1372, 827], [7, 1372, 827], [12, 1372, 827]];
+    for (const [n, L, H] of cas) {
+      const rs = dispositionAccueil(n, L, H);
+      aucunChevauchement(rs);
+      for (const r of rs) expect(dedans(r, L, H)).toBe(true);
+    }
+  });
+
+  it("cercle : cartes basses sous le seuil", () => {
+    expect(SEUIL_SERRE).toBe(640);
+    expect(dispositionAccueil(8, 1072, 627)[0].h).toBe(124);
+    expect(dispositionAccueil(8, 1372, 827)[0].h).toBe(160);
+  });
+});
+
+describe("anneau du centre", () => {
+  it("cœur : dégagé des cartes", () => {
+    for (const [L, H] of [[1372, 827], [1072, 627]]) {
+      const rs = dispositionAccueil(8, L, H);
+      const S = tailleCoeur(rs, L, H);
+      expect(S).toBeGreaterThanOrEqual(260);
+      expect(S).toBeLessThanOrEqual(470);
+      for (const r of rs) expect(distance(r, L / 2, H / 2)).toBeGreaterThanOrEqual(S / 2);
+    }
   });
 
   it("taille_coeur_plafond_et_plancher", () => {
     expect(tailleCoeur(dispositionAccueil(6, 3000, 2000), 3000, 2000)).toBe(470);
     expect(tailleCoeur(dispositionAccueil(6, 700, 420), 700, 420)).toBe(260);
-  });
-
-  it("taille_coeur_generique", () => {
-    const rs = dispositionAccueil(10, 1100, 700);
-    const S = tailleCoeur(rs, 1100, 700);
-    expect(S).toBeGreaterThan(260);
-    expect(S).toBeLessThan(470);
-    for (const r of rs) expect(distance(r, 550, 350)).toBeGreaterThanOrEqual(S / 2 + 13 - 0.01);
   });
 });

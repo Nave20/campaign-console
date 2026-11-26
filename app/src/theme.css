@@ -231,6 +231,8 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   justify-content: space-between;
 }
 .carte-plan .touche { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
+/* Scène basse : les cartes ne gardent que le titre et les chiffres. */
+.scene.serre .carte-plan .ligne { display: none; }
 .carte-plan .ligne-forte { font-weight: 600; }
 .carte-plan .ligne { color: var(--texte-doux); font-size: var(--t-sm); }
 .carte-plan .chiffres { font-family: var(--police-mono); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--texte-doux); margin-top: 6px; }
