@@ -179,9 +179,10 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
         ${chaleur}
         <h4>Présages</h4><ol class="presages">${f.presages.map((p, i) => {
           const e = etatPresage(p, i, attente);
+          const nom = (verbe: string) => `aria-label="${verbe} ${esc(f.code)} : ${esc(p.t)}"`;
           return `<li class="${e}"><span class="mot-etat">${MOTS_ETAT[e]}</span> ${esc(p.t)}${p.prevu ? ` <span class="doux">(repère d'origine : ${esc(moisOuDate(p.prevu))})</span>` : ""}
-            <button type="button" class="petit" data-declencher="${i}" data-front="${esc(id)}" data-ou="fiche"${p.fait ? "" : ` aria-label="Déclencher ${esc(f.code)}"`}>${p.fait ? "Annuler" : "Déclencher"}</button>
-            <button type="button" class="petit" data-bloquer="${i}" data-front="${esc(id)}" data-ou="fiche">${p.bloque ? "Débloquer" : "Bloquer"}</button></li>`;
+            <button type="button" class="petit" data-declencher="${i}" data-front="${esc(id)}" data-ou="fiche" ${nom(p.fait ? "Annuler" : "Déclencher")}>${p.fait ? "Annuler" : "Déclencher"}</button>
+            <button type="button" class="petit" data-bloquer="${i}" data-front="${esc(id)}" data-ou="fiche" ${nom(p.bloque ? "Débloquer" : "Bloquer")}>${p.bloque ? "Débloquer" : "Bloquer"}</button></li>`;
         }).join("")}</ol>
       </div>
       <div>
@@ -239,8 +240,17 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
   };
 
   const enregistrerReglages = () => {
-    const champs = Object.fromEntries(REGLAGES.map(([cle]) =>
-      [cle, Number(zone.querySelector<HTMLInputElement>(`[data-reglage="${cle}"]`)?.value)])) as unknown as ReglagesChauffe;
+    const champs = {} as ReglagesChauffe;
+    for (const [cle, libelle] of REGLAGES) {
+      const texte = zone.querySelector<HTMLInputElement>(`[data-reglage="${cle}"]`)?.value.trim() ?? "";
+      const n = Number(texte);
+      // Number("") vaut 0 : un champ vidé couperait la baisse sans le dire.
+      if (!texte || !Number.isFinite(n)) {
+        erreur = `${libelle} : indique un nombre.`;
+        return rendre();
+      }
+      champs[cle] = n;
+    }
     return void ecrireChaleur(() => api.reglerChauffe(champs));
   };
 

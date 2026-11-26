@@ -330,6 +330,39 @@ describe("plan Fronts", () => {
       expect(api.ecrireEtat).not.toHaveBeenCalled();
     });
 
+    it("les boutons de la fiche nomment leur présage", () => {
+      const { zone } = monter(essai({
+        chaleurs: { fa: 80 },
+        fronts: { fa: front({ code: "FA", presages: [presage({ t: "Premier signe" }), presage({ t: "Second signe" }), presage({ t: "Signe tombé", fait: true, date: "2019-04-18" })] }) },
+      }));
+      expect(traiter(zone).querySelector("[data-declencher]")!.getAttribute("aria-label")).toBe("Déclencher FA");
+      ouvrir(zone, "fa");
+      const nom = (sel: string) => zone.querySelector(`${sel}[data-ou='fiche']`)!.getAttribute("aria-label");
+      expect(nom("[data-declencher='0']")).toBe("Déclencher FA : Premier signe");
+      expect(nom("[data-declencher='1']")).toBe("Déclencher FA : Second signe");
+      expect(nom("[data-declencher='2']")).toBe("Annuler FA : Signe tombé");
+      expect(nom("[data-bloquer='0']")).toBe("Bloquer FA : Premier signe");
+    });
+
+    it("un réglage vide est refusé", async () => {
+      const { zone, api } = monter(essai());
+      zone.querySelector<HTMLButtonElement>("[data-reglages]")!.click();
+      zone.querySelector<HTMLInputElement>("[data-reglage='baisse_decision']")!.value = "";
+      zone.querySelector<HTMLButtonElement>("[data-enregistrer-reglages]")!.click();
+      await attendre();
+      expect(api.reglerChauffe).not.toHaveBeenCalled();
+      expect(zone.querySelector("[role=alert]")!.textContent).toBe("Baisse d'une décision : indique un nombre.");
+    });
+
+    it("un réglage à zéro est envoyé", async () => {
+      const { zone, api } = monter(essai());
+      zone.querySelector<HTMLButtonElement>("[data-reglages]")!.click();
+      zone.querySelector<HTMLInputElement>("[data-reglage='baisse_presage']")!.value = "0";
+      zone.querySelector<HTMLButtonElement>("[data-enregistrer-reglages]")!.click();
+      await attendre();
+      expect(api.reglerChauffe).toHaveBeenCalledWith({ jours_plein: 14, baisse_decision: 25, baisse_presage: 0, pas: 12 });
+    });
+
     it("repère d'origine", () => {
       const { zone } = monter(essai({ date_jeu: "2019-06-01", chaleurs: { fa: 30 } }));
       ouvrir(zone, "fa");
