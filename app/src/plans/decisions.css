@@ -1,6 +1,6 @@
 .decisions { display: flex; flex-direction: column; gap: 10px; }
 .decisions .saisie { display: flex; gap: 8px; align-items: flex-start; }
-#saisie-decision { flex: 1; font-size: 1.05rem; padding: 8px 10px; }
+#saisie-decision { flex: 1; font-size: var(--t-md); padding: 8px 10px; }
 /* Grandit avec son contenu jusqu'à 6 lignes ; rows="2" sert de repli si field-sizing n'existe pas. */
 #saisie-decision, .edition textarea[name="titre"] { field-sizing: content; max-height: 9.5em; overflow-y: auto; resize: vertical; }
 .titre-dec, .corps-dec p { white-space: pre-line; }
@@ -8,7 +8,7 @@
 .fronts-lies summary { cursor: pointer; color: var(--texte-doux); }
 .bouton-enregistrer { flex: none; }
 .fronts-lies .filtre-fronts { width: 100%; margin-top: 6px; }
-.puces { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 6px; font-size: 0.9rem; }
+.puces { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 6px; font-size: var(--t-sm); }
 .edition .fronts-lies label, .fronts-lies label { display: flex; flex-direction: row; align-items: baseline; gap: 6px; color: var(--texte); }
 .fronts-lies label[hidden] { display: none; }
 .fronts-lies .code { font-family: var(--police-mono); }
@@ -16,15 +16,15 @@
 .outils { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .outils input[type="search"] { flex: 1; min-width: 200px; }
 
-.date-groupe { font: 1rem var(--police-titre); color: var(--accent); margin: 10px 0 2px; }
-.ligne-dec { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.date-groupe { font: var(--t-sm) var(--police-titre); color: var(--accent); margin: 10px 0 2px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.ligne-dec { border-top: 1px solid var(--trait); }
 .tete-dec { width: 100%; border: 0; display: flex; gap: 10px; justify-content: space-between; align-items: center; text-align: left; padding: 6px 4px; }
-.tete-dec:hover { box-shadow: none; background: rgba(255, 255, 255, 0.04); }
+.tete-dec:hover { background: var(--surface-3); }
 .puces-dec { display: flex; gap: 4px; flex: none; }
-.puce { font-family: var(--police-mono); font-size: 0.72rem; border: 1px solid var(--liseré); padding: 0 5px; }
+.puce { font-family: var(--police-mono); font-size: var(--t-xs); border: 1px solid var(--liseré); padding: 0 5px; }
 .puce.analyse { color: var(--accent-2); }
 .corps-dec { padding: 4px 8px 10px; }
-.analyse-dec { border-left: 3px solid var(--accent-2); padding-left: 8px; }
+.analyse-dec { border-left: 3px solid var(--liseré); padding-left: 8px; }
 .actions { display: flex; gap: 8px; }
 button.danger { color: var(--declenche); border-color: var(--declenche); }
 

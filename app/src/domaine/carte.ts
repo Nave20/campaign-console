@@ -1,5 +1,5 @@
 // Règles pures de la carte : projection, contrôle des territoires, vue des joueurs, recherche de lieux.
-import type { Carte, Faction, Lieu, StatutTerritoire, TypeLieu } from "../types";
+import type { CampArrondissement, Carte, Faction, Lieu, StatutTerritoire, TypeLieu } from "../types";
 import geo from "../carte/paris-geo.json";
 
 export interface Geo {
@@ -42,6 +42,24 @@ export function anneaux(d: string): Anneau[] {
   return res;
 }
 
+/** Centre de gravité du premier anneau du tracé de l'arrondissement (milieu du plan si le tracé manque). */
+export function centreArrondissement(n: string): [number, number] {
+  const anneau = GEO.arr[n] ? anneaux(GEO.arr[n].d)[0] : undefined;
+  if (!anneau?.length) return [GEO.W / 2, GEO.H / 2];
+  let aire = 0, cx = 0, cy = 0;
+  for (let i = 0, j = anneau.length - 1; i < anneau.length; j = i++) {
+    const [xi, yi] = anneau[i], [xj, yj] = anneau[j];
+    const v = xj * yi - xi * yj;
+    aire += v; cx += (xj + xi) * v; cy += (yj + yi) * v;
+  }
+  if (aire === 0) return [anneau.reduce((t, p) => t + p[0], 0) / anneau.length, anneau.reduce((t, p) => t + p[1], 0) / anneau.length];
+  return [cx / (3 * aire), cy / (3 * aire)];
+}
+
+/** Nom de camp → identifiant : minuscules, sans accents, tout autre signe en tiret. */
+export const slugCamp = (nom: string): string =>
+  nom.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
 /** Test du rayon, règle pair-impair sur tous les anneaux. */
 function contient(rings: Anneau[], x: number, y: number): boolean {
   let dedans = false;
@@ -78,8 +96,24 @@ export function vueJoueurs(k: Carte): Carte {
   for (const [n, a] of Object.entries(k.arrondissements ?? {})) arrondissements[n] = { controle: a.controle, titre: a.titre } as never;
   const quartiers: Record<string, never> = {};
   for (const [n, q] of Object.entries(k.quartiers ?? {})) quartiers[n] = { ar: q.ar, nom: q.nom, controle: q.controle } as never;
-  return { version: k.version, maj: k.maj, lieux, factions: k.factions ?? {}, arrondissements, quartiers };
+  return { version: k.version, maj: k.maj, lieux, factions: k.factions ?? {}, arrondissements, quartiers, camps: k.camps };
 }
+
+const NEUTRE: CampArrondissement = { camp: null, egalite: [], tranche: false };
+
+/** Camp d'un arrondissement calculé par le serveur, sinon l'entrée neutre. */
+export const campDe = (k: Carte | null, n: string | number): CampArrondissement => k?.camps?.[String(n)] ?? NEUTRE;
+
+/** Numéros des arrondissements sans camp et à égalité (le MJ doit trancher), dans l'ordre. */
+export function aTrancher(k: Carte | null): number[] {
+  return Object.entries(k?.camps ?? {})
+    .filter(([, c]) => c.camp === null && c.egalite.length > 0)
+    .map(([n]) => Number(n))
+    .sort((a, b) => a - b);
+}
+
+/** « 1er », « 2e », « 20e ». */
+export const ordinal = (n: number): string => (n === 1 ? "1er" : `${n}e`);
 
 /** Mot et lettre du repère de chaque type de lieu. */
 export const TYPES_LIEU: Record<TypeLieu, [mot: string, lettre: string]> = {

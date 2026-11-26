@@ -117,7 +117,9 @@ class TestCarte(unittest.TestCase):
         self.dossier.cleanup()
 
     def test_vide_puis_remplacee(self):
-        self.assertEqual(self.m.carte(), {"version": 0, "maj": "", "lieux": {}, "factions": {}, "arrondissements": {}, "quartiers": {}})
+        neutres = {str(n): {"camp": None, "egalite": [], "tranche": False} for n in range(1, 21)}
+        self.assertEqual(self.m.carte(), {"version": 0, "maj": "", "lieux": {}, "factions": {}, "arrondissements": {}, "quartiers": {},
+                                          "camps": neutres})
         r = self.m.remplacer_carte(CARTE)
         self.assertEqual((r["version"], r["change"], r["lieux"]), (1, True, 2))
         c = self.m.carte()
@@ -247,6 +249,68 @@ class TestCarte(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             self.m.remplacer_carte({"version": 9})
         self.assertIn("aucun bloc de carte envoyé", str(e.exception))
+
+    def test_carte_renvoie_les_camps(self):
+        self.m.remplacer_carte(CARTE)
+        camps = self.m.carte()["camps"]
+        self.assertEqual(camps["18"], {"camp": "Cercles", "egalite": [], "tranche": False})
+        self.assertEqual(len(camps), 20)
+
+    def test_camps_jamais_stockes(self):
+        self.m.remplacer_carte(CARTE)
+        self.assertNotIn("camps", self.m.lire()["carte"])
+
+    def test_put_carte_avec_camps_relus(self):
+        self.m.remplacer_carte(CARTE)
+        version = self.m.carte()["version"]
+        r = self.m.remplacer_carte(self.m.carte(), version)
+        self.assertNotIn("camps", self.m.lire()["carte"])
+        self.assertFalse(r["change"])
+        self.assertEqual(self.m.carte()["version"], version)
+
+    def test_ecrire_camp_d_un_arrondissement(self):
+        self.m.remplacer_carte(CARTE)
+        self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Cercles"))
+        self.assertEqual(self.m.carte()["arrondissements"]["18"]["camp"], "Cercles")
+
+    def test_camp_trop_long_refuse(self):
+        self.m.remplacer_carte(CARTE)
+        with self.assertRaises(ValueError) as e:
+            self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="x" * 41))
+        self.assertIn("camp", str(e.exception))
+
+    def test_synchro_sans_camp_garde_le_choix(self):
+        self.m.remplacer_carte(CARTE)
+        self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Cercles"))
+        self.m.remplacer_carte({"arrondissements": {"18": {"controle": "cercle"}}}, self.m.carte()["version"])
+        self.assertEqual(self.m.carte()["arrondissements"]["18"]["camp"], "Cercles")
+        self.m.ecrire_element("arrondissements", "18", {"controle": "cercle", "titre": "Autre titre"})
+        a = self.m.carte()["arrondissements"]["18"]
+        self.assertEqual((a["camp"], a["titre"]), ("Cercles", "Autre titre"))
+
+    def test_camp_vide_efface_le_choix(self):
+        self.m.remplacer_carte(CARTE)
+        self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Cercles"))
+        self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp=""))
+        self.assertNotIn("camp", self.m.carte()["arrondissements"]["18"])
+        self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Cercles"))
+        self.m.remplacer_carte({"arrondissements": {"18": {"controle": "cercle", "camp": ""}}})
+        self.assertNotIn("camp", self.m.carte()["arrondissements"]["18"])
+
+    def test_sans_choix_pas_de_cle_camp(self):
+        self.m.remplacer_carte(CARTE)
+        for a in self.m.lire()["carte"]["arrondissements"].values():
+            self.assertNotIn("camp", a)
+
+    def test_donnees_sans_champ_camp(self):
+        self.m.remplacer_carte(CARTE)
+        brut = json.loads(self.m.chemin.read_text(encoding="utf-8"))
+        brut["carte"]["arrondissements"]["18"].pop("camp", None)
+        self.m.chemin.write_text(json.dumps(brut), encoding="utf-8")
+        c = self.m.carte()
+        self.assertIn("camps", c)
+        self.assertNotIn("camp", c["arrondissements"]["18"])
+        self.assertEqual(c["camps"]["18"]["camp"], "Cercles")
 
 
 CARTE_DEPLOIEMENT = {

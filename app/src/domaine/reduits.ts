@@ -1,7 +1,9 @@
 // Formes réduites des plans : l'essentiel affiché en permanence sur chaque carte de l'orbite.
 import type { Campagne, Carte, Unites } from "../types";
 import { dateLongue, joursEntre, pluriel } from "./dates";
+import { aTrancher, campDe, ordinal } from "./carte";
 import { barres } from "./forces";
+import { equilibre } from "./factions";
 import { aTraiter, MOTS_PALIER, palier, plusChaud, presageEnAttente } from "./fronts";
 import { couverture, statutEffectif } from "./reserve";
 
@@ -9,7 +11,11 @@ export { statutEffectif };
 
 /** `v` : nombre de notes de la vault, une fois la vault relue. */
 export interface Donnees { c: Campagne | null; u: Unites | null; k: Carte | null; v?: number | null }
-export interface ResumePlan { lignes: string[]; chiffres: string }
+/**
+ * Carte de l'accueil : `lignes[0]` est le fait, `lignes[1]` l'appui (une troisième ligne n'est pas affichée).
+ * `jauge.part` va de 0 à 1 ; `alerte` met l'appui en évidence (arrondissement à trancher).
+ */
+export interface ResumePlan { lignes: string[]; chiffres: string; jauge?: { part: number; teinte: "accent" | "chaleur" }; alerte?: boolean }
 
 const ATTENTE: ResumePlan = { lignes: ["En attente du serveur"], chiffres: "" };
 
@@ -27,8 +33,9 @@ export function resumeFronts({ c }: Donnees): ResumePlan {
   const attente = chaud && presageEnAttente(chaud.front);
   return {
     lignes: chaud
-      ? [`Le plus chaud : ${chaud.front.code}, ${MOTS_PALIER[palier(chaud.chaleur)]}`, attente ? couper(attente.presage.t) : "Plus de présage en attente"]
+      ? [`${chaud.front.code} est ${MOTS_PALIER[palier(chaud.chaleur)]}`, attente ? couper(attente.presage.t) : "Plus de présage en attente"]
       : ["Aucun front actif"],
+    ...(chaud && { jauge: { part: Math.max(0, Math.min(1, chaud.chaleur / 100)), teinte: "chaleur" as const } }),
     chiffres: `${pluriel(actifs, "actif", "actifs")} · ${pluriel(tombes, "présage tombé", "présages tombés")} · ${pluriel(brulants, "brûlant", "brûlants")}`,
   };
 }
@@ -45,19 +52,20 @@ export function resumeDecisions({ c }: Donnees): ResumePlan {
   const liste = decisionsTriees(c);
   const d = liste[0]?.[1];
   return {
-    lignes: d ? [`Dernière, le ${dateLongue(d.date)}`, couper(d.titre)] : ["Aucune décision"],
-    chiffres: `${pluriel(liste.length, "décision", "décisions")} · + pour en noter une`,
+    lignes: d ? [couper(d.titre), `Dernière décision, le ${dateLongue(d.date)}`] : ["Aucune décision"],
+    chiffres: pluriel(liste.length, "décision", "décisions"),
   };
 }
 
 export function resumeFactions({ c }: Donnees): ResumePlan {
   if (!c) return ATTENTE;
-  const ds = Object.values(c.directions).sort((a, b) => a.ordre - b.ordre);
-  const noms = (t: string) => ds.filter((d) => d.tendance === t).map((d) => d.nom).join(", ");
-  const lignes: string[] = [];
-  if (noms("avancee")) lignes.push(`↑ avancée : ${noms("avancee")}`);
-  if (noms("offensive")) lignes.push(`⚔ offensive : ${noms("offensive")}`);
-  return { lignes: lignes.length ? lignes : ["Rien ne bouge"], chiffres: pluriel(ds.length, "direction", "directions") };
+  const ds = Object.values(c.directions);
+  const chiffres = pluriel(ds.length, "direction", "directions");
+  if (!ds.length) return { lignes: ["Rien ne bouge"], chiffres };
+  const { total, soutien } = equilibre(ds);
+  const traditions = `${soutien} ${soutien <= 1 ? "Tradition" : "Traditions"} sur ${total} ${soutien <= 1 ? "soutient" : "soutiennent"} le Conseil`;
+  const offensives = ds.filter((d) => d.tendance === "offensive").length;
+  return { lignes: [traditions, pluriel(offensives, "faction à l'offensive", "factions à l'offensive")], chiffres };
 }
 
 export function resumeReserve({ c, u }: Donnees): ResumePlan {
@@ -66,7 +74,7 @@ export function resumeReserve({ c, u }: Donnees): ResumePlan {
   const statuts = Object.values(u.unites).map((x) => statutEffectif(x, date));
   const n = (s: string) => statuts.filter((x) => x === s).length;
   return {
-    lignes: [`${pluriel(n("disponible"), "disponible", "disponibles")} · ${pluriel(n("engage"), "engagée", "engagées")}`],
+    lignes: [pluriel(n("disponible"), "unité disponible", "unités disponibles"), pluriel(n("engage"), "engagée", "engagées")],
     chiffres: pluriel(statuts.length, "unité", "unités"),
   };
 }
@@ -91,7 +99,13 @@ export function resumeCarte({ k }: Donnees): ResumePlan {
   if (!k) return ATTENTE;
   const lieux = Object.values(k.lieux);
   const reveles = lieux.filter((l) => l.pj === true).length;
-  return { lignes: [`${pluriel(reveles, "lieu révélé", "lieux révélés")} sur ${lieux.length}`], chiffres: "" };
+  const compte = `${pluriel(reveles, "lieu révélé", "lieux révélés")} sur ${lieux.length}`;
+  const ns = aTrancher(k);
+  if (!ns.length) return { lignes: [compte], chiffres: "", jauge: { part: lieux.length ? reveles / lieux.length : 0, teinte: "accent" } };
+  if (ns.length > 1) return { lignes: [`${ns.length} arrondissements à trancher`, ns.map(ordinal).join(", ")], chiffres: compte, alerte: true };
+  const camps = campDe(k, ns[0]).egalite;
+  const joints = camps.length > 1 ? `${camps.slice(0, -1).join(", ")} et ${camps[camps.length - 1]}` : camps[0];
+  return { lignes: [`${ordinal(ns[0])} à trancher`, `${joints} à égalité`], chiffres: compte, alerte: true };
 }
 
 export function resumeVault({ v }: Donnees): ResumePlan {
@@ -112,5 +126,5 @@ export function resumeForces({ c }: Donnees): ResumePlan {
     .sort((a, b) => b.libres - a.libres || c.forces[a.forceId].ordre - c.forces[b.forceId].ordre)
     .slice(0, 3)
     .map((b) => `${b.nom} : ${b.libres} libres`);
-  return { lignes: lignes.length ? lignes : ["Aucune place libre"], chiffres: `${total} · ${libres} libres` };
+  return { lignes: lignes.length ? [lignes[0], ...(lignes.length > 1 ? [lignes.slice(1).join(" · ")] : [])] : ["Aucune place libre"], chiffres: `${total} · ${libres} libres` };
 }

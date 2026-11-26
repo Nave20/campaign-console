@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // Pas de @types/node dans le projet : on déclare le peu qu'on utilise.
 // @ts-expect-error type error without @types/node package
 import { pathToFileURL } from "node:url";
-import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, versLonLat, versXY, vueJoueurs } from "./carte";
+import { anneaux, aTrancher, campDe, centreArrondissement, chercherLieux, controleQuartier, dansBornes, GEO, ordinal, quartierEn, slugCamp, versLonLat, versXY, vueJoueurs } from "./carte";
 import { arrondissement as arr, carte, lieu, quartier } from "./essai";
 import type { Faction } from "../types";
 
@@ -100,5 +100,47 @@ describe("projection inverse et quartier sous un point", () => {
     expect(dansBornes(2.55, 48.95)).toBe(true);
     expect(dansBornes(2.6, 48.86)).toBe(false);
     expect(dansBornes(2.35, 48.7)).toBe(false);
+  });
+});
+
+describe("camps des arrondissements", () => {
+  const neutre = { camp: null, egalite: [], tranche: false };
+  const egal = { camp: null, egalite: ["Bleus", "Rouges"], tranche: false };
+
+  it("aTrancher : égalités sans camp, triées, sans les tranchées ni les neutres", () => {
+    const k = carte({ camps: { "13": egal, "7": egal, "9": egal, "2": { camp: "Bleus", egalite: ["Bleus", "Rouges"], tranche: true }, "4": neutre } });
+    expect(aTrancher(k)).toEqual([7, 9, 13]);
+    expect(campDe(k, 7)).toBe(egal);
+  });
+
+  it("carte sans camps : aucun arrondissement à trancher", () => {
+    for (const k of [null, carte()]) {
+      expect(aTrancher(k)).toEqual([]);
+      expect(campDe(k, 5)).toEqual(neutre);
+    }
+  });
+
+  it("ordinal", () => {
+    expect(ordinal(1)).toBe("1er");
+    expect(ordinal(2)).toBe("2e");
+    expect(ordinal(9)).toBe("9e");
+    expect(ordinal(20)).toBe("20e");
+  });
+});
+
+describe("slugCamp et centreArrondissement", () => {
+  it("slugCamp : minuscules, sans accents, tout autre signe en tiret", () => {
+    expect(slugCamp("Technocratie")).toBe("technocratie");
+    expect(slugCamp("Fées d'hiver")).toBe("fees-d-hiver");
+  });
+
+  it("centreArrondissement(1) tombe dans le rectangle englobant du tracé du 1er", () => {
+    const pts = anneaux(GEO.arr["1"].d)[0];
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const [cx, cy] = centreArrondissement("1");
+    expect(cx).toBeGreaterThanOrEqual(Math.min(...xs));
+    expect(cx).toBeLessThanOrEqual(Math.max(...xs));
+    expect(cy).toBeGreaterThanOrEqual(Math.min(...ys));
+    expect(cy).toBeLessThanOrEqual(Math.max(...ys));
   });
 });

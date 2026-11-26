@@ -1,15 +1,7 @@
 /* Thèmes : toutes les couleurs, polices, tailles et intensités d'effets passent par ces variables. */
-:root,
-:root[data-theme="arcanique"] {
+/* Variables communes aux deux thèmes. */
+:root {
   color-scheme: dark;
-  --fond: #0b0d16;
-  --fond-2: #121527;
-  --panneau: rgba(26, 22, 44, 0.78);
-  --liseré: rgba(212, 175, 55, 0.55);
-  --texte: #ece6d6;
-  --texte-doux: #b3aac6;
-  --accent: #d4af37;
-  --accent-2: #8a5cf6;
   --alerte: #ffb066;
   --declenche: #ff7a80;
   --ok: #6fd39a;
@@ -32,47 +24,75 @@
   --attitude-neutre: #7a8094;
   --attitude-favorable: #3f9a7a;
   --attitude-allie: #2f5aa8;
-  --police-titre: "IM Fell English SC", Georgia, serif;
+  --camp-vampires: #d0405a;
+  --camp-mages: #8a72f0;
+  --camp-garous: #35b070;
+  --camp-technocratie: #b9c1cc;
+  --camp-autre: #7f7f86;
   --police-texte: "Segoe UI", system-ui, sans-serif;
   --police-runes: "Noto Sans Runic", serif;
   --police-mono: "Cascadia Mono", Consolas, monospace;
-  --taille-base: 15px;
-  --lueur: 0 0 14px rgba(138, 92, 246, 0.35);
-  --coin: 12px;
+  --taille-base: 14px;
+  --t-xs: 12px;
+  --t-sm: 14px;
+  --t-md: 16px;
+  --t-xl: 24px;
+  --t-affiche: 40px;
+  --rayon: 4px;
   --duree: 0.5s;
-  --balayage: 0.28;
-  --balayage-teinte: 7%;
-  --cadre-taille: 26px;
-  --cadre-opacite: 0.65;
   --liseré-largeur: 38%;
-  --liseré-lueur: 8px;
-  --coin-deco: 10px;
-  --coin-deco-opacite: 0.7;
   /* Valeur de repli : à l'accueil, l'orbite la remplace sur .scene selon la place laissée par les cartes. */
   --taille-coeur: min(470px, 52vh, 40vw);
+}
+
+/* Plan de Paris : thème par défaut. */
+:root,
+:root[data-theme="plan"] {
+  --fond: #0a0d0e;
+  --fond-2: #0a0d0e;
+  --panneau: #12171a;
+  --surface-2: #182024;
+  --surface-3: #222c31;
+  --trait: rgba(236, 231, 218, 0.12);
+  --liseré: rgba(236, 231, 218, 0.24);
+  --texte: #ece7da;
+  --texte-doux: #9ea9a8;
+  --accent: #ece7da;
+  --accent-2: #ece7da;
+  --clair: #ffffff;
+  --police-titre: "Barlow Condensed", "Bahnschrift", "Segoe UI", sans-serif;
+  --graisse-titre: 600;
+  --casse-titre: uppercase;
+  --approche-titre: 0.11em;
+  --coin: 0px;
+  --cadre-carte: inset 0 0 0 1px var(--liseré);
+  --carte-plein: 0.58;
+}
+
+/* Carte du ciel. */
+:root[data-theme="ciel"] {
+  --fond: #07070a;
+  --fond-2: #07070a;
+  --panneau: #121216;
+  --surface-2: #19191e;
+  --surface-3: #24242b;
+  --trait: rgba(236, 230, 214, 0.1);
+  --liseré: rgba(236, 230, 214, 0.18);
+  --texte: #ece6d6;
+  --texte-doux: #a5a3a8;
+  --accent: #d4af37;
+  --accent-2: #d4af37;
   --clair: #ffe08a;
+  --police-titre: "IM Fell English SC", Georgia, serif;
+  --graisse-titre: 400;
+  --casse-titre: none;
+  --approche-titre: 0.04em;
+  --coin: 14px;
+  --cadre-carte: none;
+  --carte-plein: 0.46;
 }
 
-:root[data-theme="holographique"] {
-  --fond: #05090d;
-  --fond-2: #0a141b;
-  --panneau: rgba(8, 28, 38, 0.78);
-  --liseré: rgba(56, 225, 255, 0.55);
-  --texte: #dff8ff;
-  --texte-doux: #8fb9c7;
-  --accent: #38e1ff;
-  --accent-2: #38e1ff;
-  --chaleur-froid: #5fa8c9;
-  --chaleur-tiede: #9fe8d0;
-  --chaleur-chaud: #ffd27a;
-  --chaleur-brulant: #ff9a5c;
-  --chaleur-plein: #ff5a6e;
-  --police-titre: "Bahnschrift", "Segoe UI", sans-serif;
-  --lueur: 0 0 14px rgba(56, 225, 255, 0.35);
-  --clair: #c9f7ff;
-}
-
-:root[data-theme="holographique"] .runes { display: none; }
+:root[data-theme="plan"] .runes { display: none; }
 .runes { font-family: var(--police-runes); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -84,22 +104,18 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: radial-gradient(ellipse at center, var(--fond-2), var(--fond) 70%);
+  background: var(--fond);
   color: var(--texte);
-  font: var(--taille-base) / 1.4 var(--police-texte);
+  font: var(--t-sm) / 1.4 var(--police-texte);
 }
 
-/* Lignes de balayage : décor pur, sous l'interface (#app est au-dessus), jamais sur les données. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: var(--balayage);
-  z-index: 0;
-  background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent) var(--balayage-teinte), transparent) 3px 4px);
+/* Fonds dessinés (fond/fond.ts) : sous #app, sans pointeur ; la lueur ne se voit qu'en ciel. */
+.fond { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.lumiere {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0;
+  background: radial-gradient(circle at var(--cx) var(--cy), color-mix(in srgb, var(--accent) 9%, transparent) 0, color-mix(in srgb, var(--accent) 5.5%, transparent) 18%, color-mix(in srgb, var(--accent) 2.6%, transparent) 36%, color-mix(in srgb, var(--accent) 1%, transparent) 54%, transparent 72%);
 }
-
+:root[data-theme="ciel"] .lumiere { opacity: 0.6; }
 #app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100vh; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -109,19 +125,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button {
   background: transparent;
   border: 1px solid var(--liseré);
-  border-radius: 4px;
+  border-radius: var(--rayon);
   padding: 4px 10px;
   cursor: pointer;
 }
-button:hover { box-shadow: var(--lueur); }
-button.petit { padding: 1px 8px; font-size: 0.85em; }
+button:hover { background: var(--surface-3); }
+button.petit { padding: 1px 8px; font-size: var(--t-xs); }
 
 input, select, textarea {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--surface-2);
   border: 1px solid var(--liseré);
-  border-radius: 4px;
+  border-radius: var(--rayon);
   padding: 5px 8px;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.2s;
 }
 select {
   appearance: none;
@@ -132,15 +148,14 @@ select {
   background-repeat: no-repeat;
 }
 select option { background: var(--fond-2); color: var(--texte); }
-/* Les cases à cocher et boutons radio gardent le contour de focus global : la lueur seule y serait trop faible. */
+/* Les cases à cocher et boutons radio gardent le contour de focus global : la bordure seule y serait trop faible. */
 input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 0;
   border-color: var(--accent);
-  box-shadow: var(--lueur);
 }
 
 .doux { color: var(--texte-doux); }
-.mono { font-family: var(--police-mono); font-size: 0.85em; }
+.mono { font-family: var(--police-mono); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
 
 /* ---------- en-tête et voyant ---------- */
 .entete {
@@ -151,9 +166,9 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   position: relative;
 }
 .entete::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--liseré); transform-origin: 0 50%; }
-.entete h1 { font: 1.4rem var(--police-titre); color: var(--accent); margin: 0; letter-spacing: 0.04em; }
+.entete h1 { font: var(--t-xl) var(--police-titre); font-weight: var(--graisse-titre); color: var(--accent); margin: 0; letter-spacing: var(--approche-titre); text-transform: var(--casse-titre); }
 .voyant-zone { flex: 1; }
-.voyant { display: flex; gap: 22px; font-family: var(--police-mono); font-size: 0.82rem; color: var(--texte-doux); align-items: center; }
+.voyant { display: flex; gap: 22px; font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); align-items: center; }
 .voyant > span { display: inline-flex; gap: 6px; align-items: center; }
 .pastille { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .pastille.ok { background: var(--ok); }
@@ -174,12 +189,11 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 
 .panneau {
   background: var(--panneau);
-  border: 1px solid var(--liseré);
   clip-path: polygon(var(--coin) 0, 100% 0, 100% calc(100% - var(--coin)), calc(100% - var(--coin)) 100%, 0 100%, 0 var(--coin));
-  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--cadre-carte);
 }
 
-/* Liseré lumineux et petit coin : décor sous le texte, sans pointeur. */
+/* Liseré d'accent : sous le texte, sans pointeur. */
 .panneau::before {
   content: "";
   position: absolute;
@@ -188,32 +202,10 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   width: var(--liseré-largeur);
   height: 2px;
   background: var(--accent);
-  box-shadow: 0 0 var(--liseré-lueur) var(--accent);
   pointer-events: none;
 }
-.panneau::after {
-  content: "";
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: var(--coin-deco);
-  height: var(--coin-deco);
-  border-right: 1px solid var(--accent);
-  border-bottom: 1px solid var(--accent);
-  opacity: var(--coin-deco-opacite);
-  pointer-events: none;
-}
-
 /* Un panneau dans un plan ouvert (fiche d'un front, formulaire de décision) ancre son liseré sur lui-même, pas sur la carte de l'orbite. */
 .ouvert .panneau { position: relative; }
-
-/* Cadre de visée : quatre coins, décor pur. */
-.cadre-visee { position: absolute; inset: 6px; pointer-events: none; z-index: 1; }
-.cadre-visee i { position: absolute; width: var(--cadre-taille); height: var(--cadre-taille); border: 2px solid var(--accent); opacity: var(--cadre-opacite); }
-.cadre-visee i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
-.cadre-visee i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
-.cadre-visee i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
-.cadre-visee i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
 
 .carte-plan {
   position: absolute;
@@ -223,65 +215,90 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 }
 /* Pas d'animation à la première disposition : les cartes partiraient du coin. */
 .scene.anime .carte-plan {
-  transition: left var(--duree) ease, top var(--duree) ease, width var(--duree) ease, height var(--duree) ease, border-color 0.2s, box-shadow 0.2s;
+  transition: left var(--duree) ease, top var(--duree) ease, width var(--duree) ease, height var(--duree) ease, background 0.2s, box-shadow 0.2s;
 }
 .carte-plan::before { transition: width 0.3s; }
-.carte-plan::after { transition: width 0.25s, height 0.25s, opacity 0.25s; }
 .carte-plan .touche { transition: background 0.2s, color 0.2s; }
-/* Survol et focus : bordure et lueur remplacent l'outline ; la carte du plan ouvert n'est pas concernée. */
+/* Survol et focus : fond plus clair, liseré qui s'allonge, touche en accent ; la carte du plan ouvert n'est pas concernée. */
 .carte-plan:not(.actif):is(:hover, :focus-visible) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35), inset 0 0 22px color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--surface-3);
   outline: 0;
 }
 .carte-plan:not(.actif):is(:hover, :focus-visible)::before { width: 72%; }
-.carte-plan:not(.actif):is(:hover, :focus-visible)::after { width: 18px; height: 18px; opacity: 1; }
 .carte-plan:not(.actif):is(:hover, :focus-visible) .touche { color: var(--fond); background: var(--accent); }
 .carte-plan.actif::before { width: 56%; }
-.carte-plan h2 {
-  font: 1.05rem var(--police-titre);
+.carte-plan > h2 {
+  font: var(--t-md) var(--police-titre);
+  font-weight: var(--graisse-titre);
+  text-transform: var(--casse-titre);
+  letter-spacing: var(--approche-titre);
   color: var(--accent);
   margin: 0 0 6px;
   display: flex;
   justify-content: space-between;
 }
-:root[data-theme="holographique"] .carte-plan h2,
-:root[data-theme="holographique"] .entete h1 { text-transform: uppercase; letter-spacing: 0.1em; }
-.carte-plan .touche { font-family: var(--police-mono); font-size: 0.75rem; color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
-.carte-plan .ligne-forte { font-weight: 600; }
-.carte-plan .ligne { color: var(--texte-doux); font-size: 0.9em; }
-.carte-plan .chiffres { font-family: var(--police-mono); font-size: 0.78rem; color: var(--texte-doux); margin-top: 6px; }
+.carte-plan .touche { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
+/* Scène basse : les cartes ne gardent que le titre, le fait et les chiffres. */
+.scene.serre .carte-plan .reduit .ligne, .scene.serre .carte-plan .reduit .jauge { display: none; }
+.scene.serre .centre .acte { display: none; }
+.scene.serre .centre .date-jeu { font-size: var(--t-xl); }
+.carte-plan .reduit .ligne-forte {
+  font-size: var(--t-md);
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.carte-plan .reduit .ligne {
+  color: var(--texte-doux);
+  font-size: var(--t-sm);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* Alerte : l'appui passe en couleur de texte, précédé d'une pastille hachurée (jamais la couleur seule). */
+.carte-plan .reduit .ligne.alerte { color: var(--texte); }
+.carte-plan .reduit .pastille-alerte {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--alerte);
+  background: repeating-linear-gradient(45deg, var(--alerte) 0 2px, transparent 2px 4px);
+  vertical-align: baseline;
+}
+.carte-plan .reduit .jauge { height: 4px; margin-top: 6px; border-radius: var(--rayon); background: var(--surface-3); overflow: hidden; }
+.carte-plan .reduit .jauge i { display: block; height: 100%; background: var(--accent); }
+.carte-plan .reduit .jauge[data-teinte="chaleur"] i { background: var(--chaleur-brulant); }
+.carte-plan .reduit .chiffres { font-family: var(--police-mono); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--texte-doux); margin-top: 6px; }
 .carte-plan .ouvert { display: none; }
 .carte-plan.actif { cursor: default; display: flex; flex-direction: column; overflow: hidden; }
 .carte-plan.actif .reduit { display: none; }
 .carte-plan.actif .ouvert { display: block; flex: 1; min-height: 0; overflow: auto; }
-.carte-plan.actif h2 { font-size: 1.4rem; }
+.carte-plan.actif > h2 { font-size: var(--t-xl); }
 
 @keyframes apparait { from { opacity: 0; } }
 @keyframes efface { to { opacity: 0; } }
 @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
 
 /* ---------- allumage au lancement (classe passagère sur la racine) ---------- */
-.cadre-visee i:nth-child(1) { transform-origin: 0 0; }
-.cadre-visee i:nth-child(2) { transform-origin: 100% 0; }
-.cadre-visee i:nth-child(3) { transform-origin: 0 100%; }
-.cadre-visee i:nth-child(4) { transform-origin: 100% 100%; }
 .anneaux .naissance { transform-origin: 50% 50%; }
 @keyframes trace { from { transform: scaleX(0); } }
-@keyframes coin { from { transform: scale(0); opacity: 0; } }
 @keyframes anneau { from { opacity: 0; transform: scale(0.8) rotate(-50deg); } }
 @keyframes arrive { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.96); } }
 @keyframes ecrit { from { opacity: 0; letter-spacing: 0.35em; filter: blur(5px); color: var(--clair); } 60% { color: var(--clair); } }
 :root[data-animation="complete"] .allumage .entete::after { animation: trace 0.6s ease-out 0s both; }
 :root[data-animation="complete"] .allumage .entete > * { animation: apparait 0.5s ease-out 0.2s both; }
-:root[data-animation="complete"] .allumage .cadre-visee i { animation: coin 0.45s ease-out 0.3s both; }
 :root[data-animation="complete"] .allumage .naissance { animation: anneau 0.9s cubic-bezier(.2,.8,.2,1) 0.45s both; }
 :root[data-animation="complete"] .allumage .naissance.n2 { animation: anneau 0.9s cubic-bezier(.2,.8,.2,1) 0.6s both; }
 :root[data-animation="complete"] .allumage .centre { animation: ecrit 0.7s ease-out 1s both; }
 :root[data-animation="complete"] .allumage .carte-plan { animation: arrive 0.45s ease-out calc(0.9s + var(--n) * 0.09s) both; }
-:root[data-animation="complete"] .allumage .coeur-relief { animation: apparait 0.6s ease-out 1.1s both; }
+:root[data-animation="complete"] .allumage .paris { animation: apparait 0.6s ease-out 1.1s both; }
 
-.scene.anime .carte-plan h2 { transition: font-size var(--duree) ease; }
+.scene.anime .carte-plan > h2 { transition: font-size var(--duree) ease; }
 /* Le résumé reste le temps de s'effacer ; au retrait de la classe, la règle de repos (display: none) reprend. */
 :root:not([data-animation="aucune"]) .carte-plan.ouverture .reduit {
   display: block; position: absolute; top: var(--haut-reduit, auto); left: 14px; right: 14px; pointer-events: none;
@@ -310,16 +327,16 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   pointer-events: none;
 }
 button.centre { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
-button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 6px; }
+button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: var(--rayon); }
 .centre span { display: block; }
-.centre .date-jeu { font: 1.8rem var(--police-titre); color: var(--accent); text-shadow: var(--lueur); }
+.centre .date-jeu { font: var(--t-affiche) var(--police-titre); color: var(--accent); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
 .centre .acte { font-family: var(--police-mono); color: var(--texte-doux); margin-top: 4px; }
 .plan-ouvert .centre { display: none; }
 
-/* Cœur : anneaux et relief sous la date, jamais sur les données. */
-/* La date occupe le haut du cœur (vers 20 % de sa hauteur) ; le relief commence plus bas. Sans cœur, elle reste centrée. */
+/* Cœur : anneaux et Paris, la date par-dessus, jamais sur les données. */
+/* Positions en parts de la taille du cœur : date à 14 % du haut, Paris de 8 % à 92 % en largeur dès 31,5 %, légende à 79,5 %. */
 .centre { z-index: 1; }
-.coeur + .centre { top: calc(50% - var(--taille-coeur) * 0.3); }
+.coeur + .centre { top: calc(50% - var(--taille-coeur) * 0.36); transform: translate(-50%, 0); }
 .coeur {
   position: absolute;
   left: 50%;
@@ -331,40 +348,41 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 }
 .plan-ouvert .coeur { display: none; }
 .anneaux { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.anneaux .tourne { transform-origin: 50% 50%; animation: tourne-anneau 70s linear infinite; }
-.anneaux .tourne-inverse { transform-origin: 50% 50%; animation: tourne-anneau 110s linear infinite reverse; }
+.anneaux .tourne, .anneaux .tourne-inverse { transform-origin: 50% 50%; }
+/* Rotation : thème ciel et animations complètes seulement ; le plan reste immobile. */
+:root[data-theme="ciel"][data-animation="complete"] .anneaux .tourne { animation: tourne-anneau 70s linear infinite; }
+:root[data-theme="ciel"][data-animation="complete"] .anneaux .tourne-inverse { animation: tourne-anneau 110s linear infinite reverse; }
 .anneaux .cran { transform-origin: 50% 50%; }
 :root[data-animation="complete"] .anneaux .cran { transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1); }
 :root[data-animation="complete"] .centre .date-jeu.ecrit { animation: ecrit 0.6s ease-out; }
-.anneaux .runes { font-size: 15px; fill: var(--accent); opacity: 0.85; }
+.scene { --echelle-coeur: 0.88; }
+.anneaux .runes { font-size: calc(var(--t-xs) / var(--echelle-coeur)); fill: var(--accent); opacity: 0.85; }
+.anneaux .vents { font-family: var(--police-titre); font-size: calc(var(--t-xs) / var(--echelle-coeur)); font-weight: 600; fill: var(--texte); text-anchor: middle; dominant-baseline: central; letter-spacing: 0.05em; }
+:root[data-theme="plan"] .anneaux .runes, :root[data-theme="ciel"] .anneaux .vents { display: none; }
+:root[data-theme="plan"] .anneaux line.cardinal { display: none; }
 @keyframes tourne-anneau { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .anneaux .tourne, .anneaux .tourne-inverse { animation: none; }
+  :root[data-theme] .anneaux .tourne, :root[data-theme] .anneaux .tourne-inverse { animation: none; }
 }
-/* Taille fixe : le relief observe sa boîte, une hauteur automatique créerait une boucle. */
-.coeur-relief {
-  position: absolute;
-  left: 5.5%;
-  top: 32%;
-  width: 89%;
-  height: 52%;
-  pointer-events: none;
-}
-.coeur.cliquable .coeur-relief { pointer-events: auto; cursor: pointer; transition: filter 0.2s; }
-.coeur.cliquable .coeur-relief:hover { filter: brightness(1.35) drop-shadow(0 0 6px var(--accent)); }
+/* Paris dans le cœur : l'enveloppe couvre le cœur sans rien capter ; seul le dessin reçoit le clic. */
+.coeur .paris { position: absolute; inset: 0; pointer-events: none; }
+.coeur .paris svg { position: absolute; left: 8%; top: 31.5%; width: 84%; height: auto; }
+.coeur .paris .legende { position: absolute; left: 0; right: 0; top: 79.5%; margin-top: 0; }
+.coeur.cliquable .paris svg { pointer-events: auto; cursor: pointer; }
+.coeur.cliquable .paris svg:hover path.arr:not([data-camp="aucun"]):not([data-camp="egalite"]) { fill-opacity: calc(var(--carte-plein) + 0.16); }
 
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }
 
-.a-venir .grand { font-size: 1.2rem; margin: 4px 0; }
+.a-venir .grand { font-size: var(--t-md); margin: 4px 0; }
 .a-venir .annonce { margin-top: 18px; color: var(--accent-2); }
 
 [role="alert"]:not(:empty) { color: var(--alerte); margin: 6px 0; }
 
 /* En fin de fichier : doit venir après les déclarations de transition qu'il coupe. */
 @media (prefers-reduced-motion: reduce) {
-  .carte-plan::before, .carte-plan::after, .carte-plan .touche,
-  .scene.anime .carte-plan, .coeur.cliquable .coeur-relief { transition: none; }
+  .carte-plan::before, .carte-plan .touche,
+  .scene.anime .carte-plan { transition: none; }
   input, select, textarea { transition: none; }
 }
 
@@ -373,5 +391,56 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 :root[data-animation="aucune"] *::before,
 :root[data-animation="aucune"] *::after { animation: none !important; transition: none !important; }
 
-@keyframes eclat { 0%, 25% { color: var(--clair); text-shadow: 0 0 10px var(--clair); } }
+@keyframes eclat { 0%, 25% { color: var(--clair); } }
 :root[data-animation="complete"] .carte-plan .eclat { animation: eclat 1s ease-out; }
+
+/* Paris à plat colorié par camp (orbite/paris.ts). 1000 unités de repère pour environ 330 px affichés. */
+.paris { --echelle-paris: 0.33; position: relative; }
+.paris svg { display: block; width: 100%; height: auto; overflow: visible; }
+.paris path.arr {
+  fill: var(--c);
+  fill-opacity: var(--carte-plein);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
+  transition: fill 0.9s ease, stroke 0.9s ease;
+}
+:root[data-theme="plan"] .paris path.arr { stroke: var(--texte); stroke-opacity: 0.7; }
+:root[data-theme="ciel"] .paris path.arr {
+  stroke: var(--c);
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--c) 55%, transparent));
+}
+.paris path.arr[data-camp="aucun"] { fill: var(--texte); fill-opacity: 0.06; }
+.paris path.arr[data-camp="egalite"] { fill: var(--motif); fill-opacity: 0.9; }
+.paris path.seine { fill: none; stroke: var(--fond); stroke-width: 5; stroke-linecap: round; }
+.paris text.no {
+  font-family: var(--police-texte);
+  font-size: calc(var(--t-xs) / var(--echelle-paris));
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  fill: var(--texte);
+  stroke: var(--fond);
+  stroke-opacity: 0.75;
+  stroke-width: calc(3px / var(--echelle-paris));
+  paint-order: stroke;
+}
+.paris .legende {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 2px 16px;
+  margin-top: 8px;
+  font-size: var(--t-xs);
+  color: var(--texte-doux);
+  pointer-events: none;
+}
+.paris .legende span { display: flex; align-items: center; gap: 6px; }
+.paris .legende i { width: 10px; height: 10px; border-radius: 0; flex: none; }
+@keyframes bascule { 0%, 35% { fill-opacity: 1; } 100% { fill-opacity: var(--carte-plein); } }
+:root[data-animation="complete"] .paris path.arr.change { animation: bascule 1.4s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-animation="complete"] .paris path.arr.change { animation: none; }
+  .paris path.arr { transition: none; }
+}

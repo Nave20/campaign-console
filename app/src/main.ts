@@ -1,15 +1,17 @@
 // Point d'entrée de l'interface : en-tête (titre, voyant, thème) et orbite des plans.
+import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";
 import "./theme.css";
 import { ecouterSysteme, lireChoix, NIVEAUX, niveau, poserChoix, suivreMouvement, systemeReduit, type Niveau } from "./mouvement";
+import { Fond } from "./fond/fond";
 import { Magasin } from "./magasin";
-import { creerRelief } from "./holo/relief";
 import { Orbite } from "./orbite/orbite";
 import { PLANS } from "./plans";
 import { Voyant, type PontTauri } from "./voyant";
 
-const THEMES = ["arcanique", "holographique"] as const;
+export const THEMES = ["plan", "ciel"] as const;
+export const LIBELLES_THEME: Record<(typeof THEMES)[number], string> = { plan: "Plan de Paris", ciel: "Carte du ciel" };
 const LIBELLES_NIVEAU: Record<Niveau, string> = { complete: "complètes", legere: "légères", aucune: "aucune" };
 /** Durée de la classe passagère `allumage` : séquence d'allumage au lancement. */
 export const DUREE_ALLUMAGE_MS = 2200;
@@ -39,6 +41,9 @@ function poserTheme(t: string) {
   }
 }
 
+/** Le fond du document : un seul à la fois, même si `demarrer` est appelée plusieurs fois (tests). */
+let fond: Fond | null = null;
+
 export function demarrer(racine: HTMLElement, options: Options = {}): void {
   poserTheme(lireTheme());
   suivreMouvement();
@@ -52,7 +57,7 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   const tauri = options.tauri ?? { invoke: () => Promise.reject(new Error("hors Tauri")), listen: () => Promise.reject(new Error("hors Tauri")) };
   const voyant = new Voyant(entete.querySelector(".voyant-zone")!, magasin, tauri);
   const bouton = entete.querySelector<HTMLButtonElement>(".bouton-theme")!;
-  const majBouton = () => (bouton.textContent = `Thème : ${document.documentElement.dataset.theme}`);
+  const majBouton = () => (bouton.textContent = `Thème : ${LIBELLES_THEME[document.documentElement.dataset.theme as (typeof THEMES)[number]]}`);
   majBouton();
   bouton.addEventListener("click", () => {
     const i = THEMES.indexOf(document.documentElement.dataset.theme as (typeof THEMES)[number]);
@@ -73,15 +78,12 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   });
   ecouterSysteme(majAnim);
 
+  fond?.detruire();
+  const lefond = (fond = new Fond(document.body));
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
-  const cadre = document.createElement("div");
-  cadre.className = "cadre-visee";
-  cadre.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 4; i++) cadre.append(document.createElement("i"));
-  zone.append(cadre);
   racine.append(zone);
-  new Orbite(zone, PLANS, magasin, { centre: "carte", relief: creerRelief });
+  new Orbite(zone, PLANS, magasin, { centre: "carte", surGeometrie: (g) => lefond.maj(g) });
   if (niveau() === "complete" && !document.hidden) {
     racine.classList.add("allumage");
     setTimeout(() => racine.classList.remove("allumage"), DUREE_ALLUMAGE_MS);

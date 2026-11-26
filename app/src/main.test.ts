@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUREE_ALLUMAGE_MS, demarrer } from "./main";
+import { creerRelief } from "./holo/relief";
 import { oublierChoixEnMemoire } from "./mouvement";
 
+vi.mock("./holo/relief", () => ({ creerRelief: vi.fn(() => null) }));
+
 afterEach(() => {
+  vi.mocked(creerRelief).mockClear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, "hidden");
@@ -18,13 +22,18 @@ describe("demarrer", () => {
     expect(div.querySelector("h1")?.textContent).toBe("Campaign Console");
   });
 
-  it("cadre_de_visee_decoratif", () => {
+  it("pas de cadre de visée", () => {
     const div = document.createElement("div");
     demarrer(div, { interroger: false });
-    const cadre = div.querySelector(".zone-orbite .cadre-visee");
-    expect(cadre).not.toBeNull();
-    expect(cadre!.getAttribute("aria-hidden")).toBe("true");
-    expect(cadre!.querySelectorAll("i")).toHaveLength(4);
+    expect(div.querySelector(".cadre-visee")).toBeNull();
+  });
+
+  it("demarrer ne crée aucun relief", () => {
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(creerRelief).not.toHaveBeenCalled();
+    expect(div.querySelector(".coeur .paris")).not.toBeNull();
+    expect(div.querySelector("canvas")).toBeNull();
   });
 
   it("bouton_animations_fait_le_tour", () => {
@@ -107,5 +116,30 @@ describe("demarrer", () => {
     const div = document.createElement("div");
     demarrer(div, { interroger: false });
     expect(div.classList.contains("allumage")).toBe(false);
+  });
+
+  it("bouton_theme_fait_le_tour", () => {
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    const b = div.querySelector<HTMLButtonElement>(".bouton-theme")!;
+    expect(b.textContent).toBe("Thème : Plan de Paris");
+    b.click();
+    expect(b.textContent).toBe("Thème : Carte du ciel");
+    expect(document.documentElement.dataset.theme).toBe("ciel");
+  });
+
+  it("le fond est monté dans le body", () => {
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(document.body.querySelector("svg.fond")).not.toBeNull();
+    expect(document.body.querySelectorAll("svg.fond").length).toBe(1);
+    expect(document.body.querySelector(".lumiere")).not.toBeNull();
+  });
+
+  it("thème mémorisé inconnu : plan", () => {
+    localStorage.setItem("campaign-console.theme", "arcanique");
+    const div = document.createElement("div");
+    demarrer(div, { interroger: false });
+    expect(document.documentElement.dataset.theme).toBe("plan");
   });
 });
