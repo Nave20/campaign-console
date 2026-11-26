@@ -8,7 +8,7 @@
 // de sélection ou passer en aperçu ne l'efface pas. Les champs non modifiés viennent toujours de la copie la plus
 // récente du magasin.
 import { ErreurServeur, type Api } from "../api";
-import { controleQuartier, factionsParOrdre, GEO, STATUTS, TYPES_LIEU } from "../domaine/carte";
+import { campDe, controleQuartier, factionsParOrdre, GEO, STATUTS, TYPES_LIEU } from "../domaine/carte";
 import { nouvelId } from "../domaine/ids";
 import { cleFocus, esc, rendreFocus } from "../outils";
 import { creerReport, type Report } from "../outils/report";
@@ -52,7 +52,7 @@ interface Genre {
   element(k: Carte | null, id: string): Doc | undefined;
   formulaire(id: string, e: Doc, v: (c: string) => string, k: Carte, confirmer: boolean): string;
   /** Le document écrit, ou un message d'erreur. */
-  doc(e: Doc, v: Valeurs): Doc | string;
+  doc(e: Doc, v: Valeurs, k: Carte | null, id: string): Doc | string;
   ok: string;
   absent: string;
 }
@@ -128,21 +128,30 @@ const GENRES: Record<Bloc, Genre> = {
     absent: "Ce lieu n'existe plus.",
   },
   arrondissements: {
-    champs: ["controle", "statut", "titre", "resume", "lieux", "notes"],
+    champs: ["controle", "camp", "statut", "titre", "resume", "lieux", "notes"],
     element(k, id) {
       if (!GEO.arr[id]) return undefined;
       const a = k?.arrondissements?.[id];
       const defaut: Arrondissement = { controle: "", pj: false, titre: "", resume: "", notes: "", statut: "a_definir", lieux: "" };
-      return (a ?? defaut) as unknown as Doc;
+      // `camp` : le choix du MJ s'il tranche l'égalité en cours, sinon « À trancher » (vide)
+      const c = campDe(k, id);
+      return { ...(a ?? defaut), camp: c.tranche ? (c.camp ?? "") : "" } as unknown as Doc;
     },
     formulaire(id, e, v, k) {
       const n = Number(id);
       const titre = String(e.titre ?? "");
       const qs = Object.entries(GEO.qu).filter(([, g]) => g.ar === n);
+      const { camp, egalite } = campDe(k, id);
+      const joints = egalite.length > 1 ? `${egalite.slice(0, -1).join(", ")} et ${egalite[egalite.length - 1]}` : egalite[0];
+      const ligneCamp = egalite.length
+        ? `<label>Camp (égalité) <select data-champ="camp"><option value="">À trancher</option>${egalite.map((c) => `<option value="${esc(c)}"${c === v("camp") ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+      <p class="doux">${esc(joints)} à égalité</p>`
+        : `<p class="doux">Camp : ${camp ? esc(camp) : "aucun"}</p>`;
       return `<p class="doux">${esc(GEO.arr[id].nom)}</p>
     <h3>${titre ? esc(titre) : `Paris ${n}<sup>${n === 1 ? "er" : "e"}</sup>`}</h3>
     <div class="lieu-form" data-zone="arrondissements:${esc(id)}">
       <label>Contrôle <select data-champ="controle">${optionsControle(k, v("controle"), "À définir")}</select></label>
+      ${ligneCamp}
       <label>Statut <select data-champ="statut">${optionsStatut(v("statut"), String(e.statut ?? ""))}</select></label>
       ${ligne("titre", "Titre de la fiche", v, 120)}
       ${texte("resume", "Situation", v, 4, 3000)}
@@ -153,7 +162,12 @@ const GENRES: Record<Bloc, Genre> = {
     <h4>Quartiers</h4><ul>${qs.map(([c, g]) => `<li>${lien(`qu:${c}`, g.nom)} <span class="doux">${esc(ctrlLu(k, controleQuartier(k, c)))}</span></li>`).join("")}</ul>
     <h4>Lieux</h4>${listeLieux(k, n)}`;
     },
-    doc: (e, v) => ({ ...e, controle: v.controle, statut: v.statut, titre: v.titre, resume: v.resume, lieux: v.lieux, notes: v.notes }),
+    doc(e, v, k, id) {
+      // le serveur conserve le choix existant d'un document sans clé `camp` : on ne l'envoie que si la fiche a montré la liste
+      const { camp: _, ...reste } = e;
+      const doc = { ...reste, controle: v.controle, statut: v.statut, titre: v.titre, resume: v.resume, lieux: v.lieux, notes: v.notes };
+      return campDe(k, id).egalite.length ? { ...doc, camp: v.camp } : doc;
+    },
     ok: "Arrondissement enregistré.",
     absent: "Cet arrondissement n'existe pas.",
   },
@@ -316,7 +330,7 @@ async function ecrire(st: Etat, pj: boolean | null, ok?: string) {
   }
   capter(st);
   const v = valeurs(st, c, e);
-  const doc = g.doc(e, v);
+  const doc = g.doc(e, v, ctx.courante(), c.id);
   if (typeof doc === "string") {
     ctx.erreur(doc);
     return;

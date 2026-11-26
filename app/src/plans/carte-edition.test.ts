@@ -353,6 +353,62 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
     expect(statut(zone)).toBe("Arrondissement enregistré.");
   });
 
+  describe("camp d'un arrondissement", () => {
+    const egalite = (tranche = false, camp: string | null = null) => (): Carte => ({
+      ...carteZones(),
+      camps: { 3: { camp, egalite: ["Bleus", "Rouges"], tranche } },
+    });
+
+    it("fiche d'un arrondissement à égalité", () => {
+      const { zone } = monter(async () => egalite()(), egalite());
+      zone_(zone, "arr:3");
+      const s = champ(zone, "camp");
+      expect(s.tagName).toBe("SELECT");
+      expect([...s.options].map((o) => [o.value, o.textContent])).toEqual([["", "À trancher"], ["Bleus", "Bleus"], ["Rouges", "Rouges"]]);
+      expect(s.value).toBe("");
+      expect(s.closest("label")!.textContent).toContain("Camp (égalité)");
+      expect(zone.querySelector(".carte-panneau")!.textContent).toContain("Bleus et Rouges à égalité");
+    });
+
+    it("égalité déjà tranchée : le camp choisi est sélectionné", () => {
+      const { zone } = monter(async () => egalite(true, "Rouges")(), egalite(true, "Rouges"));
+      zone_(zone, "arr:3");
+      expect(champ(zone, "camp").value).toBe("Rouges");
+    });
+
+    it("fiche sans égalité", () => {
+      const sans = (): Carte => ({ ...carteZones(), camps: { 3: { camp: "Rouges", egalite: [], tranche: false } } });
+      const { zone } = monter(async () => sans(), sans);
+      zone_(zone, "arr:3");
+      expect(zone.querySelector(".carte-panneau [data-champ=camp]")).toBeNull();
+      expect(zone.querySelector(".carte-panneau")!.textContent).toContain("Camp : Rouges");
+      zone_(zone, "arr:4");
+      expect(zone.querySelector(".carte-panneau [data-champ=camp]")).toBeNull();
+      expect(zone.querySelector(".carte-panneau")!.textContent).toContain("Camp : aucun");
+    });
+
+    it("enregistrer envoie le camp choisi", async () => {
+      const { m, zone, ecrireElementCarte } = monter(async () => egalite()(), egalite());
+      const avant = m.carte!.arrondissements["3"];
+      zone_(zone, "arr:3");
+      champ(zone, "camp").value = "Bleus";
+      clic(bouton(zone, "Enregistrer"));
+      await attendre();
+      expect(ecrireElementCarte).toHaveBeenCalledWith("arrondissements", "3", { ...avant, camp: "Bleus" });
+    });
+
+    it("enregistrer sans égalité n'envoie pas la clé camp", async () => {
+      const { m, zone, ecrireElementCarte } = monterZones();
+      m.carte!.arrondissements["3"] = { ...m.carte!.arrondissements["3"], camp: "Bleus" };
+      zone_(zone, "arr:3");
+      saisir(zone, "resume", "autre situation");
+      clic(bouton(zone, "Enregistrer"));
+      await attendre();
+      const doc = ecrireElementCarte.mock.calls[0][2] as object;
+      expect("camp" in doc).toBe(false);
+    });
+  });
+
   it("quartier_absent_cree", async () => {
     const { zone, ecrireElementCarte } = monterZones();
     zone_(zone, "qu:12");
