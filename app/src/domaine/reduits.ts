@@ -1,8 +1,8 @@
 // Formes réduites des plans : l'essentiel affiché en permanence sur chaque carte de l'orbite.
 import type { Campagne, Carte, Unites } from "../types";
-import { dateLongue, joursEntre, moisOuDate, pluriel } from "./dates";
+import { dateLongue, joursEntre, pluriel } from "./dates";
 import { barres } from "./forces";
-import { aDeclencher, prochainPresage } from "./fronts";
+import { aTraiter, MOTS_PALIER, palier, plusChaud, presageEnAttente } from "./fronts";
 import { couverture, statutEffectif } from "./reserve";
 
 export { statutEffectif };
@@ -22,11 +22,14 @@ export function resumeFronts({ c }: Donnees): ResumePlan {
   const fronts = Object.values(c.fronts);
   const actifs = fronts.filter((f) => f.statut === "actif").length;
   const tombes = fronts.reduce((n, f) => n + f.presages.filter((p) => p.fait).length, 0);
-  const retard = aDeclencher(c).length;
-  const nx = prochainPresage(c);
+  const brulants = aTraiter(c).length;
+  const chaud = plusChaud(c);
+  const attente = chaud && presageEnAttente(chaud.front);
   return {
-    lignes: nx ? [`Prochain : ${nx.front.code}, le ${moisOuDate(nx.presage.prevu)}`, couper(nx.presage.t)] : ["Plus rien de prévu"],
-    chiffres: `${pluriel(actifs, "actif", "actifs")} · ${pluriel(tombes, "présage tombé", "présages tombés")} · ${retard} en retard`,
+    lignes: chaud
+      ? [`Le plus chaud : ${chaud.front.code}, ${MOTS_PALIER[palier(chaud.chaleur)]}`, attente ? couper(attente.presage.t) : "Plus de présage en attente"]
+      : ["Aucun front actif"],
+    chiffres: `${pluriel(actifs, "actif", "actifs")} · ${pluriel(tombes, "présage tombé", "présages tombés")} · ${pluriel(brulants, "brûlant", "brûlants")}`,
   };
 }
 

@@ -1,5 +1,5 @@
 // Client HTTP du serveur control-room (127.0.0.1:30010).
-import type { BlocCarte, Campagne, Carte, Dernier, Unite, Unites } from "./types";
+import type { BlocCarte, Campagne, Carte, Dernier, ReglagesChauffe, Unite, Unites, Vitesse } from "./types";
 
 export const BASE = "http://127.0.0.1:30010";
 
@@ -76,12 +76,17 @@ export const ecrireElementCarte = (bloc: BlocCarte, id: string, doc: object) =>
 export const supprimerElementCarte = (bloc: BlocCarte, id: string) =>
   appeler<Carte>("DELETE", `/carte/${bloc}/${encodeURIComponent(id)}`);
 
+export const reglerChaleur = (id: string, champs: { valeur?: number; delta?: number; vitesse?: Vitesse }) =>
+  appeler<Campagne>("POST", `/campagne/fronts/${encodeURIComponent(id)}/chaleur`, champs);
+
+export const reglerChauffe = (champs: Partial<ReglagesChauffe>) => appeler<Campagne>("PUT", "/chauffe", champs);
+
 export const montrer = (quoi: "carte") => appeler<{ seq: number }>("POST", "/diffusion", { quoi });
 
 /** Les écritures, regroupées pour pouvoir les remplacer dans les tests des plans. */
 export const defautApi = {
   ecrireDocument, creerDecision, supprimerDocument, ecrireEtat,
   modifierUnite, supprimerUnite, ecrireElementCarte, supprimerElementCarte, montrer,
-  placerOccupant, retirerOccupant, deplacerOccupant, modifierPlaces,
+  placerOccupant, retirerOccupant, deplacerOccupant, modifierPlaces, reglerChaleur, reglerChauffe,
 };
 export type Api = typeof defautApi;

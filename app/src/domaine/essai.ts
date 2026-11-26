@@ -8,14 +8,15 @@ export function presage(p: Partial<Presage>): Presage {
 export function front(f: Partial<Front>): Front {
   return {
     titre: "Front d'essai", code: "FA", groupe: "Urgent", statut: "actif", ordre: 0,
-    resume: "", echec: "", missions: [], voies: [], presages: [], ...f,
+    resume: "", echec: "", missions: [], voies: [], presages: [], chaleur: 0, chaleur_date: "", vitesse: "normale", ...f,
   };
 }
 
 export function campagne(c: Partial<Campagne>): Campagne {
   return {
     version: 1, date_jeu: "2019-04-20", dernier: null,
-    fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {}, ...c,
+    fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {},
+    reglages_chauffe: { jours_plein: 14, baisse_decision: 25, baisse_presage: 12, pas: 12 }, chaleurs: {}, ...c,
   };
 }
 

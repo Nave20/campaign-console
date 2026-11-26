@@ -14,6 +14,11 @@ export interface Presage {
 export type GroupeFront = "Urgent" | "Stratégique" | "De fond" | "Joker";
 export type StatutFront = "actif" | "maitrise" | "resolu" | "perdu";
 
+export type Vitesse = "arret" | "lente" | "normale" | "rapide";
+
+/** Réglages de la montée en chaleur, fixés par le serveur. */
+export interface ReglagesChauffe { jours_plein: number; baisse_decision: number; baisse_presage: number; pas: number }
+
 export interface Front {
   titre: string;
   code: string;
@@ -25,6 +30,10 @@ export interface Front {
   missions: string[];
   voies: string[];
   presages: Presage[];
+  chaleur: number;
+  /** "AAAA-MM-JJ" ou "" */
+  chaleur_date: string;
+  vitesse: Vitesse;
 }
 
 export interface Decision {
@@ -69,6 +78,9 @@ export interface Campagne {
   journal: Record<string, EntreeJournal>;
   forces: Record<string, Force>;
   occupants: Record<string, Occupant>;
+  reglages_chauffe: ReglagesChauffe;
+  /** Chaleur actuelle des fronts qui ont une jauge (actifs et maîtrisés). */
+  chaleurs: Record<string, number>;
 }
 
 export interface Force {

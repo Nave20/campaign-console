@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ajouterJours, borner, DATE_MIN, dateLongue, joursEntre, moisOuDate } from "./dates";
-import { acteDe, aDeclencher, enRetard, frontsTries, positionFrise, prochainPresage } from "./fronts";
+import {
+  acteDe, aDeclencher, aTraiter, chaleurDe, enRetard, frontsTries, interventions, marquesFrise, palier, plusChaud,
+  positionFrise, presageEnAttente, prochainPresage,
+} from "./fronts";
 import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
 import { campagne, crise, front, presage, unite } from "./essai";
 
@@ -61,6 +64,85 @@ describe("fronts", () => {
     expect(positionFrise("")).toBeNull();
   });
 
+  it("paliers", () => {
+    expect([0, 19.99].map(palier)).toEqual(["froid", "froid"]);
+    expect([20, 49.99].map(palier)).toEqual(["tiede", "tiede"]);
+    expect([50, 74.99].map(palier)).toEqual(["chaud", "chaud"]);
+    expect([75, 99.99].map(palier)).toEqual(["brulant", "brulant"]);
+    expect(palier(100)).toBe("plein");
+  });
+
+  it("chaleur d'un front", () => {
+    const c = campagne({ chaleurs: { fa: 42 }, fronts: { fa: front({}), fb: front({ statut: "resolu" }) } });
+    expect(chaleurDe(c, "fa")).toBe(42);
+    expect(chaleurDe(c, "fb")).toBeNull();
+  });
+
+  it("présage en attente", () => {
+    const f = front({ presages: [presage({ fait: true }), presage({ bloque: true }), presage({ t: "Le suivant" })] });
+    const r = presageEnAttente(f);
+    expect(r?.index).toBe(2);
+    expect(r?.presage.t).toBe("Le suivant");
+    expect(presageEnAttente(front({ presages: [presage({ fait: true })] }))).toBeNull();
+  });
+
+  it("à traiter", () => {
+    const c = campagne({
+      chaleurs: { fa: 80, fb: 100, fc: 80, fd: 90, fe: 74.99 },
+      fronts: {
+        fa: front({ ordre: 2 }), fb: front({ ordre: 3 }), fc: front({ ordre: 1 }),
+        fd: front({ statut: "maitrise" }), fe: front({}),
+      },
+    });
+    expect(aTraiter(c).map((x) => x.id)).toEqual(["fb", "fc", "fa"]);
+    expect(plusChaud(c)?.id).toBe("fb");
+    expect(plusChaud(campagne({}))).toBeNull();
+  });
+
+  it("marques de la frise : bords et cumul", () => {
+    const dec = (date: string, titre: string, fronts: string[]) => ({ date, titre, detail: "", analyse: "", fronts });
+    const c = campagne({
+      date_jeu: "2019-04-20",
+      decisions: {
+        d1: dec("2019-04-06", "Trop ancienne", ["fa"]),
+        d2: dec("2019-04-07", "Au bord", ["fa"]),
+        d3: dec("2019-04-19", "Veille un", ["fa"]),
+        d4: dec("2019-04-19", "Veille deux", ["fa"]),
+        d5: dec("2019-04-20", "Aujourd'hui", ["fa"]),
+        d6: dec("2019-04-21", "Demain", ["fa"]),
+        d7: dec("2019-04-19", "Autre front", ["fb"]),
+      },
+      fronts: {
+        fa: front({ presages: [presage({ fait: true, date: "2019-04-19", t: "Tombé" }), presage({ bloque: true, date: "2019-04-10", t: "Bloqué" })] }),
+      },
+    });
+    const m = marquesFrise(c, "fa");
+    expect(m.map((x) => [x.jour, x.type, x.titres.length])).toEqual([
+      [0, "decision", 1], [3, "bloque", 1], [12, "decision", 2], [12, "declenche", 1], [13, "decision", 1],
+    ]);
+    expect(m[2].titres).toEqual(["Veille un", "Veille deux"]);
+  });
+
+  it("interventions", () => {
+    const dec = (date: string, titre: string, fronts: string[]) => ({ date, titre, detail: "", analyse: "", fronts });
+    const c = campagne({
+      date_jeu: "2019-04-20",
+      decisions: { d1: dec("2019-04-12", "Choix", ["fa"]), d2: dec("2019-04-25", "Futur", ["fa"]), d3: dec("2019-04-18", "Ailleurs", ["fb"]) },
+      fronts: {
+        fa: front({ presages: [
+          presage({ fait: true, date: "2019-04-19", t: "Tombé" }),
+          presage({ bloque: true, date: "2019-04-05", t: "Bloqué" }),
+          presage({ fait: true, date: "2019-04-30", t: "Futur aussi" }),
+        ] }),
+      },
+    });
+    expect(interventions(c, "fa")).toEqual([
+      { date: "2019-04-19", texte: "Présage déclenché : Tombé" },
+      { date: "2019-04-12", texte: "Décision : Choix" },
+      { date: "2019-04-05", texte: "Présage bloqué : Bloqué" },
+    ]);
+  });
+
   it("fronts triés par ordre", () => {
     const c = campagne({ fronts: { b: front({ ordre: 2 }), a: front({ ordre: 1 }) } });
     expect(frontsTries(c).map(([id]) => id)).toEqual(["a", "b"]);
@@ -74,17 +156,22 @@ describe("formes réduites", () => {
     }
   });
 
-  it("fronts : prochain présage et compteurs", () => {
+  it("résumé des fronts", () => {
     const c = campagne({
+      chaleurs: { fa: 88, fb: 30 },
       fronts: {
-        fa: front({ code: "FA", presages: [presage({ prevu: "2019-04-24", t: "Un présage d'essai" }), presage({ prevu: "2019-04-01" }), presage({ fait: true })] }),
-        fb: front({ statut: "resolu" }),
+        fa: front({ code: "FA", ordre: 1, presages: [presage({ fait: true }), presage({ t: "Un présage d'essai" })] }),
+        fb: front({ code: "FB", ordre: 2 }),
+        fc: front({ code: "FC", ordre: 3, statut: "resolu" }),
       },
     });
     const r = resumeFronts({ c, u: null, k: null });
-    expect(r.lignes[0]).toBe("Prochain : FA, le 24 avril 2019");
-    expect(r.lignes[1]).toBe("Un présage d'essai");
-    expect(r.chiffres).toBe("1 actif · 1 présage tombé · 1 en retard");
+    expect(r.lignes).toEqual(["Le plus chaud : FA, brûlant", "Un présage d'essai"]);
+    expect(r.chiffres).toBe("2 actifs · 1 présage tombé · 1 brûlant");
+    const sans = campagne({ chaleurs: { fa: 10 }, fronts: { fa: front({ code: "FA" }) } });
+    expect(resumeFronts({ c: sans, u: null, k: null }).lignes[1]).toBe("Plus de présage en attente");
+    const aucun = campagne({ fronts: { fc: front({ statut: "resolu" }) } });
+    expect(resumeFronts({ c: aucun, u: null, k: null }).lignes).toEqual(["Aucun front actif"]);
   });
 
   it("décisions : la plus récente", () => {

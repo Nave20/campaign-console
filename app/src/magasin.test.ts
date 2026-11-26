@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Magasin } from "./magasin";
+import { campagne } from "./domaine/essai";
 
 function fauxServeur(version: () => number, echoue: () => boolean = () => false, versionCarte = 1) {
   return vi.fn((url: string) => {
@@ -70,16 +71,16 @@ describe("Magasin", () => {
     const m = new Magasin();
     const abonne = vi.fn();
     const fin = m.abonner(abonne);
-    m.appliquer({ version: 9, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {} });
+    m.appliquer(campagne({ version: 9 }));
     fin();
-    m.appliquer({ version: 10, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {} });
+    m.appliquer(campagne({ version: 10 }));
     expect(abonne).toHaveBeenCalledTimes(1);
   });
 
   it("une interrogation plus ancienne n'écrase pas une écriture récente", async () => {
     vi.stubGlobal("fetch", fauxServeur(() => 5));
     const m = new Magasin();
-    m.appliquer({ version: 6, date_jeu: "2019-04-20", dernier: null, fronts: {}, decisions: {}, directions: {}, crises: {}, journal: {}, forces: {}, occupants: {} });
+    m.appliquer(campagne({ version: 6 }));
     await m.interroger();
     expect(m.campagne?.version).toBe(6);
   });
