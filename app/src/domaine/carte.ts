@@ -42,6 +42,24 @@ export function anneaux(d: string): Anneau[] {
   return res;
 }
 
+/** Centre de gravité du premier anneau du tracé de l'arrondissement (milieu du plan si le tracé manque). */
+export function centreArrondissement(n: string): [number, number] {
+  const anneau = GEO.arr[n] ? anneaux(GEO.arr[n].d)[0] : undefined;
+  if (!anneau?.length) return [GEO.W / 2, GEO.H / 2];
+  let aire = 0, cx = 0, cy = 0;
+  for (let i = 0, j = anneau.length - 1; i < anneau.length; j = i++) {
+    const [xi, yi] = anneau[i], [xj, yj] = anneau[j];
+    const v = xj * yi - xi * yj;
+    aire += v; cx += (xj + xi) * v; cy += (yj + yi) * v;
+  }
+  if (aire === 0) return [anneau.reduce((t, p) => t + p[0], 0) / anneau.length, anneau.reduce((t, p) => t + p[1], 0) / anneau.length];
+  return [cx / (3 * aire), cy / (3 * aire)];
+}
+
+/** Nom de camp → identifiant : minuscules, sans accents, tout autre signe en tiret. */
+export const slugCamp = (nom: string): string =>
+  nom.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
 /** Test du rayon, règle pair-impair sur tous les anneaux. */
 function contient(rings: Anneau[], x: number, y: number): boolean {
   let dedans = false;

@@ -376,3 +376,54 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 
 @keyframes eclat { 0%, 25% { color: var(--clair); } }
 :root[data-animation="complete"] .carte-plan .eclat { animation: eclat 1s ease-out; }
+
+/* Paris à plat colorié par camp (orbite/paris.ts). 1000 unités de repère pour environ 330 px affichés. */
+.paris { --echelle-paris: 0.33; position: relative; }
+.paris svg { display: block; width: 100%; height: auto; overflow: visible; }
+.paris path.arr {
+  fill: var(--c);
+  fill-opacity: var(--carte-plein);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
+  transition: fill 0.9s ease, stroke 0.9s ease;
+}
+:root[data-theme="plan"] .paris path.arr { stroke: var(--texte); stroke-opacity: 0.7; }
+:root[data-theme="ciel"] .paris path.arr {
+  stroke: var(--c);
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--c) 55%, transparent));
+}
+.paris path.arr[data-camp="aucun"] { fill: var(--texte); fill-opacity: 0.06; }
+.paris path.arr[data-camp="egalite"] { fill: var(--motif); fill-opacity: 0.9; }
+.paris path.seine { fill: none; stroke: var(--fond); stroke-width: 5; stroke-linecap: round; }
+.paris text.no {
+  font-family: var(--police-texte);
+  font-size: calc(var(--t-xs) / var(--echelle-paris));
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  fill: var(--texte);
+  stroke: var(--fond);
+  stroke-opacity: 0.75;
+  stroke-width: calc(3px / var(--echelle-paris));
+  paint-order: stroke;
+}
+.paris .legende {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 2px 16px;
+  margin-top: 8px;
+  font-size: var(--t-xs);
+  color: var(--texte-doux);
+  pointer-events: none;
+}
+.paris .legende span { display: flex; align-items: center; gap: 6px; }
+.paris .legende i { width: 10px; height: 10px; border-radius: 0; flex: none; }
+@keyframes bascule { 0%, 35% { fill-opacity: 1; } 100% { fill-opacity: var(--carte-plein); } }
+:root[data-animation="complete"] .paris path.arr.change { animation: bascule 1.4s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-animation="complete"] .paris path.arr.change { animation: none; }
+  .paris path.arr { transition: none; }
+}
