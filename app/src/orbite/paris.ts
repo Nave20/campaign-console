@@ -66,8 +66,9 @@ export class Paris {
   maj(k: Carte | null): void {
     const etats = NUMEROS.map((n) => [n, etat(campDe(k, n))] as const);
     const signature = etats.map(([n, e]) => `${n}:${e.camp}:${e.motif.join(",")}`).join("|");
-    if (signature === this.signature) return;
     const allumer = this.carteLue;
+    this.carteLue = k !== null;
+    if (signature === this.signature) return;
     for (const [n, e] of etats) {
       const cle = `${e.camp}:${e.motif.join(",")}`;
       const avant = this.rendu.get(n);
@@ -80,7 +81,6 @@ export class Paris {
       if (allumer && avant !== undefined) this.allumer(n, p);
     }
     this.signature = signature;
-    this.carteLue = k !== null;
     this.legende.innerHTML = this.camps(k).map(([nom, slug]) =>
       `<span><i style="background: ${couleur(slug)}"></i>${esc(nom)}</span>`).join("");
   }

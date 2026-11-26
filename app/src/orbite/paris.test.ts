@@ -90,6 +90,13 @@ describe("Paris", () => {
     expect(p.el.querySelectorAll(".change")).toHaveLength(0);
   });
 
+  it("une carte lue sans camps compte : null, carte sans camps, puis camps allume", () => {
+    p.maj(null);
+    p.maj(carte());
+    p.maj(k());
+    expect([...p.el.querySelectorAll(".change")].map((x) => (x as SVGElement).dataset.n).sort()).toEqual(["1", "11", "5", "6"]);
+  });
+
   it("un changement allume l'arrondissement", () => {
     p.maj(k());
     const avant = chemin(p, "11");
