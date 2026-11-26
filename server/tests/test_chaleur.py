@@ -117,6 +117,53 @@ class TestChaleur(unittest.TestCase):
         self.assertEqual(chaleur.reprendre(d(), ancien, deux)["chaleur"], 36)
         self.assertEqual(chaleur.reprendre(d(), ancien, autre)["chaleur"], 60)
 
+    def test_reprendre_presage_annule(self):
+        def p(**c):
+            return {"t": "x", "prevu": "", "fait": False, "bloque": False, "fin": "", "date": "", **c}
+        ancien = front(chaleur=60, presages=[p(fait=True), p()])
+        annule = front(presages=[p(fait=False), p()])
+        self.assertEqual(chaleur.reprendre(d(date_jeu="2019-04-20"), ancien, annule)["chaleur"], 60)
+
+    def _recul(self):
+        # front à 50 posé le 27 avril, puis date en jeu reculée au 22 avril (la jauge y vaut 50)
+        data = d(date_jeu="2019-04-22", a=front(chaleur=50, chaleur_date="2019-04-27"))
+        self.assertEqual(chaleur.chaleurs(data)["a"], 50)
+        return data
+
+    def _jauge(self, data, jour):
+        return chaleur.actuelle(data["fronts"]["a"], jour, chaleur.reglages(data))
+
+    def test_recul_puis_reglage(self):
+        data = self._recul()
+        chaleur.regler_reglages(data, {"pas": 10})
+        f = data["fronts"]["a"]
+        self.assertEqual((f["chaleur"], f["chaleur_date"]), (50, "2019-04-27"))
+        self.assertEqual(self._jauge(data, "2019-04-27"), 50)
+        self.assertEqual(self._jauge(data, "2019-05-04"), 100)
+
+    def test_recul_puis_decision(self):
+        data = self._recul()
+        chaleur.apres_decision(data, ["a"])
+        f = data["fronts"]["a"]
+        self.assertEqual((f["chaleur"], f["chaleur_date"]), (25, "2019-04-27"))
+        self.assertEqual(self._jauge(data, "2019-04-27"), 25)
+        self.assertEqual(self._jauge(data, "2019-05-04"), 75)
+
+    def test_recul_puis_presage(self):
+        def p(**c):
+            return {"t": "x", "prevu": "", "fait": False, "bloque": False, "fin": "", "date": "", **c}
+        data = d(date_jeu="2019-04-22")
+        ancien = front(chaleur=50, chaleur_date="2019-04-27", presages=[p()])
+        f = chaleur.reprendre(data, ancien, front(presages=[p(fait=True)]))
+        self.assertEqual((f["chaleur"], f["chaleur_date"]), (38, "2019-04-27"))
+
+    def test_recul_puis_reglage_a_la_main(self):
+        data = self._recul()
+        chaleur.regler_front(data, "a", {"valeur": 10})
+        f = data["fronts"]["a"]
+        self.assertEqual((f["chaleur"], f["chaleur_date"]), (10, "2019-04-27"))
+        self.assertEqual(self._jauge(data, "2019-05-04"), 60)
+
     def test_reprendre_statut(self):
         ancien = front()
         f = chaleur.reprendre(d(date_jeu="2019-04-27"), ancien, front(statut="maitrise"))

@@ -736,6 +736,9 @@ class TestMCP(unittest.TestCase):
         self.assertNotIn("isError", r)
         self.assertEqual(r["structuredContent"], {"front": "f1", "chaleur": 40, "vitesse": "rapide"})
         self.assertTrue(self.outil("regler_chaleur", {"front": "inconnu", "valeur": 40})["isError"])
+        r = self.outil("regler_chaleur", {"front": ["f1"], "valeur": 1})
+        self.assertTrue(r["isError"])
+        self.assertEqual(r["content"][0]["text"], "front : identifiant de front attendu")
 
     def test_synchroniser_carte_par_blocs(self):
         self.m.remplacer_carte(CARTE)

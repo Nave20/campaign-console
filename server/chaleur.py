@@ -41,10 +41,15 @@ def _actuelle_de(d: dict, fid: str) -> float:
     return actuelle(d["fronts"][fid], d.get("date_jeu", ""), reglages(d))
 
 
+def _date_de_pose(front: dict, jour: str) -> str:
+    # La date de pose ne recule jamais : sinon les jours entre les deux seraient comptés deux fois
+    return max(front.get("chaleur_date") or "", jour)
+
+
 def poser(d: dict, fid: str, valeur: float) -> None:
     front = d["fronts"][fid]
     front["chaleur"] = round(min(100, max(0, valeur)), 2)
-    front["chaleur_date"] = d.get("date_jeu", "")
+    front["chaleur_date"] = _date_de_pose(front, d.get("date_jeu", ""))
 
 
 def ajouter(d: dict, fid: str, delta: float) -> None:
@@ -122,7 +127,7 @@ def reprendre(d: dict, ancien: dict | None, propre: dict) -> dict:
         if a_jauge(propre):
             v -= n * reglages(d)["baisse_presage"]
         front["chaleur"] = round(min(100, max(0, v)), 2)
-        front["chaleur_date"] = jour
+        front["chaleur_date"] = _date_de_pose(ancien, jour)
     return front
 
 

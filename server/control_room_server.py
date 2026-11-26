@@ -1053,6 +1053,8 @@ def traiter_mcp(magasin: Magasin, message: dict):
                 donnees = {"id": did, "decision": magasin.campagne()["decisions"][did]}
             elif nom == "regler_chaleur":
                 fid = args.pop("front", "")
+                if not isinstance(fid, str):
+                    raise ValueError("front : identifiant de front attendu")
                 c = magasin.regler_chaleur(fid, args)
                 donnees = {"front": fid, "chaleur": c["chaleurs"][fid], "vitesse": c["fronts"][fid]["vitesse"]}
             elif nom == "modifier_date_jeu":

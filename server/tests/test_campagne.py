@@ -292,6 +292,14 @@ class TestMagasinCampagne(unittest.TestCase):
         self.assertEqual(c["chaleurs"]["f1"], avant)
         self.assertEqual(c["reglages_chauffe"]["jours_plein"], 28)
 
+    def test_recul_de_date_puis_reglage(self):
+        self.m.ecrire_document("fronts", "f1", copy.deepcopy(FRONT))  # groupe Urgent : vitesse rapide
+        self.m.modifier_etat(date_jeu="2019-04-27")
+        self.m.regler_chaleur("f1", {"valeur": 30})
+        self.m.modifier_etat(date_jeu="2019-04-22")
+        self.m.regler_chauffe({"pas": 10})
+        self.assertEqual(self.m.modifier_etat(date_jeu="2019-04-27")["chaleurs"]["f1"], 30)
+
     def test_donnees_d_avant_la_chaleur(self):
         ancien = {k: v for k, v in FRONT.items()}
         avant = {"version": 3, "unites": {}, "date_jeu": "2019-04-20", "fronts": {"f1": ancien}}
