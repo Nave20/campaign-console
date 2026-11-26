@@ -1,41 +1,145 @@
-# Campaign Console
+<p align="center">
+  <img src=".github/assets/banner.svg" width="100%" alt="Campaign Console: a desktop control room for tabletop RPG game masters">
+</p>
 
-Outils pour le MJ d'une campagne de jeu de rôle. Pour l'instant : le serveur central « control-room » et les outils de migration ; l'application de bureau (Tauri) est dans `app/`. Python 3.10+, bibliothèque standard uniquement.
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-desktop_app-ff5f45?style=flat-square&labelColor=12141a" alt="Windows desktop app">
+  <img src="https://img.shields.io/badge/version-0.1.0-ffb21e?style=flat-square&labelColor=12141a" alt="Version 0.1.0">
+  <img src="https://img.shields.io/badge/Tauri-2-14c8a8?style=flat-square&labelColor=12141a" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/TypeScript-Vite-3d9bff?style=flat-square&labelColor=12141a" alt="TypeScript and Vite">
+  <img src="https://img.shields.io/badge/Python-3.10+-ffb21e?style=flat-square&labelColor=12141a" alt="Python 3.10+">
+</p>
 
-## Serveur control-room
+<p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
 
-Le serveur fait foi : il garde dans un seul fichier JSON les unités, la carte de Paris et la campagne (fronts, décisions, directions, crises, journal, date en jeu). Ses clients sont Foundry, l'application Campaign Console et Claude. Deux modes lisent et écrivent le même fichier (verrou de fichier, écriture atomique, sauvegardes datées) :
+<p align="center">
+  <img src=".github/assets/preview.webp" width="100%" alt="The home screen: eight cards on a circle around a flat map of Paris; two districts change sides">
+</p>
 
-- `python server/control_room_server.py http [--port 30010] [--donnees CHEMIN]` : API HTTP sur 127.0.0.1 (ou double-clic sur `start-server.cmd`). Routes principales : `GET /sante`, `GET /unites`, `PUT` ou `DELETE /unites/<id>`, `GET` ou `PUT /carte` (blocs envoyés seulement), `PUT` ou `DELETE /carte/<bloc>/<id>` (bloc : lieux, factions, arrondissements, quartiers ; `DELETE` seulement pour lieux et factions), `GET /campagne`, `PUT` ou `DELETE /campagne/<collection>/<id>`, `POST /campagne/decisions`, `POST /campagne/occupants` (corps `{"occupant": {...}, "mode": "promotion"|"en_plus"}`), `POST /campagne/occupants/<id>/retirer` (`{"place": "liberer"|"supprimer"}`), `POST /campagne/occupants/<id>/deplacer` (`{"rang", "sous_groupe"}`), `POST /campagne/forces/<id>/places` (`{"sous_groupe", "rang", "delta"}`), `POST /campagne/fronts/<id>/chaleur` (`{"valeur"}` ou `{"delta"}`, et `{"vitesse"}` : `arret`, `lente`, `normale`, `rapide`), `PUT /chauffe` (un ou plusieurs de `jours_plein`, `baisse_decision`, `baisse_presage`, `pas`), `PUT /etat`, `POST /diffusion` (corps `{"quoi": "carte"}` ; « Montrer aux joueurs », état en mémoire seulement) et `GET /diffusion` (`seq`, `quoi`, `quand`).
-- `python server/control_room_server.py mcp [--donnees CHEMIN]` : serveur MCP local, lancé par l'application Claude. Outils : `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
+**Everything a game master tracks between two sessions, on one screen that updates itself.** Campaign Console keeps the threats, the decisions, the factions, the troops and a map of Paris in one place. A small local server holds the data, so the desktop app, a Foundry VTT module and Claude all read and write the same campaign.
 
-## Migration des artefacts
+> [!NOTE]
+> The interface is in French, and so are the server routes and tool names. The app is built for one long-running World of Darkness campaign set in Paris; the map and the act titles are tied to that setting. Python 3.10+ must be installed: the app starts the server itself.
 
-- `python tools/migrer_artefacts.py <export> [--donnees CHEMIN] [--essai] [--forcer]` : importe un export des artefacts (un fichier JSON par document) dans le fichier de données. Tout ou rien, avec une copie `avant-migration-….json`. `--essai` valide et affiche les comptes sans rien écrire ; la migration est refusée si elle supprimerait des documents absents de l'export, sauf avec `--forcer`.
-- `python tools/verifier_migration.py <export> [--donnees CHEMIN] [--avant COPIE]` : compare l'export au fichier migré, document par document ; `--avant` donne la copie d'avant la migration (code de sortie 0 : aucune différence, 1 : différences, 2 : vérification impossible).
+<table>
+  <tr>
+    <td width="33%"><img src=".github/assets/fronts.webp" alt="Fronts"><br><sub>Fronts: every threat has a heat gauge that rises with the in-game date.</sub></td>
+    <td width="33%"><img src=".github/assets/factions.webp" alt="Factions"><br><sub>Factions: who backs the Council, who is drifting away, and what would change their mind.</sub></td>
+    <td width="33%"><img src=".github/assets/forces.webp" alt="Forces"><br><sub>Forces: head counts by rank, with named characters on their seats.</sub></td>
+  </tr>
+</table>
 
-## Tracés de Paris
+<sub>All screenshots use invented demo data (<code>tools/donnees_demo.py</code>), in the « Carte du ciel » theme.</sub>
 
-`app/src/carte/paris-geo.json` contient les contours des 20 arrondissements, des 80 quartiers et de la Seine (géographie publique). Source : données ouvertes de la Ville de Paris (opendata.paris.fr), licence ODbL.
+## Features
 
-- `python tools/extraire_geo.py <page.html> <sortie.json>` : extrait ces tracés de la page « Paris occulte » (ligne `const GEO = {…};`), sans rien copier d'autre de la page. Code de sortie 1 si `GEO` est introuvable.
+- **Fronts that heat up.** Each threat carries a gauge from cold to full. It rises as the in-game date moves forward, drops when a decision or a triggered omen answers it, and never fires on its own.
+- **A map that follows the table.** Twenty districts, eighty quarters. The server works out which side holds each district from its quarters; a tie is hatched and waits for the game master to settle it. When a quarter changes hands, the home screen recolours the district live.
+- **Eight views, one keystroke each.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces. Keys `1` to `8` open a view, `0` or `Esc` goes home.
+- **Your Obsidian vault, searchable.** The Vault view searches campaign notes and renders them next to the result list.
+- **One source of truth.** A single JSON file behind a local server, with a file lock, atomic writes and dated backups. The same data is served over HTTP and as MCP tools.
+- **Two themes.** « Plan de Paris » (a staff map) and « Carte du ciel » (a star atlas), with three animation levels and support for reduced motion.
 
-## Lancer les tests
+## How it works
+
+```mermaid
+flowchart LR
+  A[Campaign Console<br>desktop app]:::coral -->|every 3 s| S[(control-room server<br>one JSON file)]:::amber
+  F[Foundry VTT module]:::sky -->|HTTP| S
+  C[Claude]:::teal -->|MCP tools| S
+  classDef coral fill:#12141a,stroke:#ff5f45,color:#f3f4f6,stroke-width:2px
+  classDef amber fill:#12141a,stroke:#ffb21e,color:#f3f4f6,stroke-width:2px
+  classDef sky fill:#12141a,stroke:#3d9bff,color:#f3f4f6,stroke-width:2px
+  classDef teal fill:#12141a,stroke:#14c8a8,color:#f3f4f6,stroke-width:2px
+```
+
+The server is the authority: clients never compute shared state on their own, they ask for it. The app polls every three seconds and redraws only what changed, so an edit made from Foundry or by Claude shows up on the home screen without a reload.
+
+## Quick start
+
+1. Install Python 3.10+, Node 24 and Rust stable (`x86_64-pc-windows-msvc`, with the Visual Studio C++ build tools and the Windows SDK).
+2. Write the invented demo campaign to a file:
+   ```
+   python tools/donnees_demo.py demo.json
+   ```
+3. Start the server on that file (the app uses port 30010 and adopts a server that is already running):
+   ```
+   python server/control_room_server.py http --donnees demo.json
+   ```
+4. Start the app:
+   ```
+   cd app
+   npm install
+   npm run tauri dev
+   ```
+
+Without `--donnees`, the server uses its default data file and starts from an empty campaign.
+
+<details>
+<summary><b>Full feature guide</b></summary>
+
+### The control-room server
+
+It keeps units, the map of Paris and the campaign (fronts, decisions, faction leaderships, crises, log, in-game date) in one JSON file. Two modes read and write that same file.
+
+- `python server/control_room_server.py http [--port 30010] [--donnees PATH]`: HTTP API on 127.0.0.1 (or double-click `start-server.cmd`). Main routes:
+  - `GET /sante`, `GET /unites`, `PUT` or `DELETE /unites/<id>`;
+  - `GET` or `PUT /carte` (only the blocks you send), `PUT` or `DELETE /carte/<bloc>/<id>` (bloc: `lieux`, `factions`, `arrondissements`, `quartiers`; `DELETE` only for `lieux` and `factions`);
+  - `GET /campagne`, `PUT` or `DELETE /campagne/<collection>/<id>`, `POST /campagne/decisions`;
+  - `POST /campagne/occupants` (body `{"occupant": {...}, "mode": "promotion"|"en_plus"}`), `POST /campagne/occupants/<id>/retirer` (`{"place": "liberer"|"supprimer"}`), `POST /campagne/occupants/<id>/deplacer` (`{"rang", "sous_groupe"}`), `POST /campagne/forces/<id>/places` (`{"sous_groupe", "rang", "delta"}`);
+  - `POST /campagne/fronts/<id>/chaleur` (`{"valeur"}` or `{"delta"}`, and `{"vitesse"}`: `arret`, `lente`, `normale`, `rapide`), `PUT /chauffe` (any of `jours_plein`, `baisse_decision`, `baisse_presage`, `pas`);
+  - `PUT /etat`, `POST /diffusion` (body `{"quoi": "carte"}`: « Montrer aux joueurs », kept in memory only) and `GET /diffusion` (`seq`, `quoi`, `quand`).
+- `python server/control_room_server.py mcp [--donnees PATH]`: local MCP server, started by the Claude app. Tools: `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
+
+### Who holds a district
+
+`GET /carte` returns `camps`: for each of the twenty districts, the side that holds it. It is computed on every read and never stored.
+
+- A side is the `groupe` of a map faction. The group `Autres` and quarters without control count for nobody.
+- The four quarters of a district are counted; a quarter without its own control takes the control of its district.
+- The side with the most quarters holds the district. On a tie, `camp` is `null` and `egalite` lists the tied sides.
+- The game master settles a tie in the district sheet of the Carte view (field `camp`). The choice only applies while that tie lasts. A client that does not send the field never erases it.
+
+### Migrating older data
+
+- `python tools/migrer_artefacts.py <export> [--donnees PATH] [--essai] [--forcer]`: imports an export (one JSON file per document) into the data file. All or nothing, with a copy named `avant-migration-….json`. `--essai` validates and prints the counts without writing; the migration is refused if it would delete documents missing from the export, unless `--forcer` is given.
+- `python tools/verifier_migration.py <export> [--donnees PATH] [--avant COPY]`: compares the export with the migrated file, document by document (exit code 0: no difference, 1: differences, 2: check impossible).
+
+### Paris outlines
+
+`app/src/carte/paris-geo.json` holds the outlines of the 20 districts, the 80 quarters and the Seine (public geography).
+
+- `python tools/extraire_geo.py <page.html> <output.json>`: extracts these outlines from a page that embeds them (line `const GEO = {…};`). Exit code 1 if `GEO` is not found.
+
+### Windows installer
+
+`cd app && npm run tauri build` writes the installer to `app/src-tauri/target/release/bundle/nsis/`. It bundles the Python server (`server/*.py`, without the tests). Python must be on the machine (`python` in the PATH, or the `CAMPAIGN_CONSOLE_PYTHON` variable).
+
+</details>
+
+## Development
 
 ```
-PYTHONUTF8=1 python -m unittest discover -s server/tests -v
+# server tests (Python standard library only)
+PYTHONUTF8=1 python -m unittest discover -s server/tests
+
+# interface tests (Vitest), from app/
+npm test
+
+# type check and production build of the interface, from app/
+npm run build
+
+# Rust core tests, from app/src-tauri/
+cargo test
+
+# regenerate the README banner
+node tools/readme-banner.mjs
 ```
 
-## Application (Tauri)
+## Credits
 
-Prérequis : Node 24, Rust stable (`x86_64-pc-windows-msvc`), outils de compilation C++ de Visual Studio et Windows SDK.
+- Outlines of Paris: open data from the City of Paris ([opendata.paris.fr](https://opendata.paris.fr)), ODbL licence.
+- Built with [Tauri](https://tauri.app), [Vite](https://vite.dev), [three.js](https://threejs.org) (relief of the Carte view) and the fonts Barlow Condensed, IM Fell English SC and Noto Sans Runic (via Fontsource).
+- Fan-made tool for a home campaign. Not affiliated with or endorsed by the publishers of World of Darkness.
 
-```
-cd app
-npm install
-npm run tauri dev     # lance l'application en développement
-npm test              # tests de l'interface (Vitest)
-cd src-tauri && cargo test   # tests du cœur Rust
-```
-
-Construire l'installateur Windows : `cd app && npm run tauri build`. Il se trouve ensuite dans `app/src-tauri/target/release/bundle/nsis/` et embarque le serveur Python (`server/*.py`, sans les tests). Python doit être installé sur le poste (`python` dans le PATH, ou la variable `CAMPAIGN_CONSOLE_PYTHON`).
+<p align="center"><sub>Made by Nave20, Game Master and student at 42 Lyon.</sub></p>
