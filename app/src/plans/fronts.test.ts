@@ -309,11 +309,51 @@ describe("plan Fronts", () => {
       const marques = ligne(zone, "fa").querySelectorAll<HTMLElement>(".marque.decision");
       expect(marques).toHaveLength(1);
       const etiquette = marques[0].getAttribute("aria-label")!;
-      expect(etiquette).toContain("18 avril 2019");
-      expect(etiquette).toContain("Première décision");
-      expect(etiquette).toContain("Seconde décision");
+      expect(etiquette).toBe("18 avril 2019 · Décisions : Première décision ; Seconde décision");
+      expect(marques[0].getAttribute("title")).toBe(etiquette);
       expect(marques[0].textContent).toContain("2");
       expect(zone.innerHTML).not.toContain("Décision orpheline");
+    });
+
+    it("frise : une marque dit sa nature", () => {
+      const { zone } = monter(essai({
+        chaleurs: { fa: 30 },
+        fronts: {
+          fa: front({ code: "FA", presages: [
+            presage({ t: "Signe tombé", fait: true, date: "2019-04-17" }),
+            presage({ t: "Signe bloqué", bloque: true, date: "2019-04-18" }),
+          ] }),
+        },
+        decisions: { d1: { date: "2019-04-19", titre: "Une décision", detail: "", analyse: "", fronts: ["fa"] } },
+      }));
+      const etiquette = (sel: string) => ligne(zone, "fa").querySelector(sel)!.getAttribute("aria-label");
+      expect(etiquette(".marque.declenche")).toBe("17 avril 2019 · Présage déclenché : Signe tombé");
+      expect(etiquette(".marque.bloque")).toBe("18 avril 2019 · Présage bloqué : Signe bloqué");
+      expect(etiquette(".marque.decision")).toBe("19 avril 2019 · Décision : Une décision");
+    });
+
+    it("front sous contrôle : jauge figée", () => {
+      const { zone } = monter(campagne({ chaleurs: { fa: 30 }, fronts: { fa: front({ code: "FA", statut: "maitrise" }) } }));
+      expect(ligne(zone, "fa").querySelector("[role=meter]")!.textContent).toContain("figée");
+    });
+
+    it("ancien serveur : ni chaleurs ni réglages", () => {
+      const c = essai();
+      delete (c as Partial<Campagne>).chaleurs;
+      delete (c as Partial<Campagne>).reglages_chauffe;
+      const { zone } = monter(c);
+      expect(ligne(zone, "fa").textContent).toContain("FA");
+      expect(zone.querySelector("[role=meter]")).toBeNull();
+      zone.querySelector<HTMLButtonElement>("[data-reglages]")!.click();
+      expect(zone.querySelector<HTMLInputElement>("[data-reglage='jours_plein']")!.value).toBe("14");
+      expect(zone.querySelector<HTMLInputElement>("[data-reglage='pas']")!.value).toBe("12");
+    });
+
+    it("bornes des champs de réglage", () => {
+      const { zone } = monter(essai());
+      zone.querySelector<HTMLButtonElement>("[data-reglages]")!.click();
+      const min = (cle: string) => zone.querySelector(`[data-reglage='${cle}']`)!.getAttribute("min");
+      expect([min("jours_plein"), min("pas"), min("baisse_decision"), min("baisse_presage")]).toEqual(["1", "1", "0", "0"]);
     });
 
     it("réglages enregistrés", async () => {

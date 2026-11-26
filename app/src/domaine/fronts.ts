@@ -1,5 +1,5 @@
 // Règles des fronts : actes, jauges de chaleur, frise des 14 derniers jours et interventions.
-import type { Campagne, Front, Presage } from "../types";
+import type { Campagne, Front, Presage, ReglagesChauffe } from "../types";
 import { ajouterJours, joursEntre } from "./dates";
 
 export const ACTES = [
@@ -31,7 +31,14 @@ export function palier(h: number): Palier {
 
 /** `null` si le front n'a pas de jauge (résolu ou perdu). */
 export function chaleurDe(c: Campagne, id: string): number | null {
-  return c.chaleurs[id] ?? null;
+  return c.chaleurs?.[id] ?? null; // un serveur resté sur l'ancien code n'envoie pas `chaleurs`
+}
+
+export const REGLAGES_DEFAUT: ReglagesChauffe = { jours_plein: 14, baisse_decision: 25, baisse_presage: 12, pas: 12 };
+
+/** Réglages de chauffe, complétés par les valeurs par défaut si le serveur ne les envoie pas. */
+export function reglagesDe(c: Campagne): ReglagesChauffe {
+  return { ...REGLAGES_DEFAUT, ...c.reglages_chauffe };
 }
 
 export function presageEnAttente(f: Front): { presage: Presage; index: number } | null {
@@ -95,7 +102,7 @@ export function marquesFrise(c: Campagne, id: string): MarqueFrise[] {
 
 export interface Intervention { date: string; texte: string }
 
-const LIBELLES: Record<MarqueFrise["type"], string> = {
+export const LIBELLES: Record<MarqueFrise["type"], string> = {
   decision: "Décision", declenche: "Présage déclenché", bloque: "Présage bloqué",
 };
 

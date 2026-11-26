@@ -3,8 +3,8 @@
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { ajouterJours, borner, DATE_MAX, DATE_MIN, dateLongue, joursEntre, moisOuDate } from "../domaine/dates";
 import {
-  acteDe, aTraiter, chaleurDe, frontsTries, interventions, JOURS_FRISE, marquesFrise, MOTS_PALIER, palier,
-  presageEnAttente, type MarqueFrise,
+  acteDe, aTraiter, chaleurDe, frontsTries, interventions, JOURS_FRISE, LIBELLES, marquesFrise, MOTS_PALIER, palier,
+  presageEnAttente, reglagesDe, type MarqueFrise,
 } from "../domaine/fronts";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
@@ -20,6 +20,8 @@ const REGLAGES: Array<[keyof ReglagesChauffe, string]> = [
   ["baisse_presage", "Baisse d'un présage déclenché"],
   ["pas", "Pas des boutons Chauffer et Baisser"],
 ];
+/** Le serveur refuse 0 pour la durée et le pas. */
+const MIN_REGLAGE: Record<keyof ReglagesChauffe, number> = { jours_plein: 1, baisse_decision: 0, baisse_presage: 0, pas: 1 };
 /** Interventions montrées dans la fiche. */
 const INTERVENTIONS_MONTREES = 5;
 
@@ -35,7 +37,7 @@ function jauge(f: Front, h: number): string {
   const n = palier(h), entier = Math.floor(h), mot = MOTS_PALIER[n];
   return `<div class="jauge n-${n}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${entier}" aria-label="Chaleur de ${esc(f.code)} : ${mot}, ${entier} %">
     <div class="barre"><i style="width:${Math.max(0, Math.min(100, h))}%"></i></div>
-    <span class="mot">${mot}${f.vitesse === "arret" ? ` <span class="a-la-main">à la main</span>` : ""}</span></div>`;
+    <span class="mot">${mot}${f.statut === "maitrise" ? ` <span class="a-la-main">figée</span>` : f.vitesse === "arret" ? ` <span class="a-la-main">à la main</span>` : ""}</span></div>`;
 }
 
 const FORMES: Record<MarqueFrise["type"], string> = { decision: "◆", declenche: "", bloque: "" };
@@ -83,7 +85,7 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
   };
 
   const reglages = (c: Campagne) => `<div class="reglages-chauffe">${REGLAGES.map(([cle, libelle]) =>
-    `<label>${libelle} <input type="number" min="0" step="1" data-reglage="${cle}" value="${esc(c.reglages_chauffe[cle])}"></label>`).join("")}
+    `<label>${libelle} <input type="number" min="${MIN_REGLAGE[cle]}" step="1" data-reglage="${cle}" value="${esc(reglagesDe(c)[cle])}"></label>`).join("")}
     <button type="button" data-enregistrer-reglages>Enregistrer</button></div>`;
 
   const lienFront = (id: string, f: Front, ou: string) =>
@@ -140,7 +142,8 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
   /** `partage` : une décision et un présage tombent le même jour, la décision monte d'un cran. */
   const marque = (id: string, f: Front, x: MarqueFrise, debut: string, partage: boolean) => {
     const date = dateLongue(ajouterJours(debut, x.jour));
-    const texte = `${date} : ${x.titres.join(" ; ")}`;
+    const nature = x.type === "decision" && x.titres.length > 1 ? "Décisions" : LIBELLES[x.type];
+    const texte = `${date} · ${nature} : ${x.titres.join(" ; ")}`;
     let classes = `marque m ${x.type}`;
     if (partage && x.type === "decision") classes += " partage";
     if (x.type === "declenche" && vientDeTomber?.startsWith(`${id}:`)) {
@@ -269,7 +272,7 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
       choisi = choisi === b.dataset.sel ? null : b.dataset.sel;
       return rendre();
     }
-    const pas = c.reglages_chauffe.pas;
+    const pas = reglagesDe(c).pas;
     if (b.dataset.chauffer) return void ecrireChaleur(() => api.reglerChaleur(b.dataset.chauffer!, { delta: pas }));
     if (b.dataset.baisser) return void ecrireChaleur(() => api.reglerChaleur(b.dataset.baisser!, { delta: -pas }));
     const id = b.dataset.front;

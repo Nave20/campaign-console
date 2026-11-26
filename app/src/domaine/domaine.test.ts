@@ -5,6 +5,7 @@ import {
 } from "./fronts";
 import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
 import { campagne, crise, front, presage, unite } from "./essai";
+import type { Campagne } from "../types";
 
 describe("dates", () => {
   it("borner et ajouter des jours", () => {
@@ -41,6 +42,14 @@ describe("fronts", () => {
     const c = campagne({ chaleurs: { fa: 42 }, fronts: { fa: front({}), fb: front({ statut: "resolu" }) } });
     expect(chaleurDe(c, "fa")).toBe(42);
     expect(chaleurDe(c, "fb")).toBeNull();
+  });
+
+  it("ancien serveur : campagne sans chaleurs", () => {
+    const c = campagne({ fronts: { fa: front({ code: "FA" }) } });
+    delete (c as Partial<Campagne>).chaleurs;
+    expect(chaleurDe(c, "fa")).toBeNull();
+    expect(aTraiter(c)).toEqual([]);
+    expect(() => resumeFronts({ c, u: null, k: null })).not.toThrow();
   });
 
   it("présage en attente", () => {
