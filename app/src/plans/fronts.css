@@ -53,9 +53,9 @@ button.lien:hover { box-shadow: none; color: var(--accent); }
 .fronts .ligne-front.n-chaud { background: color-mix(in srgb, var(--c) 6%, transparent); }
 .fronts .ligne-front.n-brulant { background: color-mix(in srgb, var(--c) 11%, transparent); }
 .fronts .ligne-front.n-plein { background: color-mix(in srgb, var(--c) 17%, transparent); }
-.fronts .ligne-front.sans-jauge, .fronts .ligne-front.entete { --c: transparent; }
+.fronts .ligne-front.sans-jauge, .fronts .ligne-front.entete-frise { --c: transparent; }
 .fronts .ligne-front.choisi { box-shadow: inset 0 0 0 1px var(--liseré); }
-.fronts .ligne-front.entete { border-top: 0; font-family: var(--police-mono); font-size: 0.7rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.06em; }
+.fronts .ligne-front.entete-frise { border-top: 0; font-family: var(--police-mono); font-size: 0.7rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.06em; }
 .fronts .ligne-front .nom { min-width: 0; }
 .fronts .ligne-front .nom .lien { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fronts .ligne-front .nom b { font-weight: 600; color: var(--c); font-family: var(--police-mono); font-size: 0.8em; margin-right: 2px; }
@@ -68,9 +68,11 @@ button.lien:hover { box-shadow: none; color: var(--accent); }
 .fronts .piste .auj { position: absolute; right: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0.7; }
 .fronts .piste .jour { position: absolute; top: 6px; font-size: 0.65rem; text-transform: none; letter-spacing: 0; white-space: nowrap; }
 .fronts .piste .jour.premier { left: 0; }
-.fronts .piste .jour.auj { right: 4px; }
+.fronts .piste .jour.libelle-auj { right: 6px; }
 .fronts .m { display: inline-block; font-size: 0.85rem; line-height: 1; }
 .fronts .piste .m { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.fronts .piste .m.declenche, .fronts .piste .m.bloque { margin-top: 7px; }
+.fronts .piste .m.decision.partage { margin-top: -7px; }
 .fronts .m.decision { color: var(--accent-2); }
 .fronts .m.decision sup { font-family: var(--police-mono); font-size: 0.6rem; color: var(--texte); margin-left: 1px; }
 .fronts .m.declenche, .fronts .m.bloque { width: 14px; height: 14px; border-radius: 50%; }

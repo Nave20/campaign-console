@@ -130,29 +130,33 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
       return `<div class="groupe">${esc(g)}</div>` + lignes.map(([id, f]) => ligneFront(c, id, f, debut)).join("");
     }).join("");
     return `<section class="tous"><div class="etiquette">Tous les fronts</div>
-      <div class="ligne-front entete"><div>Front</div><div>Chaleur</div><div>Présage en attente</div>
-        <div class="piste"><span class="jour premier">${esc(dateLongue(debut))}</span><span class="jour auj">auj.</span></div></div>
+      <div class="ligne-front entete-frise"><div>Front</div><div>Chaleur</div><div>Présage en attente</div>
+        <div class="piste"><span class="jour premier">${esc(dateLongue(debut))}</span><span class="jour libelle-auj">auj.</span></div></div>
       ${groupes}
       <div class="legende doux"><span><span class="m decision">◆</span> décision du Conseil (le chiffre : plusieurs le même jour)</span>
         <span><span class="m declenche"></span> présage déclenché</span><span><span class="m bloque"></span> présage bloqué</span></div></section>`;
   };
 
-  const marque = (id: string, f: Front, x: MarqueFrise, debut: string) => {
+  /** `partage` : une décision et un présage tombent le même jour, la décision monte d'un cran. */
+  const marque = (id: string, f: Front, x: MarqueFrise, debut: string, partage: boolean) => {
     const date = dateLongue(ajouterJours(debut, x.jour));
     const texte = `${date} : ${x.titres.join(" ; ")}`;
-    let vient = "";
+    let classes = `marque m ${x.type}`;
+    if (partage && x.type === "decision") classes += " partage";
     if (x.type === "declenche" && vientDeTomber?.startsWith(`${id}:`)) {
       const p = f.presages[Number(vientDeTomber.slice(id.length + 1))];
-      if (p?.fait && p.date && joursEntre(debut, p.date) === x.jour) vient = " vient";
+      if (p?.fait && p.date && joursEntre(debut, p.date) === x.jour) classes += " vient";
     }
-    return `<span class="marque m ${x.type}${vient}" role="img" style="left:${((x.jour + 0.5) / JOURS_FRISE) * 100}%" title="${esc(texte)}" aria-label="${esc(texte)}">${FORMES[x.type]}${x.titres.length > 1 ? `<sup>${x.titres.length}</sup>` : ""}</span>`;
+    return `<span class="${classes}" role="img" style="left:${((x.jour + 0.5) / JOURS_FRISE) * 100}%" title="${esc(texte)}" aria-label="${esc(texte)}">${FORMES[x.type]}${x.titres.length > 1 ? `<sup>${x.titres.length}</sup>` : ""}</span>`;
   };
 
   const ligneFront = (c: Campagne, id: string, f: Front, debut: string) => {
     const h = chaleurDe(c, id);
     const a = presageEnAttente(f);
     const ouvert = choisi === id;
-    const marques = marquesFrise(c, id).map((x) => marque(id, f, x, debut)).join("");
+    const liste = marquesFrise(c, id);
+    const joursPresage = new Set(liste.filter((x) => x.type !== "decision").map((x) => x.jour));
+    const marques = liste.map((x) => marque(id, f, x, debut, joursPresage.has(x.jour))).join("");
     return `<div class="ligne-front${h !== null ? ` n-${palier(h)}` : " sans-jauge"}${ouvert ? " choisi" : ""}" data-ligne="${esc(id)}">
       <div class="nom"><button type="button" class="lien" data-sel="${esc(id)}" data-ou="ligne" aria-expanded="${ouvert}"><b>${esc(f.code)}</b> ${esc(f.titre)}</button></div>
       ${h !== null ? jauge(f, h) : `<div><span class="statut">${esc(STATUTS[f.statut])}</span></div>`}
@@ -176,7 +180,7 @@ export function ouvrirFronts(zone: HTMLElement, m: Magasin, api: Api = defautApi
         <h4>Présages</h4><ol class="presages">${f.presages.map((p, i) => {
           const e = etatPresage(p, i, attente);
           return `<li class="${e}"><span class="mot-etat">${MOTS_ETAT[e]}</span> ${esc(p.t)}${p.prevu ? ` <span class="doux">(repère d'origine : ${esc(moisOuDate(p.prevu))})</span>` : ""}
-            <button type="button" class="petit" data-declencher="${i}" data-front="${esc(id)}" data-ou="fiche">${p.fait ? "Annuler" : "Déclencher"}</button>
+            <button type="button" class="petit" data-declencher="${i}" data-front="${esc(id)}" data-ou="fiche"${p.fait ? "" : ` aria-label="Déclencher ${esc(f.code)}"`}>${p.fait ? "Annuler" : "Déclencher"}</button>
             <button type="button" class="petit" data-bloquer="${i}" data-front="${esc(id)}" data-ou="fiche">${p.bloque ? "Débloquer" : "Bloquer"}</button></li>`;
         }).join("")}</ol>
       </div>
