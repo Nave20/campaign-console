@@ -53,12 +53,14 @@ function declarations(proprietes: string): { lieu: string; propriete: string; va
 
 /** Seule taille hors jetons : les numéros de la carte de Paris (Task 5), à l'échelle de la carte. */
 const TAILLE_NUMEROS_PARIS = "calc(var(--t-xs) / var(--echelle-paris))";
+/** Seconde exception : lettres et runes des anneaux, à l'échelle du cœur (repère 470). */
+const TAILLE_ANNEAUX = "calc(var(--t-xs) / var(--echelle-coeur))";
 const TAILLE_SOCLE = /^(var\(--t-(xs|sm|md|xl|affiche)\)|inherit)$/;
 
 describe("socle", () => {
   it("tailles de texte : seulement le socle", () => {
     const fautifs = declarations("font-size|font").filter(({ propriete, valeur }) => {
-      if (propriete === "font-size") return !TAILLE_SOCLE.test(valeur) && valeur !== TAILLE_NUMEROS_PARIS;
+      if (propriete === "font-size") return !TAILLE_SOCLE.test(valeur) && valeur !== TAILLE_NUMEROS_PARIS && valeur !== TAILLE_ANNEAUX;
       // Raccourci `font` : la taille est le premier élément (suivie de `/ interligne` ou de la police).
       const taille = valeur.match(/^(var\([^)]*\)|\S+?)(?=\s|\/|$)/)?.[1] ?? valeur;
       return !TAILLE_SOCLE.test(taille);

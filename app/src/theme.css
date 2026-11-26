@@ -240,6 +240,7 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 .carte-plan .touche { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
 /* Scène basse : les cartes ne gardent que le titre, le fait et les chiffres. */
 .scene.serre .carte-plan .ligne, .scene.serre .carte-plan .jauge { display: none; }
+.scene.serre .centre .date-jeu { font-size: var(--t-xl); }
 .carte-plan .ligne-forte { font-size: var(--t-md); font-weight: 600; }
 .carte-plan .ligne {
   color: var(--texte-doux);
@@ -346,13 +347,14 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .anneaux .cran { transform-origin: 50% 50%; }
 :root[data-animation="complete"] .anneaux .cran { transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1); }
 :root[data-animation="complete"] .centre .date-jeu.ecrit { animation: ecrit 0.6s ease-out; }
-.anneaux .runes { font-size: var(--t-xs); fill: var(--accent); opacity: 0.85; }
-.anneaux .vents { font-family: var(--police-titre); font-size: var(--t-xs); font-weight: 600; fill: var(--texte); text-anchor: middle; dominant-baseline: central; letter-spacing: 0.05em; }
+.scene { --echelle-coeur: 0.88; }
+.anneaux .runes { font-size: calc(var(--t-xs) / var(--echelle-coeur)); fill: var(--accent); opacity: 0.85; }
+.anneaux .vents { font-family: var(--police-titre); font-size: calc(var(--t-xs) / var(--echelle-coeur)); font-weight: 600; fill: var(--texte); text-anchor: middle; dominant-baseline: central; letter-spacing: 0.05em; }
 :root[data-theme="plan"] .anneaux .runes, :root[data-theme="ciel"] .anneaux .vents { display: none; }
 :root[data-theme="plan"] .anneaux line.cardinal { display: none; }
 @keyframes tourne-anneau { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  :root .anneaux .tourne, :root .anneaux .tourne-inverse { animation: none; }
+  :root[data-theme] .anneaux .tourne, :root[data-theme] .anneaux .tourne-inverse { animation: none; }
 }
 /* Paris dans le cœur : l'enveloppe couvre le cœur sans rien capter ; seul le dessin reçoit le clic. */
 .coeur .paris { position: absolute; inset: 0; pointer-events: none; }

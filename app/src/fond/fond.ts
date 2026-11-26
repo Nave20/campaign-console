@@ -53,16 +53,21 @@ export function fondCiel(L: number, H: number, g: Geometrie): string {
   const etoiles: [number, number, number][] = [];
   let h = cercle(g);
   for (let i = 0; i < NB_ETOILES; i++) {
-    const x = rnd() * L, y = rnd() * H, m = rnd();
+    // Coordonnées arrondies une fois : étoiles et traits coïncident.
+    const x = Math.round(rnd() * L * 10) / 10, y = Math.round(rnd() * H * 10) / 10, m = rnd();
     etoiles.push([x, y, m]);
-    h += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${m > 0.93 ? 1.5 : m > 0.7 ? 1 : 0.6}" fill="var(--texte)" fill-opacity="${(0.12 + m * 0.5).toFixed(2)}"/>`;
+    h += `<circle cx="${x}" cy="${y}" r="${m > 0.93 ? 1.5 : m > 0.7 ? 1 : 0.6}" fill="var(--texte)" fill-opacity="${(0.12 + m * 0.5).toFixed(2)}"/>`;
   }
   const vives = etoiles.filter((e) => e[2] > SEUIL_VIVE && Math.hypot(e[0] - g.cx, e[1] - g.cy) > g.r * MARGE_COEUR);
+  const tracees = new Set<string>();
   for (const e of vives) {
     const v = vives
       .filter((o) => o !== e)
       .sort((a, b) => Math.hypot(a[0] - e[0], a[1] - e[1]) - Math.hypot(b[0] - e[0], b[1] - e[1]))[0];
     if (v && Math.hypot(v[0] - e[0], v[1] - e[1]) < PORTEE_TRAIT) {
+      const cle = e[0] < v[0] || (e[0] === v[0] && e[1] < v[1]) ? `${e[0]},${e[1]}|${v[0]},${v[1]}` : `${v[0]},${v[1]}|${e[0]},${e[1]}`;
+      if (tracees.has(cle)) continue;
+      tracees.add(cle);
       h += `<line x1="${e[0]}" y1="${e[1]}" x2="${v[0]}" y2="${v[1]}" stroke="var(--accent)" stroke-opacity=".2"/>`;
     }
   }

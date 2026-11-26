@@ -37,6 +37,14 @@ describe("fondCiel", () => {
     }
   });
 
+  it("aucun trait en double", () => {
+    const traits = [...lire(fondCiel(1400, 900, G)).querySelectorAll("line")].map((t) => {
+      const a = `${t.getAttribute("x1")},${t.getAttribute("y1")}`, b = `${t.getAttribute("x2")},${t.getAttribute("y2")}`;
+      return a < b ? `${a}|${b}` : `${b}|${a}`;
+    });
+    expect(new Set(traits).size).toBe(traits.length);
+  });
+
   it("trace l'écliptique", () => {
     expect(lire(fondCiel(1400, 900, G)).querySelector("ellipse[stroke-dasharray]")).not.toBeNull();
   });

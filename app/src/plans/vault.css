@@ -58,7 +58,7 @@
 .texte-note pre { overflow-x: auto; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--liseré); border-radius: var(--rayon); }
 .texte-note .doux { color: var(--texte-doux); }
 .lien-note { border: 0; border-bottom: 1px dotted var(--accent); border-radius: 0; padding: 0; color: var(--accent); }
-.lien-note:hover { border-bottom-style: solid; }
+.lien-note:hover { border-bottom-style: solid; background: transparent; }
 
 @media (max-width: 800px) {
   .corps-vault { grid-template-columns: 1fr; grid-template-rows: minmax(120px, 30%) 1fr; }

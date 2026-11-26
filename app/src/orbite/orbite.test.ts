@@ -136,6 +136,17 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("la disposition pose --echelle-coeur", () => {
+    const o = monter(plansFactices(3));
+    const scene = document.querySelector<HTMLElement>(".scene")!;
+    Object.defineProperty(scene, "clientWidth", { value: 1400, configurable: true });
+    Object.defineProperty(scene, "clientHeight", { value: 800, configurable: true });
+    window.dispatchEvent(new Event("resize"));
+    const coeur = tailleCoeur(dispositionAccueil(3, 1400, 800), 1400, 800);
+    expect(scene.style.getPropertyValue("--echelle-coeur")).toBe(String(coeur / 470));
+    o.detruire();
+  });
+
   it("scene_serree_sous_le_seuil", () => {
     const o = monter(plansFactices(3));
     const scene = document.querySelector<HTMLElement>(".scene")!;

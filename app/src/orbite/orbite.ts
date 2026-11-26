@@ -347,6 +347,7 @@ export class Orbite {
     if (i < 0) {
       const coeur = tailleCoeur(rects, L, H);
       this.scene.style.setProperty("--taille-coeur", `${coeur}px`);
+      this.scene.style.setProperty("--echelle-coeur", String(coeur / 470));
       this.paris.taille(PART_PARIS * coeur);
     }
     this.plans.forEach((p, k) => {

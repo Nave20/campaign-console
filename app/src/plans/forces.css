@@ -54,7 +54,7 @@
 .frc-marche:hover { background: color-mix(in srgb, var(--accent-2) 12%, transparent); }
 .frc-marche.sel { background: color-mix(in srgb, var(--accent-2) 22%, transparent); outline: 1px solid var(--accent-2); }
 .frc-rang { border: 0; padding: 0; text-align: right; font-size: var(--t-xs); color: var(--texte-doux); }
-.frc-rang:hover { color: var(--texte); }
+.frc-rang:hover { color: var(--texte); background: transparent; }
 .frc-pions { display: flex; gap: 3px; flex-wrap: wrap; }
 .frc-pion { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--accent); }
 .frc-pion[data-etat="fiche"] { background: var(--accent); }
