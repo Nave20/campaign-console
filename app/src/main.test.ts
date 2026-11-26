@@ -18,13 +18,10 @@ describe("demarrer", () => {
     expect(div.querySelector("h1")?.textContent).toBe("Campaign Console");
   });
 
-  it("cadre_de_visee_decoratif", () => {
+  it("pas de cadre de visée", () => {
     const div = document.createElement("div");
     demarrer(div, { interroger: false });
-    const cadre = div.querySelector(".zone-orbite .cadre-visee");
-    expect(cadre).not.toBeNull();
-    expect(cadre!.getAttribute("aria-hidden")).toBe("true");
-    expect(cadre!.querySelectorAll("i")).toHaveLength(4);
+    expect(div.querySelector(".cadre-visee")).toBeNull();
   });
 
   it("bouton_animations_fait_le_tour", () => {

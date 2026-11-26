@@ -4,7 +4,7 @@
 .fronts .bandeau-date .date-longue { font: var(--t-md) var(--police-titre); color: var(--accent); margin-left: 6px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
 .fronts .bandeau-date .roue { margin-left: auto; }
 
-.fronts .reglages-chauffe { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-end; border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 8px 12px; background: rgba(0, 0, 0, 0.3); }
+.fronts .reglages-chauffe { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-end; border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 8px 12px; background: var(--surface-2); }
 .fronts .reglages-chauffe label { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-xs); color: var(--texte-doux); }
 .fronts .reglages-chauffe input { width: 7em; font-family: var(--police-mono); }
 
@@ -14,7 +14,7 @@
 .fronts .etiquette { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.06em; margin: 8px 0 4px; }
 
 button.lien { border: 0; padding: 0; text-align: left; color: var(--texte); text-decoration: underline dotted var(--liseré); }
-button.lien:hover { box-shadow: none; color: var(--accent); }
+button.lien:hover { background: var(--surface-3); color: var(--accent); text-decoration-style: solid; }
 
 /* Paliers de chaleur : chaque élément marqué n-<palier> porte sa teinte dans --c. */
 .fronts .n-froid { --c: var(--chaleur-froid); }
@@ -24,11 +24,11 @@ button.lien:hover { box-shadow: none; color: var(--accent); }
 .fronts .n-plein { --c: var(--chaleur-plein); }
 
 .fronts .jauge { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.fronts .jauge .barre { position: relative; flex: 1; height: 10px; min-width: 60px; border-radius: var(--rayon); background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.fronts .jauge .barre { position: relative; flex: 1; height: 10px; min-width: 60px; border-radius: var(--rayon); background: var(--surface-3); overflow: hidden; }
 .fronts .jauge .barre i { position: absolute; inset: 0 auto 0 0; background: var(--c); border-radius: var(--rayon); }
 .fronts .jauge .mot { flex: none; min-width: 62px; font-family: var(--police-mono); font-size: var(--t-xs); color: var(--c); }
 .fronts .jauge .a-la-main { color: var(--texte-doux); }
-.fronts .jauge.n-plein .barre { box-shadow: 0 0 0 1px var(--chaleur-plein), 0 0 10px color-mix(in srgb, var(--chaleur-plein) 70%, transparent); }
+.fronts .jauge.n-plein .barre { box-shadow: 0 0 0 1px var(--chaleur-plein); }
 :root[data-animation="complete"] .fronts .jauge.n-plein .barre { animation: bat 1.6s ease-in-out 3; }
 
 /* À traiter */
@@ -48,7 +48,7 @@ button.lien:hover { box-shadow: none; color: var(--accent); }
 .fronts .ligne-front {
   display: grid; grid-template-columns: 220px 150px minmax(110px, 1fr) 220px; gap: 10px; align-items: center;
   min-width: 700px; min-height: 32px; padding-left: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.05); border-left: 3px solid var(--c);
+  border-top: 1px solid var(--trait); border-left: 3px solid var(--c);
 }
 .fronts .ligne-front.n-chaud { background: color-mix(in srgb, var(--c) 6%, transparent); }
 .fronts .ligne-front.n-brulant { background: color-mix(in srgb, var(--c) 11%, transparent); }

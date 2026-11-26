@@ -2,7 +2,7 @@
 .crise.passee { opacity: 0.6; }
 .entete-crise { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .titre-crise { font: var(--t-sm) var(--police-titre); color: var(--accent-2); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
-.menace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.menace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--trait); }
 .menace .mt { font-weight: 600; }
 .menace .mm { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: var(--t-xs); color: var(--texte-doux); }
 .menace .affectes { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }

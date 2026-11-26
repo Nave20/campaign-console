@@ -2,7 +2,7 @@
 .factions h2 { font: var(--t-md) var(--police-titre); color: var(--accent); margin: 0 0 6px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
 .equilibre { border: 1px solid var(--liseré); padding: 8px 12px; }
 .equilibre p { margin: 0 0 8px; }
-.barre { display: flex; height: 14px; border-radius: var(--rayon); overflow: hidden; background: rgba(255, 255, 255, 0.08); }
+.barre { display: flex; height: 14px; border-radius: var(--rayon); overflow: hidden; background: var(--surface-3); }
 .barre .seg { display: block; height: 100%; }
 .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: var(--t-xs); color: var(--texte-doux); }
 .legende i { display: inline-block; width: 10px; height: 10px; border-radius: var(--rayon); margin-right: 5px; }
@@ -19,7 +19,7 @@
 .fcarte p { margin: 0; }
 .fcarte .k { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.05em; }
 .crans { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
-.crans span { height: 8px; border-radius: var(--rayon); background: rgba(255, 255, 255, 0.1); }
+.crans span { height: 8px; border-radius: var(--rayon); background: var(--surface-3); }
 .att-l { display: flex; justify-content: space-between; gap: 6px; font-size: var(--t-xs); color: var(--texte-doux); }
 .edition { display: flex; gap: 10px; flex-wrap: wrap; }
 .notes { display: grid; gap: 3px; font-size: var(--t-xs); color: var(--texte-doux); }

@@ -39,17 +39,8 @@
   --t-xl: 24px;
   --t-affiche: 40px;
   --rayon: 4px;
-  --lueur: none;
   --duree: 0.5s;
-  /* Décor : valeurs neutres, supprimées avec leurs usages à la tâche 3. */
-  --balayage: 0;
-  --balayage-teinte: 0%;
-  --cadre-taille: 26px;
-  --cadre-opacite: 0;
   --liseré-largeur: 38%;
-  --liseré-lueur: 0px;
-  --coin-deco: 10px;
-  --coin-deco-opacite: 0;
   /* Valeur de repli : à l'accueil, l'orbite la remplace sur .scene selon la place laissée par les cartes. */
   --taille-coeur: min(470px, 52vh, 40vw);
 }
@@ -113,20 +104,9 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: radial-gradient(ellipse at center, var(--fond-2), var(--fond) 70%);
+  background: var(--fond);
   color: var(--texte);
   font: var(--t-sm) / 1.4 var(--police-texte);
-}
-
-/* Lignes de balayage : décor pur, sous l'interface (#app est au-dessus), jamais sur les données. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: var(--balayage);
-  z-index: 0;
-  background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent) var(--balayage-teinte), transparent) 3px 4px);
 }
 
 #app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100vh; }
@@ -142,15 +122,15 @@ button {
   padding: 4px 10px;
   cursor: pointer;
 }
-button:hover { box-shadow: var(--lueur); }
+button:hover { background: var(--surface-3); }
 button.petit { padding: 1px 8px; font-size: var(--t-xs); }
 
 input, select, textarea {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--surface-2);
   border: 1px solid var(--liseré);
   border-radius: var(--rayon);
   padding: 5px 8px;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.2s;
 }
 select {
   appearance: none;
@@ -161,11 +141,10 @@ select {
   background-repeat: no-repeat;
 }
 select option { background: var(--fond-2); color: var(--texte); }
-/* Les cases à cocher et boutons radio gardent le contour de focus global : la lueur seule y serait trop faible. */
+/* Les cases à cocher et boutons radio gardent le contour de focus global : la bordure seule y serait trop faible. */
 input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 0;
   border-color: var(--accent);
-  box-shadow: var(--lueur);
 }
 
 .doux { color: var(--texte-doux); }
@@ -203,12 +182,11 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 
 .panneau {
   background: var(--panneau);
-  border: 1px solid var(--liseré);
   clip-path: polygon(var(--coin) 0, 100% 0, 100% calc(100% - var(--coin)), calc(100% - var(--coin)) 100%, 0 100%, 0 var(--coin));
-  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--cadre-carte);
 }
 
-/* Liseré lumineux et petit coin : décor sous le texte, sans pointeur. */
+/* Liseré d'accent : sous le texte, sans pointeur. */
 .panneau::before {
   content: "";
   position: absolute;
@@ -217,32 +195,10 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   width: var(--liseré-largeur);
   height: 2px;
   background: var(--accent);
-  box-shadow: 0 0 var(--liseré-lueur) var(--accent);
   pointer-events: none;
 }
-.panneau::after {
-  content: "";
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: var(--coin-deco);
-  height: var(--coin-deco);
-  border-right: 1px solid var(--accent);
-  border-bottom: 1px solid var(--accent);
-  opacity: var(--coin-deco-opacite);
-  pointer-events: none;
-}
-
 /* Un panneau dans un plan ouvert (fiche d'un front, formulaire de décision) ancre son liseré sur lui-même, pas sur la carte de l'orbite. */
 .ouvert .panneau { position: relative; }
-
-/* Cadre de visée : quatre coins, décor pur. */
-.cadre-visee { position: absolute; inset: 6px; pointer-events: none; z-index: 1; }
-.cadre-visee i { position: absolute; width: var(--cadre-taille); height: var(--cadre-taille); border: 2px solid var(--accent); opacity: var(--cadre-opacite); }
-.cadre-visee i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
-.cadre-visee i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
-.cadre-visee i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
-.cadre-visee i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
 
 .carte-plan {
   position: absolute;
@@ -252,19 +208,16 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 }
 /* Pas d'animation à la première disposition : les cartes partiraient du coin. */
 .scene.anime .carte-plan {
-  transition: left var(--duree) ease, top var(--duree) ease, width var(--duree) ease, height var(--duree) ease, border-color 0.2s, box-shadow 0.2s;
+  transition: left var(--duree) ease, top var(--duree) ease, width var(--duree) ease, height var(--duree) ease, background 0.2s, box-shadow 0.2s;
 }
 .carte-plan::before { transition: width 0.3s; }
-.carte-plan::after { transition: width 0.25s, height 0.25s, opacity 0.25s; }
 .carte-plan .touche { transition: background 0.2s, color 0.2s; }
-/* Survol et focus : bordure et lueur remplacent l'outline ; la carte du plan ouvert n'est pas concernée. */
+/* Survol et focus : fond plus clair, liseré qui s'allonge, touche en accent ; la carte du plan ouvert n'est pas concernée. */
 .carte-plan:not(.actif):is(:hover, :focus-visible) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35), inset 0 0 22px color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--surface-3);
   outline: 0;
 }
 .carte-plan:not(.actif):is(:hover, :focus-visible)::before { width: 72%; }
-.carte-plan:not(.actif):is(:hover, :focus-visible)::after { width: 18px; height: 18px; opacity: 1; }
 .carte-plan:not(.actif):is(:hover, :focus-visible) .touche { color: var(--fond); background: var(--accent); }
 .carte-plan.actif::before { width: 56%; }
 .carte-plan h2 {
@@ -292,19 +245,13 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
 
 /* ---------- allumage au lancement (classe passagère sur la racine) ---------- */
-.cadre-visee i:nth-child(1) { transform-origin: 0 0; }
-.cadre-visee i:nth-child(2) { transform-origin: 100% 0; }
-.cadre-visee i:nth-child(3) { transform-origin: 0 100%; }
-.cadre-visee i:nth-child(4) { transform-origin: 100% 100%; }
 .anneaux .naissance { transform-origin: 50% 50%; }
 @keyframes trace { from { transform: scaleX(0); } }
-@keyframes coin { from { transform: scale(0); opacity: 0; } }
 @keyframes anneau { from { opacity: 0; transform: scale(0.8) rotate(-50deg); } }
 @keyframes arrive { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.96); } }
 @keyframes ecrit { from { opacity: 0; letter-spacing: 0.35em; filter: blur(5px); color: var(--clair); } 60% { color: var(--clair); } }
 :root[data-animation="complete"] .allumage .entete::after { animation: trace 0.6s ease-out 0s both; }
 :root[data-animation="complete"] .allumage .entete > * { animation: apparait 0.5s ease-out 0.2s both; }
-:root[data-animation="complete"] .allumage .cadre-visee i { animation: coin 0.45s ease-out 0.3s both; }
 :root[data-animation="complete"] .allumage .naissance { animation: anneau 0.9s cubic-bezier(.2,.8,.2,1) 0.45s both; }
 :root[data-animation="complete"] .allumage .naissance.n2 { animation: anneau 0.9s cubic-bezier(.2,.8,.2,1) 0.6s both; }
 :root[data-animation="complete"] .allumage .centre { animation: ecrit 0.7s ease-out 1s both; }
@@ -342,7 +289,7 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 button.centre { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: var(--rayon); }
 .centre span { display: block; }
-.centre .date-jeu { font: var(--t-affiche) var(--police-titre); color: var(--accent); text-shadow: var(--lueur); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.centre .date-jeu { font: var(--t-affiche) var(--police-titre); color: var(--accent); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
 .centre .acte { font-family: var(--police-mono); color: var(--texte-doux); margin-top: 4px; }
 .plan-ouvert .centre { display: none; }
 
@@ -381,7 +328,7 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
   pointer-events: none;
 }
 .coeur.cliquable .coeur-relief { pointer-events: auto; cursor: pointer; transition: filter 0.2s; }
-.coeur.cliquable .coeur-relief:hover { filter: brightness(1.35) drop-shadow(0 0 6px var(--accent)); }
+.coeur.cliquable .coeur-relief:hover { filter: brightness(1.35); }
 
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }
@@ -393,7 +340,7 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 
 /* En fin de fichier : doit venir après les déclarations de transition qu'il coupe. */
 @media (prefers-reduced-motion: reduce) {
-  .carte-plan::before, .carte-plan::after, .carte-plan .touche,
+  .carte-plan::before, .carte-plan .touche,
   .scene.anime .carte-plan, .coeur.cliquable .coeur-relief { transition: none; }
   input, select, textarea { transition: none; }
 }
@@ -403,5 +350,5 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 :root[data-animation="aucune"] *::before,
 :root[data-animation="aucune"] *::after { animation: none !important; transition: none !important; }
 
-@keyframes eclat { 0%, 25% { color: var(--clair); text-shadow: 0 0 10px var(--clair); } }
+@keyframes eclat { 0%, 25% { color: var(--clair); } }
 :root[data-animation="complete"] .carte-plan .eclat { animation: eclat 1s ease-out; }

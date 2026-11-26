@@ -94,11 +94,19 @@ describe("socle", () => {
   });
 
   it("jetons communs définis", () => {
-    for (const v of ["--t-xs", "--t-sm", "--t-md", "--t-xl", "--t-affiche", "--rayon", "--lueur",
+    for (const v of ["--t-xs", "--t-sm", "--t-md", "--t-xl", "--t-affiche", "--rayon",
       "--camp-vampires", "--camp-mages", "--camp-garous", "--camp-technocratie", "--camp-autre"]) {
       expect(css).toContain(`${v}:`);
     }
     expect(css).toContain("--taille-base: 14px");
+  });
+
+  it("décor retiré", () => {
+    for (const motif of ["cadre-visee", "--balayage", "--coin-deco", "--lueur", "--cadre-taille", "--cadre-opacite",
+      "text-shadow", "box-shadow: inset 0 0 30px"]) {
+      const fautifs = feuilles.filter(([, texte]) => texte.includes(motif)).map(([nom]) => nom);
+      expect(fautifs, motif).toEqual([]);
+    }
   });
 
   it("plus d'ancien thème", () => {

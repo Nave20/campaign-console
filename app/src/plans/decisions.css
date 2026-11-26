@@ -17,14 +17,14 @@
 .outils input[type="search"] { flex: 1; min-width: 200px; }
 
 .date-groupe { font: var(--t-sm) var(--police-titre); color: var(--accent); margin: 10px 0 2px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
-.ligne-dec { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.ligne-dec { border-top: 1px solid var(--trait); }
 .tete-dec { width: 100%; border: 0; display: flex; gap: 10px; justify-content: space-between; align-items: center; text-align: left; padding: 6px 4px; }
-.tete-dec:hover { box-shadow: none; background: rgba(255, 255, 255, 0.04); }
+.tete-dec:hover { background: var(--surface-3); }
 .puces-dec { display: flex; gap: 4px; flex: none; }
 .puce { font-family: var(--police-mono); font-size: var(--t-xs); border: 1px solid var(--liseré); padding: 0 5px; }
 .puce.analyse { color: var(--accent-2); }
 .corps-dec { padding: 4px 8px 10px; }
-.analyse-dec { border-left: 3px solid var(--accent-2); padding-left: 8px; }
+.analyse-dec { border-left: 3px solid var(--liseré); padding-left: 8px; }
 .actions { display: flex; gap: 8px; }
 button.danger { color: var(--declenche); border-color: var(--declenche); }
 

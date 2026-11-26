@@ -3,7 +3,7 @@
 .carte-outils input[type=search] { flex: 1 1 180px; min-width: 140px; }
 .carte-statut { color: var(--ok); }
 .carte-statut:empty { display: none; }
-.carte-bandeau { border: 1px solid var(--accent-2); color: var(--accent); padding: 4px 10px; font-family: var(--police-mono); font-size: var(--t-xs); }
+.carte-bandeau { border: 1px solid var(--liseré); color: var(--accent); padding: 4px 10px; font-family: var(--police-mono); font-size: var(--t-xs); }
 .carte-resultats { border: 1px solid var(--liseré); padding: 4px 10px; }
 .carte-resultats ul, .carte-panneau ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .carte-corps { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
@@ -38,7 +38,7 @@
 .carte-panneau h3 sup { font-size: var(--t-xs); }
 .carte-plan-svg.en-pose, .carte-plan-svg.en-pose :is(path, g) { cursor: crosshair; }
 .carte-plan-svg .reperes g.provisoire.sel circle { stroke-width: 3; }
-.carte-outils button[data-poser][aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.carte-outils button[data-poser][aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--surface-3); }
 .carte-panneau button.danger { color: var(--declenche); border-color: var(--declenche); }
 .carte-panneau .factions-edition li, .carte-panneau .faction-nouvelle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .carte-panneau .factions-edition input[type=text], .carte-panneau .faction-nouvelle input[type=text] { flex: 1 1 8rem; min-width: 0; }
