@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Campagne, Force, Occupant, Personnage } from "../types";
 import {
-  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, normaliser, placesDe, rapprocher,
+  barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, nomRang, normaliser, placesDe, rapprocher,
 } from "./forces";
 import { campagne } from "./essai";
 
@@ -267,6 +267,34 @@ describe("demandeFiche", () => {
     const bande = force({ nom: "Bande d'essai", rang_nom: "Rang", rang_base: 1, sous_groupes: ["Nord"], places: { Nord: { "1": 1 } } });
     expect(demandeFiche(bande, "Nord")).toBe(
       "Bande d'essai, Nord, Rang 1 : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.",
+    );
+  });
+});
+
+// Une force qui nomme ses rangs : le rang stocké reste un ordinal, le nom est ce qu'on affiche.
+const nommee = force({
+  nom: "Lignée d'essai", groupe: "G", rang_nom: "Palier", rang_base: 1, places: { "": { "1": 2, "2": 1 } },
+  noms_rangs: { "1": "9 et plus", "2": "8", "3": "7" },
+});
+
+describe("nomRang", () => {
+  it("sans noms, un rang s'affiche par son numéro", () => {
+    expect(nomRang(force(), 4)).toBe("Arété 4");
+  });
+
+  it("avec des noms, un rang s'affiche par son nom", () => {
+    expect(nomRang(nommee, 1)).toBe("Palier 9 et plus");
+    expect(nomRang(nommee, 3)).toBe("Palier 7");
+  });
+
+  it("les segments d'une barre portent les noms des rangs", () => {
+    const libelles = barres(campagne({ forces: { f: nommee } }), "G")[0].segments.map((s) => s.libelle);
+    expect([...libelles].sort()).toEqual(["Palier 8", "Palier 9 et plus"]);
+  });
+
+  it("la demande de fiche nomme le rang de base", () => {
+    expect(demandeFiche(nommee, "")).toBe(
+      "Lignée d'essai, Palier 9 et plus : crée dans la vault une fiche de PNJ de la campagne, avec une description de base.",
     );
   });
 });

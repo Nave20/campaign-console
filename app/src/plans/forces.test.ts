@@ -39,12 +39,17 @@ const FORCES: Record<string, Force> = {
     nom: "Clan d'ailleurs", groupe: "Groupe B", rang_nom: "Rang", rang_base: 1, ordre: 4, sous_groupes: ["Nord", "Sud"],
     places: { Nord: { "1": 2 }, Sud: { "1": 1 } },
   }),
+  lignee: force({
+    nom: "Lignée d'ailleurs", groupe: "Groupe B", rang_nom: "Palier", rang_base: 1, ordre: 5,
+    places: { "": { "1": 2, "2": 1 } }, noms_rangs: { "1": "9 et plus", "2": "8", "3": "7" },
+  }),
 };
 
 const OCCUPANTS: Record<string, Occupant> = {
   o1: occupant({ sous_groupe: "Aube", rang: 4, nom: "Iris Témoin", note: "Fiches/Iris.md", role: "Doyenne" }),
   o2: occupant({ sous_groupe: "Aube", rang: 3, nom: "", nature: "redempteur" }),
   o3: occupant({ sous_groupe: "Crépuscule", rang: 3, nom: "Paul Exemple", nature: "pj" }),
+  o4: occupant({ force: "lignee", rang: 2, nom: "Ada Lignée" }),
 };
 
 const PERSONNAGES: Personnage[] = [
@@ -508,6 +513,56 @@ describe("plan Forces", () => {
       rang(zone, 1).click();
       bouton(zone, "Fiches non placées").click();
       expect(texte(zone).toLowerCase()).not.toMatch(/mages|maison/);
+    });
+  });
+
+  describe("une force qui nomme ses rangs", () => {
+    async function lignee() {
+      const r = monter();
+      await attendre();
+      bouton(r.zone, "Groupe B").click();
+      bouton(r.zone, "Lignée d'ailleurs").click();
+      return r;
+    }
+
+    it("la pyramide affiche les noms, du plus puissant au moins puissant", async () => {
+      const { zone } = await lignee();
+      expect([...zone.querySelectorAll(".frc-rang")].map((b) => b.textContent)).toEqual(["Palier 8", "Palier 9 et plus"]);
+    });
+
+    it("la liste d'un rang porte son nom", async () => {
+      const { zone } = await lignee();
+      rang(zone, 2).click();
+      expect(zone.querySelector(".frc-liste h3")!.textContent).toBe("Palier 8");
+      expect(texte(zone.querySelector(".frc-liste") as HTMLElement)).toContain("Ada Lignée");
+    });
+
+    it("la barre nomme ses segments", async () => {
+      const { zone } = await lignee();
+      const titres = [...bouton(zone, "Lignée d'ailleurs").querySelectorAll<HTMLElement>(".frc-seg")].map((s) => s.title);
+      expect([...titres].sort()).toEqual(["Palier 8", "Palier 9 et plus"]);
+    });
+
+    it("le formulaire propose les rangs par leur nom et envoie le rang stocké", async () => {
+      const { zone, api } = await lignee();
+      rang(zone, 1).click();
+      bouton(zone, "Ajouter un nom").click();
+      const sel = champ<HTMLSelectElement>(zone, "rang");
+      expect(sel.tagName).toBe("SELECT");
+      expect([...sel.options].map((o) => [o.value, o.textContent])).toEqual([["3", "Palier 7"], ["2", "Palier 8"], ["1", "Palier 9 et plus"]]);
+      expect(sel.value).toBe("1");
+      saisir(champ(zone, "nom"), "Nouvelle Lignée");
+      saisir(champ<HTMLSelectElement>(zone, "rang"), "3");
+      bouton(zone, "Enregistrer").click();
+      await attendre();
+      expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "lignee", rang: 3, nom: "Nouvelle Lignée" }), "promotion");
+    });
+
+    it("les boutons de places nomment le rang", async () => {
+      const { zone } = await lignee();
+      bouton(zone, "Modifier les places").click();
+      expect(parLabel(zone, "Une place de plus : Palier 8")).not.toBeNull();
+      expect(parLabel(zone, "Une place de moins : Palier 9 et plus")).not.toBeNull();
     });
   });
 
