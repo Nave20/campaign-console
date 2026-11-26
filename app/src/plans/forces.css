@@ -25,9 +25,10 @@
 .frc-nom { text-align: right; }
 .frc-segments { display: flex; gap: 2px; height: 20px; }
 .frc-seg { display: flex; align-items: center; justify-content: center; min-width: 4px; border-radius: var(--rayon); font-size: var(--t-xs); color: var(--texte); }
-.frc-seg[data-i="0"] { background: var(--accent); color: var(--fond); }
-.frc-seg[data-i="1"] { background: var(--accent-2); }
-.frc-seg[data-i="2"] { background: color-mix(in srgb, var(--accent-2) 45%, var(--fond)); }
+/* Trois rangs, trois teintes neutres (jamais l'accent : en thème plan il vaut le texte). */
+.frc-seg[data-i="0"] { background: var(--texte); color: var(--fond); }
+.frc-seg[data-i="1"] { background: var(--texte-doux); color: var(--fond); }
+.frc-seg[data-i="2"] { background: var(--surface-3); color: var(--texte); }
 .frc-chiffres { font-size: var(--t-xs); color: var(--texte-doux); white-space: nowrap; }
 .frc-chiffres small { font-size: var(--t-xs); }
 
@@ -59,7 +60,8 @@
 .frc-pion { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--accent); }
 .frc-pion[data-etat="fiche"] { background: var(--accent); }
 .frc-pion[data-etat="afaire"] { border-style: dashed; }
-.frc-pion[data-etat="redemp"] { background: var(--accent-2); border-color: var(--accent-2); }
+/* Rédempteur : un anneau (centre vide, bordure épaisse), distinct du rond plein par la forme. */
+.frc-pion[data-etat="redemp"] { background: var(--fond); border: 4px solid var(--accent); }
 .frc-pion[data-etat="introuvable"] { border-color: var(--alerte); border-style: dotted; }
 .frc-pion[data-etat="libre"] { border-color: var(--bloque); }
 .frc-compte { font-size: var(--t-xs); color: var(--texte-doux); white-space: nowrap; }
@@ -69,8 +71,8 @@
 /* Liste d'un rang */
 .frc-perso { border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 5px 10px; margin: 4px 0; }
 .frc-perso-tete { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-.frc-lien { color: var(--accent); text-decoration: none; }
-.frc-lien:hover { text-decoration: underline; }
+.frc-lien { color: var(--accent); text-decoration: underline dotted var(--liseré); }
+.frc-lien:hover { text-decoration-style: solid; }
 .frc-sans { color: var(--texte-doux); font-style: italic; }
 .frc-tag { font-size: var(--t-xs); color: var(--texte-doux); flex: 1; }
 .frc-boutons, .frc-retrait, .frc-actions { display: flex; gap: 4px; flex-wrap: wrap; }

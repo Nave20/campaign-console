@@ -8,6 +8,9 @@ afterEach(() => {
   document.documentElement.dataset.theme = "plan";
 });
 
+/** Laisse passer une image d'animation (requestAnimationFrame) et la file des mutations. */
+const image = () => new Promise<void>((r) => setTimeout(r, 50));
+
 function lire(s: string): Document {
   return new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${s}</svg>`, "image/svg+xml");
 }
@@ -81,35 +84,66 @@ describe("Fond", () => {
     fond.detruire();
   });
 
+  it("regroupe les redessins : un seul par image, au plus tard demandé", () => {
+    const rappels: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => rappels.push(f));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const fond = new Fond(document.body);
+    rappels.splice(0).forEach((f) => f(0));
+    const svg = document.body.querySelector("svg.fond")!;
+    fond.maj(G);
+    fond.maj({ ...G, cx: 300 });
+    window.dispatchEvent(new Event("resize"));
+    expect(rappels.length).toBe(1);
+    rappels.splice(0).forEach((f) => f(0));
+    expect(svg.querySelector(`circle[r="${G.r}"]`)!.getAttribute("cx")).toBe("300");
+    fond.detruire();
+    vi.unstubAllGlobals();
+  });
+
+  it("detruire annule le redessin en attente", () => {
+    const annule = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", () => 42);
+    vi.stubGlobal("cancelAnimationFrame", annule);
+    const fond = new Fond(document.body);
+    fond.maj(G);
+    fond.detruire();
+    expect(annule).toHaveBeenCalledWith(42);
+    vi.unstubAllGlobals();
+  });
+
   it("redessine au changement de thème", async () => {
     document.documentElement.dataset.theme = "plan";
     const fond = new Fond(document.body);
     fond.maj(G);
+    await image();
     const svg = document.body.querySelector("svg.fond")!;
     expect(svg.querySelectorAll("path").length).toBe(101);
     document.documentElement.dataset.theme = "ciel";
-    await Promise.resolve();
-    await new Promise((r) => setTimeout(r, 0));
+    await image();
     expect(svg.querySelectorAll("circle[fill-opacity]").length).toBe(520);
     fond.detruire();
   });
 
-  it("maj pose la lumière sur le centre", () => {
+  it("maj pose la lumière sur le centre", async () => {
     const fond = new Fond(document.body);
     fond.maj(G);
+    await image();
     const l = document.body.querySelector<HTMLElement>(".lumiere")!;
     expect(l.style.getPropertyValue("--cx")).toBe("700px");
     expect(l.style.getPropertyValue("--cy")).toBe("450px");
     fond.detruire();
   });
 
-  it("redessine au redimensionnement", () => {
+  it("redessine au redimensionnement", async () => {
     const fond = new Fond(document.body);
     fond.maj(G);
+    await image();
     const svg = document.body.querySelector("svg.fond")!;
     const avant = svg.innerHTML;
     vi.stubGlobal("innerWidth", 1000);
     window.dispatchEvent(new Event("resize"));
+    await image();
     expect(svg.innerHTML).not.toBe(avant);
     vi.unstubAllGlobals();
     fond.detruire();
@@ -124,7 +158,7 @@ describe("Fond", () => {
     expect(document.body.querySelector(".lumiere")).toBeNull();
     expect(retrait).toHaveBeenCalledWith("resize", expect.any(Function));
     document.documentElement.dataset.theme = "ciel";
-    await new Promise((r) => setTimeout(r, 0));
+    await image();
     expect(document.body.querySelector("svg.fond")).toBeNull();
     retrait.mockRestore();
   });

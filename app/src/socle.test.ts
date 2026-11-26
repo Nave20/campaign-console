@@ -76,6 +76,15 @@ describe("socle", () => {
     expect(fautifs, `${fautifs.length} déclaration(s) fautive(s)`).toEqual([]);
   });
 
+  it("résumé d'une carte : ses règles ne touchent pas le plan ouvert", () => {
+    const sansCommentaires = css.replace(/\/\*[^]*?\*\//g, "");
+    const selecteurs = sansCommentaires.split("}").map((m) => m.split("{")).filter((p) => p.length === 2)
+      .flatMap(([sel]) => sel.split(",").map((x) => x.trim()));
+    const concernes = selecteurs.filter((x) => /\.carte-plan/.test(x) && /\.(jauge|ligne|ligne-forte|chiffres|pastille-alerte)(?![w-])/.test(x));
+    expect(concernes.length).toBeGreaterThan(0);
+    for (const x of concernes) expect(x, x).toMatch(/\.reduit(?![w-])/);
+  });
+
   it("chiffres alignés", () => {
     for (const classe of ["mono", "chiffres"]) {
       const re = new RegExp(`\\.${classe}(?![\\w-])[^{}]*\\{([^}]*)\\}`, "g");

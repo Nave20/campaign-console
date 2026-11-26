@@ -1,5 +1,4 @@
 // Point d'entrée de l'interface : en-tête (titre, voyant, thème) et orbite des plans.
-import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/im-fell-english-sc";
 import "@fontsource/noto-sans-runic";

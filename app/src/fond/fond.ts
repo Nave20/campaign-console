@@ -79,7 +79,8 @@ export class Fond {
   private readonly svg: SVGSVGElement;
   private readonly lumiere: HTMLDivElement;
   private readonly observateur: MutationObserver;
-  private readonly surTaille = () => this.dessiner();
+  private readonly surTaille = () => this.demander();
+  private demande: number | null = null;
   private g: Geometrie | null = null;
 
   constructor(hote: HTMLElement) {
@@ -91,21 +92,32 @@ export class Fond {
     this.lumiere.setAttribute("aria-hidden", "true");
     hote.prepend(this.svg, this.lumiere);
     window.addEventListener("resize", this.surTaille);
-    this.observateur = new MutationObserver(() => this.dessiner());
+    this.observateur = new MutationObserver(() => this.demander());
     this.observateur.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     this.dessiner();
   }
 
   maj(g: Geometrie): void {
     this.g = g;
-    this.dessiner();
+    this.demander();
   }
 
   detruire(): void {
+    if (this.demande !== null) cancelAnimationFrame(this.demande);
+    this.demande = null;
     window.removeEventListener("resize", this.surTaille);
     this.observateur.disconnect();
     this.svg.remove();
     this.lumiere.remove();
+  }
+
+  /** Un seul redessin par image : maj, resize et changement de thème se regroupent, la dernière géométrie gagne. */
+  private demander(): void {
+    if (this.demande !== null) return;
+    this.demande = requestAnimationFrame(() => {
+      this.demande = null;
+      this.dessiner();
+    });
   }
 
   private dessiner(): void {
