@@ -280,7 +280,7 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
 :root[data-animation="complete"] .allumage .naissance.n2 { animation: anneau 0.9s cubic-bezier(.2,.8,.2,1) 0.6s both; }
 :root[data-animation="complete"] .allumage .centre { animation: ecrit 0.7s ease-out 1s both; }
 :root[data-animation="complete"] .allumage .carte-plan { animation: arrive 0.45s ease-out calc(0.9s + var(--n) * 0.09s) both; }
-:root[data-animation="complete"] .allumage .coeur-relief { animation: apparait 0.6s ease-out 1.1s both; }
+:root[data-animation="complete"] .allumage .paris { animation: apparait 0.6s ease-out 1.1s both; }
 
 .scene.anime .carte-plan h2 { transition: font-size var(--duree) ease; }
 /* Le résumé reste le temps de s'effacer ; au retrait de la classe, la règle de repos (display: none) reprend. */
@@ -317,10 +317,10 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .centre .acte { font-family: var(--police-mono); color: var(--texte-doux); margin-top: 4px; }
 .plan-ouvert .centre { display: none; }
 
-/* Cœur : anneaux et relief sous la date, jamais sur les données. */
-/* La date occupe le haut du cœur (vers 20 % de sa hauteur) ; le relief commence plus bas. Sans cœur, elle reste centrée. */
+/* Cœur : anneaux et Paris, la date par-dessus, jamais sur les données. */
+/* Positions en parts de la taille du cœur : date à 14 % du haut, Paris de 8 % à 92 % en largeur dès 31,5 %, légende à 79,5 %. */
 .centre { z-index: 1; }
-.coeur + .centre { top: calc(50% - var(--taille-coeur) * 0.3); }
+.coeur + .centre { top: calc(50% - var(--taille-coeur) * 0.36); transform: translate(-50%, 0); }
 .coeur {
   position: absolute;
   left: 50%;
@@ -332,27 +332,27 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 }
 .plan-ouvert .coeur { display: none; }
 .anneaux { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.anneaux .tourne { transform-origin: 50% 50%; animation: tourne-anneau 70s linear infinite; }
-.anneaux .tourne-inverse { transform-origin: 50% 50%; animation: tourne-anneau 110s linear infinite reverse; }
+.anneaux .tourne, .anneaux .tourne-inverse { transform-origin: 50% 50%; }
+/* Rotation : thème ciel et animations complètes seulement ; le plan reste immobile. */
+:root[data-theme="ciel"][data-animation="complete"] .anneaux .tourne { animation: tourne-anneau 70s linear infinite; }
+:root[data-theme="ciel"][data-animation="complete"] .anneaux .tourne-inverse { animation: tourne-anneau 110s linear infinite reverse; }
 .anneaux .cran { transform-origin: 50% 50%; }
 :root[data-animation="complete"] .anneaux .cran { transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1); }
 :root[data-animation="complete"] .centre .date-jeu.ecrit { animation: ecrit 0.6s ease-out; }
-.anneaux .runes { font-size: var(--t-sm); fill: var(--accent); opacity: 0.85; }
+.anneaux .runes { font-size: var(--t-xs); fill: var(--accent); opacity: 0.85; }
+.anneaux .vents { font-family: var(--police-titre); font-size: var(--t-xs); font-weight: 600; fill: var(--texte); text-anchor: middle; dominant-baseline: central; letter-spacing: 0.05em; }
+:root[data-theme="plan"] .anneaux .runes, :root[data-theme="ciel"] .anneaux .vents { display: none; }
+:root[data-theme="plan"] .anneaux line.cardinal { display: none; }
 @keyframes tourne-anneau { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .anneaux .tourne, .anneaux .tourne-inverse { animation: none; }
+  :root .anneaux .tourne, :root .anneaux .tourne-inverse { animation: none; }
 }
-/* Taille fixe : le relief observe sa boîte, une hauteur automatique créerait une boucle. */
-.coeur-relief {
-  position: absolute;
-  left: 5.5%;
-  top: 32%;
-  width: 89%;
-  height: 52%;
-  pointer-events: none;
-}
-.coeur.cliquable .coeur-relief { pointer-events: auto; cursor: pointer; transition: filter 0.2s; }
-.coeur.cliquable .coeur-relief:hover { filter: brightness(1.35); }
+/* Paris dans le cœur : l'enveloppe couvre le cœur sans rien capter ; seul le dessin reçoit le clic. */
+.coeur .paris { position: absolute; inset: 0; pointer-events: none; }
+.coeur .paris svg { position: absolute; left: 8%; top: 31.5%; width: 84%; height: auto; }
+.coeur .paris .legende { position: absolute; left: 0; right: 0; top: 79.5%; margin-top: 0; }
+.coeur.cliquable .paris svg { pointer-events: auto; cursor: pointer; }
+.coeur.cliquable .paris svg:hover path.arr { fill-opacity: calc(var(--carte-plein) + 0.16); }
 
 .bouton-accueil { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: none; }
 .plan-ouvert .bouton-accueil { display: block; }
@@ -365,7 +365,7 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 /* En fin de fichier : doit venir après les déclarations de transition qu'il coupe. */
 @media (prefers-reduced-motion: reduce) {
   .carte-plan::before, .carte-plan .touche,
-  .scene.anime .carte-plan, .coeur.cliquable .coeur-relief { transition: none; }
+  .scene.anime .carte-plan { transition: none; }
   input, select, textarea { transition: none; }
 }
 

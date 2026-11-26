@@ -6,7 +6,6 @@ import "@fontsource/noto-sans-runic";
 import "./theme.css";
 import { ecouterSysteme, lireChoix, NIVEAUX, niveau, poserChoix, suivreMouvement, systemeReduit, type Niveau } from "./mouvement";
 import { Magasin } from "./magasin";
-import { creerRelief } from "./holo/relief";
 import { Orbite } from "./orbite/orbite";
 import { PLANS } from "./plans";
 import { Voyant, type PontTauri } from "./voyant";
@@ -79,7 +78,7 @@ export function demarrer(racine: HTMLElement, options: Options = {}): void {
   const zone = document.createElement("div");
   zone.className = "zone-orbite";
   racine.append(zone);
-  new Orbite(zone, PLANS, magasin, { centre: "carte", relief: creerRelief });
+  new Orbite(zone, PLANS, magasin, { centre: "carte" });
   if (niveau() === "complete" && !document.hidden) {
     racine.classList.add("allumage");
     setTimeout(() => racine.classList.remove("allumage"), DUREE_ALLUMAGE_MS);

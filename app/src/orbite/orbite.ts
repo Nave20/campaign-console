@@ -1,13 +1,12 @@
 // Navigation en orbite : les plans en anneau autour du centre ; un plan ouvert glisse au centre, les autres se rangent sur les bords.
-import { construireScene } from "../holo/scene";
-import type { FabriqueRelief, Relief } from "../holo/relief";
 import { acteDe } from "../domaine/fronts";
 import { dateLongue, joursEntre } from "../domaine/dates";
 import { rejouer } from "../mouvement";
 import type { Magasin } from "../magasin";
 import { esc, estChamp } from "../outils";
 import type { Plan } from "../plans";
-import { angleCarte, dispositionAccueil, dispositionOuverte, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
+import { angleCarte, dispositionAccueil, dispositionOuverte, rayonAccueil, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
+import { Paris } from "./paris";
 
 /** Touches 1 à 9 : les neuf premiers plans de la liste. */
 const TOUCHES_MAX = 9;
@@ -22,26 +21,29 @@ export const DUREE_ECRIT_MS = 600;
 export const DUREE_ECLAT_MS = 1000;
 const ID_DECISIONS = "decisions";
 const NS = "http://www.w3.org/2000/svg";
+/** Part de la taille du cœur occupée par la largeur de Paris. */
+const PART_PARIS = 0.84;
 const RUNES = "ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ ᛗ ᛚ ᛜ ᛞ ᛟ ᛫ ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ ᛖ";
 
-/** Graduations : 72 traits, un long toutes les six. */
+/** Graduations : 72 traits, un long toutes les six ; les quatre cardinaux portent la classe `cardinal` (le thème plan les remplace par des lettres). */
 function graduations(): string {
   return Array.from({ length: 72 }, (_, i) => {
     const a = (i * 5 * Math.PI) / 180, r1 = 219, r2 = i % 6 ? 224 : 212;
     const f = (n: number) => n.toFixed(2);
-    return `<line x1="${f(235 + r1 * Math.cos(a))}" y1="${f(235 + r1 * Math.sin(a))}" x2="${f(235 + r2 * Math.cos(a))}" y2="${f(235 + r2 * Math.sin(a))}" stroke="var(--accent)" opacity=".55"/>`;
+    return `<line${i % 18 === 0 ? ' class="cardinal"' : ""} x1="${f(235 + r1 * Math.cos(a))}" y1="${f(235 + r1 * Math.sin(a))}" x2="${f(235 + r2 * Math.cos(a))}" y2="${f(235 + r2 * Math.sin(a))}" stroke="var(--accent)" opacity=".55"/>`;
   }).join("");
 }
 
-/** Anneaux décoratifs du centre (SVG, tournent en CSS). */
+/** Anneaux décoratifs du centre (SVG) : le CSS montre les runes qui tournent (ciel) ou les lettres N E S O fixes (plan). */
 function anneauxSvg(): SVGSVGElement {
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("class", "anneaux");
   svg.setAttribute("viewBox", "0 0 470 470");
   svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = `<g class="naissance"><g class="tourne"><circle cx="235" cy="235" r="228" fill="none" stroke="var(--trait)" stroke-dasharray="2 6"/>${graduations()}</g></g>`
-    + `<g class="naissance n2"><g class="cran"><g class="tourne-inverse"><circle cx="235" cy="235" r="206" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="70 18 8 18" opacity=".55"/>`
-    + `<path id="chemin-runes" d="M235,45 a190,190 0 1,1 -0.1,0" fill="none"/>`
+  svg.innerHTML = `<g class="naissance"><g class="tourne"><circle cx="235" cy="235" r="228" fill="none" stroke="var(--trait)" stroke-dasharray="2 6"/><g class="graduations">${graduations()}</g></g>`
+    + `<g class="vents"><text x="235" y="20">N</text><text x="450" y="235">E</text><text x="235" y="450">S</text><text x="20" y="235">O</text></g></g>`
+    + `<g class="naissance n2"><g class="cran"><g class="tourne-inverse">`
+    + `<path id="chemin-runes" d="M235,21 a214,214 0 1,1 -0.1,0" fill="none"/>`
     + `<text class="runes"><textPath href="#chemin-runes">${RUNES}</textPath></text></g></g></g>`;
   return svg;
 }
@@ -55,8 +57,8 @@ export class Orbite {
   private nettoyer: (() => void) | null = null;
   private finAbonnement: () => void;
   private observateur: ResizeObserver | null = null;
-  private coeur: HTMLElement | null = null;
-  private relief: Relief | null = null;
+  private coeur: HTMLElement;
+  private paris = new Paris();
   private minuterieOuverture: ReturnType<typeof setTimeout> | null = null;
   private minuterieEcrit: ReturnType<typeof setTimeout> | null = null;
   private htmlCentre = "";
@@ -67,8 +69,10 @@ export class Orbite {
   private derniereVersion: number | null | undefined = undefined;
   private surTouche = (e: KeyboardEvent) => this.touche(e);
   private surRedim = () => this.disposer();
+  private surGeometrie: ((g: { cx: number; cy: number; r: number }) => void) | undefined;
 
-  constructor(private racine: HTMLElement, private plans: Plan[], private magasin: Magasin, options: { centre?: string; relief?: FabriqueRelief } = {}) {
+  constructor(private racine: HTMLElement, private plans: Plan[], private magasin: Magasin, options: { centre?: string; surGeometrie?: (g: { cx: number; cy: number; r: number }) => void } = {}) {
+    this.surGeometrie = options.surGeometrie;
     this.scene = document.createElement("div");
     this.scene.className = "scene";
     this.scene.setAttribute("role", "list");
@@ -89,8 +93,16 @@ export class Orbite {
       this.contenuCentre = this.centre;
     }
     this.centre.className = "centre";
-    if (options.relief) this.creerCoeur(options.relief, ouvrable ? () => this.ouvrir(idCentre) : null);
-    this.scene.append(this.centre);
+    // Anneaux et Paris, sous le bouton du centre. Un clic sur Paris ouvre le plan du centre (à la souris ; au clavier, le bouton de la date).
+    this.coeur = document.createElement("div");
+    this.coeur.className = "coeur";
+    this.coeur.setAttribute("aria-hidden", "true");
+    if (ouvrable) {
+      this.coeur.classList.add("cliquable");
+      this.paris.el.addEventListener("click", () => this.ouvrir(idCentre));
+    }
+    this.coeur.append(anneauxSvg(), this.paris.el);
+    this.scene.append(this.coeur, this.centre);
 
     const accueil = document.createElement("button");
     accueil.type = "button";
@@ -139,7 +151,6 @@ export class Orbite {
     if (!plan || this.actif === id) return;
     this.fermerZone();
     this.actif = id;
-    this.relief?.pause(true);
     this.racine.classList.add("plan-ouvert");
     const carteOuverte = this.cartes.get(id)!;
     // Place du résumé avant l'ouverture : il s'y efface au lieu de remonter sur le titre.
@@ -164,11 +175,10 @@ export class Orbite {
     if (this.actif === null) return;
     this.fermerZone();
     this.actif = null;
-    this.relief?.pause(false);
     this.racine.classList.remove("plan-ouvert");
     for (const carte of this.cartes.values()) carte.classList.remove("actif");
     this.retirerOuverture();
-    this.majRelief(); // la carte a pu changer pendant l'ouverture d'un plan
+    this.majParis(); // la carte a pu changer pendant l'ouverture d'un plan
     this.majDate();
     this.disposer();
   }
@@ -181,8 +191,7 @@ export class Orbite {
     this.minuteriesEclat.clear();
     this.fermerZone();
     this.finAbonnement();
-    this.relief?.detruire();
-    this.relief = null;
+    this.paris.detruire();
     document.removeEventListener("keydown", this.surTouche);
     this.observateur?.disconnect();
     window.removeEventListener("resize", this.surRedim);
@@ -190,58 +199,16 @@ export class Orbite {
   }
 
   /**
-   * Anneaux et relief, sous le bouton du centre ; sans WebGL (fabrique nulle), seule la date reste.
-   * Un clic sur le relief ouvre la carte (à la souris ; au clavier, le bouton de la date fait de même).
-   */
-  private creerCoeur(fabrique: FabriqueRelief, surClic: (() => void) | null) {
-    const coeur = document.createElement("div");
-    coeur.className = "coeur";
-    coeur.setAttribute("aria-hidden", "true");
-    const boite = document.createElement("div");
-    boite.className = "coeur-relief";
-    if (surClic) {
-      coeur.classList.add("cliquable");
-      boite.addEventListener("click", surClic);
-    }
-    coeur.append(anneauxSvg(), boite);
-    this.scene.append(coeur);
-    this.coeur = coeur;
-    let perdu = false;
-    let relief: Relief | null = null;
-    try {
-      relief = fabrique(boite, { mode: "centre", surPerte: () => { perdu = true; this.retirerCoeur(); } });
-    } catch {
-      relief = null; // une fabrique qui lève vaut un retour null
-    }
-    if (perdu) { relief?.detruire(); return; } // perte signalée pendant la fabrique : le relief renvoyé est détruit
-    if (!relief) { this.retirerCoeur(); return; }
-    this.relief = relief;
-    this.majRelief();
-  }
-
-  private retirerCoeur() {
-    this.relief?.detruire();
-    this.relief = null;
-    this.coeur?.remove();
-    this.coeur = null;
-  }
-
-  /**
-   * Une mise à jour du relief seulement quand la version de la carte a changé (le magasin renvoie un nouvel objet
+   * Une mise à jour de Paris seulement quand la version de la carte a changé (le magasin renvoie un nouvel objet
    * à chaque interrogation). Aucune mise à jour tant qu'un plan est ouvert : `accueil()` rattrape.
-   * Une exception de `maj` vaut une perte : le relief est retiré, les résumés restent rendus.
    */
-  private majRelief() {
-    if (!this.relief || this.actif !== null) return;
+  private majParis() {
+    if (this.actif !== null) return;
     const k = this.magasin.carte;
     const v = k ? k.version : null;
     if (v === this.derniereVersion) return;
     this.derniereVersion = v;
-    try {
-      this.relief.maj(construireScene(k, "aucun")); // sans colonnes des lieux : le centre reste lisible
-    } catch {
-      this.retirerCoeur();
-    }
+    this.paris.maj(k);
   }
 
   /** Classe passagère : retirée par minuterie, car les plans reconstruisent leur racine à chaque mise à jour. */
@@ -291,7 +258,7 @@ export class Orbite {
   }
 
   private rendreReduits() {
-    this.majRelief();
+    this.majParis();
     const d = this.donnees();
     const pret = this.magasin.campagne !== null && this.magasin.erreur === null;
     for (const p of this.plans) this.rendreResume(p, d, pret);
@@ -363,7 +330,7 @@ export class Orbite {
       rejouer(el, "ecrit");
       this.minuterieEcrit = setTimeout(() => { el.classList.remove("ecrit"); this.minuterieEcrit = null; }, DUREE_ECRIT_MS);
     }
-    const cran = this.coeur?.querySelector<SVGGElement>(".cran");
+    const cran = this.coeur.querySelector<SVGGElement>(".cran");
     if (cran) {
       const jours = Math.max(-CRAN_JOURS_MAX, Math.min(CRAN_JOURS_MAX, joursEntre(avant, d)));
       this.rotationCran += CRAN_DEGRES * jours;
@@ -377,7 +344,11 @@ export class Orbite {
     const i = this.plans.findIndex((p) => p.id === this.actif);
     this.scene.classList.toggle("serre", H < SEUIL_SERRE);
     const rects: Rect[] = i < 0 ? dispositionAccueil(n, L, H) : dispositionOuverte(n, i, L, H);
-    if (i < 0) this.scene.style.setProperty("--taille-coeur", `${tailleCoeur(rects, L, H)}px`);
+    if (i < 0) {
+      const coeur = tailleCoeur(rects, L, H);
+      this.scene.style.setProperty("--taille-coeur", `${coeur}px`);
+      this.paris.taille(PART_PARIS * coeur);
+    }
     this.plans.forEach((p, k) => {
       const r = rects[k], s = this.cartes.get(p.id)!.style;
       s.left = `${r.x}px`;
@@ -385,5 +356,9 @@ export class Orbite {
       s.width = `${r.l}px`;
       s.height = `${r.h}px`;
     });
+    if (i < 0 && this.surGeometrie) {
+      const boite = this.scene.getBoundingClientRect();
+      this.surGeometrie({ cx: boite.left + L / 2, cy: boite.top + H / 2, r: rayonAccueil(n, L, H) });
+    }
   }
 }

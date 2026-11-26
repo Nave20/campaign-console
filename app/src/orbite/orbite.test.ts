@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GEO } from "../domaine/carte";
-import { campagne, carte, lieu, quartier, unite } from "../domaine/essai";
-import type { Relief, FabriqueRelief, OptionsRelief } from "../holo/relief";
-import type { SceneParis } from "../holo/scene";
+import { campagne, carte, unite } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Plan } from "../plans";
 import { DUREE_ECLAT_MS, DUREE_ECRIT_MS, DUREE_OUVERTURE_MS, Orbite } from "./orbite";
-import { angleCarte, dispositionAccueil, tailleCoeur, SEUIL_SERRE } from "./disposition";
+import { angleCarte, dispositionAccueil, rayonAccueil, tailleCoeur, SEUIL_SERRE } from "./disposition";
+import { Paris } from "./paris";
 
 const resume = () => ({ lignes: ["Essai"], chiffres: "" });
 
@@ -14,7 +12,7 @@ function plansFactices(n: number): Plan[] {
   return Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, titre: `Plan ${i + 1}`, resume, arrive: "plan 3" }));
 }
 
-function monter(plans: Plan[], options?: { centre?: string; relief?: FabriqueRelief }, magasin = new Magasin()) {
+function monter(plans: Plan[], options?: { centre?: string; surGeometrie?: (g: { cx: number; cy: number; r: number }) => void }, magasin = new Magasin()) {
   const racine = document.createElement("div");
   document.body.append(racine);
   return new Orbite(racine, plans, magasin, options);
@@ -163,22 +161,19 @@ describe("Orbite", () => {
   });
 });
 
-describe("Orbite : relief du centre", () => {
+describe("Orbite : Paris du centre", () => {
   const plansCarte = (): Plan[] => [{ id: "carte", titre: "Carte", resume, ouvrir: () => () => {} }];
-  function fauxRelief() {
-    const j = { fabrique: 0, boite: null as HTMLElement | null, options: null as OptionsRelief | null,
-      maj: [] as SceneParis[], pauses: [] as boolean[], detruit: 0 };
-    const relief: Relief = {
-      maj: (s) => { j.maj.push(s); }, pause: (p) => { j.pauses.push(p); }, zoomer() {}, recentrer() {},
-      detruire: () => { j.detruit++; },
-    };
-    const fabrique: FabriqueRelief = (boite, o) => { j.fabrique++; j.boite = boite; j.options = o; return relief; };
-    return { j, fabrique };
-  }
+  const prevenir = (m: Magasin) => (m as unknown as { prevenir(): void }).prevenir();
+  const dimensionner = (L: number, H: number, x = 0, y = 0) => {
+    const scene = document.querySelector<HTMLElement>(".scene")!;
+    Object.defineProperty(scene, "clientWidth", { value: L, configurable: true });
+    Object.defineProperty(scene, "clientHeight", { value: H, configurable: true });
+    scene.getBoundingClientRect = () => ({ left: x, top: y, width: L, height: H, right: x + L, bottom: y + H, x, y, toJSON() {} });
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it("cartes_portent_leur_rang_d_arrivee", () => {
-    const { fabrique } = fauxRelief();
-    const o = monter(plansFactices(6), { relief: fabrique });
+    const o = monter(plansFactices(6));
     const c = [...document.querySelectorAll<HTMLElement>(".carte-plan")];
     expect(c.map((x) => x.style.getPropertyValue("--n"))).toEqual(["0", "1", "2", "3", "4", "5"]);
     c.forEach((x, i) => {
@@ -189,180 +184,134 @@ describe("Orbite : relief du centre", () => {
     o.detruire();
   });
 
-  it("relief_cree_au_centre", () => {
-    const { j, fabrique } = fauxRelief();
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
-    expect(j.fabrique).toBe(1);
-    expect(j.boite).toBe(document.querySelector(".coeur-relief"));
-    expect(j.options).toEqual({ mode: "centre", surPerte: expect.any(Function) });
-    expect(document.querySelector(".coeur")!.getAttribute("aria-hidden")).toBe("true");
+  it("le cœur contient Paris, pas de canvas", () => {
+    const o = monter(plansCarte(), { centre: "carte" });
+    const coeur = document.querySelector<HTMLElement>(".coeur")!;
+    expect(coeur.getAttribute("aria-hidden")).toBe("true");
+    expect(coeur.querySelector(".paris svg")).not.toBeNull();
+    expect(coeur.querySelector(".paris .legende")).not.toBeNull();
+    expect(coeur.querySelector("canvas")).toBeNull();
+    expect(coeur.querySelector(".coeur-relief")).toBeNull();
+    expect(coeur.nextElementSibling).toBe(document.querySelector(".centre"));
+    o.detruire();
+  });
+
+  it("anneaux : runes pour le ciel, lettres N E S O pour le plan", () => {
+    const o = monter(plansCarte(), { centre: "carte" });
     expect(document.querySelector(".coeur .runes")).not.toBeNull();
-    expect(document.querySelector(".coeur")!.nextElementSibling).toBe(document.querySelector(".centre"));
+    expect([...document.querySelectorAll(".coeur .vents text")].map((t) => t.textContent)).toEqual(["N", "E", "S", "O"]);
+    expect(document.querySelectorAll(".coeur .graduations line")).toHaveLength(72);
+    expect(document.querySelectorAll(".coeur .graduations line.cardinal")).toHaveLength(4);
     o.detruire();
   });
 
-  it("relief_du_centre_sans_lieux", () => {
-    const { j, fabrique } = fauxRelief();
+  it("la carte du centre suit le magasin", () => {
+    const maj = vi.spyOn(Paris.prototype, "maj");
     const m = new Magasin();
-    m.appliquerCarte(carte({ version: 2, lieux: { l1: lieu({ lon: 2.35, lat: 48.86, pj: true }) } }));
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
-    expect(j.maj[j.maj.length - 1].lieux).toEqual([]);
-    o.detruire();
-  });
-
-  it("clic_sur_le_relief_ouvre_la_carte", () => {
-    const { fabrique } = fauxRelief();
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
-    const boite = document.querySelector<HTMLElement>(".coeur-relief")!;
-    expect(document.querySelector(".coeur")!.classList.contains("cliquable")).toBe(true);
-    boite.click();
-    expect(o.actif).toBe("carte");
-    o.detruire();
-  });
-
-  it("relief_inerte_sans_plan_du_centre", () => {
-    const { fabrique } = fauxRelief();
-    const o = monter(plansCarte(), { relief: fabrique });
-    expect(document.querySelector(".coeur")!.classList.contains("cliquable")).toBe(false);
-    document.querySelector<HTMLElement>(".coeur-relief")!.click();
-    expect(o.actif).toBeNull();
-    o.detruire();
-  });
-
-  it("relief_en_pause_plan_ouvert", () => {
-    const { j, fabrique } = fauxRelief();
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
-    o.ouvrir("carte");
-    expect(j.pauses).toEqual([true]);
-    o.accueil();
-    expect(j.pauses).toEqual([true, false]);
-    o.detruire();
-  });
-
-  it("relief_suit_la_carte", () => {
-    const { j, fabrique } = fauxRelief();
-    const m = new Magasin();
-    const code = Object.keys(GEO.qu)[0];
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
-    expect(j.maj).toHaveLength(1);
-    m.appliquerCarte(carte({
-      version: 5,
-      factions: { "essai-a": { nom: "Faction d'essai", couleur: "#123456", groupe: "Autres", motif: "", ordre: 1 } },
-      quartiers: { [code]: quartier({ ar: GEO.qu[code].ar, controle: "essai-a" }) },
-    }));
-    expect(j.maj).toHaveLength(2);
-    expect(j.maj[1].quartiers.find((q) => q.code === code)!.couleur).toBe("#123456");
-    (m as unknown as { prevenir(): void }).prevenir(); // même carte : pas de nouvelle maj
-    expect(j.maj).toHaveLength(2);
-    o.detruire();
-  });
-
-  it("relief_detruit", () => {
-    const { j, fabrique } = fauxRelief();
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
-    o.detruire();
-    expect(j.detruit).toBe(1);
-  });
-
-  it("relief_perdu_date_seule", () => {
-    const { j, fabrique } = fauxRelief();
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique });
-    j.options!.surPerte!();
-    expect(j.detruit).toBe(1);
-    o.ouvrir("carte");
-    o.accueil();
-    o.detruire();
-    expect(j.pauses).toEqual([]);
-    expect(j.detruit).toBe(1);
-  });
-
-  it("fabrique_qui_leve_date_seule", () => {
-    const o = monter(plansCarte(), { centre: "carte", relief: () => { throw new Error("WebGL"); } });
-    expect(document.querySelector(".coeur")).toBeNull();
-    expect(document.querySelector(".centre")!.textContent).toContain("En attente du serveur");
-    o.detruire();
-  });
-
-  it("perte_pendant_la_fabrique_detruit_le_relief", () => {
-    const { j } = fauxRelief();
-    let o!: Orbite;
-    const fabrique: FabriqueRelief = (_b, opt) => {
-      opt.surPerte!();
-      return { maj() {}, pause() {}, zoomer() {}, recentrer() {}, detruire: () => { j.detruit++; } };
-    };
-    o = monter(plansCarte(), { centre: "carte", relief: fabrique });
-    expect(j.detruit).toBe(1);
-    expect(document.querySelector(".coeur")).toBeNull();
-    o.detruire();
-    expect(j.detruit).toBe(1);
-  });
-
-  it("maj_qui_leve_laisse_les_resumes", () => {
-    let detruit = 0;
-    const fabrique: FabriqueRelief = () => ({
-      maj() { throw new Error("maj"); }, pause() {}, zoomer() {}, recentrer() {}, detruire: () => { detruit++; },
-    });
-    const m = new Magasin();
-    const o = monter([{ id: "carte", titre: "Carte", resume: () => ({ lignes: ["Résumé essai"], chiffres: "" }), ouvrir: () => () => {} }], { centre: "carte", relief: fabrique }, m);
-    expect(detruit).toBe(1);
-    expect(document.querySelector(".coeur")).toBeNull();
-    expect(document.querySelector(".reduit")!.textContent).toContain("Résumé essai");
-    o.detruire();
-  });
-
-  it("maj_qui_leve_plus_tard_laisse_les_resumes", () => {
-    let leve = false, detruit = 0;
-    const fabrique: FabriqueRelief = () => ({
-      maj() { if (leve) throw new Error("maj"); }, pause() {}, zoomer() {}, recentrer() {}, detruire: () => { detruit++; },
-    });
-    const m = new Magasin();
-    const o = monter([{ id: "carte", titre: "Carte", resume: () => ({ lignes: [`Version ${m.carte?.version ?? 0}`], chiffres: "" }), ouvrir: () => () => {} }], { centre: "carte", relief: fabrique }, m);
-    leve = true;
-    m.appliquerCarte(carte({ version: 7 }));
-    expect(detruit).toBe(1);
-    expect(document.querySelector(".coeur")).toBeNull();
-    expect(document.querySelector(".reduit")!.textContent).toContain("Version 7");
+    const o = monter(plansCarte(), { centre: "carte" }, m);
+    expect(maj).toHaveBeenCalledTimes(1);
+    expect(maj).toHaveBeenLastCalledWith(null);
+    const k = carte({ version: 5 });
+    m.appliquerCarte(k);
+    expect(maj).toHaveBeenCalledTimes(2);
+    expect(maj).toHaveBeenLastCalledWith(k);
+    prevenir(m); // même version : rien
+    expect(maj).toHaveBeenCalledTimes(2);
     o.detruire();
   });
 
   it("deux_objets_de_meme_version_une_seule_maj", () => {
-    const { j, fabrique } = fauxRelief();
+    const maj = vi.spyOn(Paris.prototype, "maj");
     const m = new Magasin();
     m.carte = carte({ version: 3 });
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
-    expect(j.maj).toHaveLength(1);
-    m.carte = { ...m.carte! };
-    (m as unknown as { prevenir(): void }).prevenir();
-    m.carte = { ...m.carte! };
-    (m as unknown as { prevenir(): void }).prevenir();
-    expect(j.maj).toHaveLength(1);
+    const o = monter(plansCarte(), { centre: "carte" }, m);
+    m.carte = { ...m.carte! }; prevenir(m);
+    m.carte = { ...m.carte! }; prevenir(m);
+    expect(maj).toHaveBeenCalledTimes(1);
     o.detruire();
   });
 
-  it("plan_ouvert_aucune_maj_puis_une_a_l_accueil", () => {
-    const { j, fabrique } = fauxRelief();
+  it("plan ouvert : aucune maj, rattrapage au retour à l'accueil", () => {
+    const maj = vi.spyOn(Paris.prototype, "maj");
     const m = new Magasin();
-    const o = monter(plansCarte(), { centre: "carte", relief: fabrique }, m);
-    expect(j.maj).toHaveLength(1);
+    const o = monter(plansCarte(), { centre: "carte" }, m);
+    expect(maj).toHaveBeenCalledTimes(1);
     o.ouvrir("carte");
     m.appliquerCarte(carte({ version: 9 }));
     m.appliquerCarte(carte({ version: 10 }));
-    expect(j.maj).toHaveLength(1);
+    expect(maj).toHaveBeenCalledTimes(1);
     o.accueil();
-    expect(j.maj).toHaveLength(2);
+    expect(maj).toHaveBeenCalledTimes(2);
+    expect(maj).toHaveBeenLastCalledWith(m.carte);
     o.ouvrir("carte");
     o.accueil();
-    expect(j.maj).toHaveLength(2);
+    expect(maj).toHaveBeenCalledTimes(2);
     o.detruire();
   });
 
-  it("sans_webgl_date_seule", () => {
-    const o = monter(plansCarte(), { centre: "carte", relief: () => null });
-    const centre = document.querySelector<HTMLElement>(".centre")!;
-    expect(centre.textContent).toContain("En attente du serveur");
-    centre.click();
+  it("clic sur Paris ouvre le plan du centre", () => {
+    const o = monter(plansCarte(), { centre: "carte" });
+    expect(document.querySelector(".coeur")!.classList.contains("cliquable")).toBe(true);
+    document.querySelector<HTMLElement>(".coeur .paris svg")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(o.actif).toBe("carte");
     o.detruire();
+  });
+
+  it("Paris n'est pas focalisable : au clavier, le bouton de la date ouvre le plan", () => {
+    const o = monter(plansCarte(), { centre: "carte" });
+    expect(document.querySelector(".coeur")!.querySelectorAll("button, [tabindex]")).toHaveLength(0);
+    const bouton = document.querySelector<HTMLElement>("button.centre")!;
+    expect(bouton.getAttribute("aria-label")).toBe("Ouvrir la carte");
+    bouton.click();
+    expect(o.actif).toBe("carte");
+    o.detruire();
+  });
+
+  it("Paris inerte sans plan du centre", () => {
+    const o = monter(plansCarte());
+    expect(document.querySelector(".coeur")!.classList.contains("cliquable")).toBe(false);
+    document.querySelector<HTMLElement>(".coeur .paris svg")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(o.actif).toBeNull();
+    o.detruire();
+  });
+
+  it("surGeometrie reçoit le centre et le rayon, à l'accueil seulement", () => {
+    const racine = document.createElement("div");
+    document.body.append(racine);
+    const g: { cx: number; cy: number; r: number }[] = [];
+    const o = new Orbite(racine, plansFactices(3), new Magasin(), { surGeometrie: (x) => g.push(x) });
+    expect(g).toHaveLength(1); // jsdom : scène sans taille
+    dimensionner(1400, 800, 20, 100);
+    window.dispatchEvent(new Event("resize"));
+    expect(g).toHaveLength(2);
+    expect(g[1]).toEqual({ cx: 720, cy: 500, r: rayonAccueil(3, 1400, 800) });
+    o.ouvrir("p2");
+    window.dispatchEvent(new Event("resize"));
+    expect(g).toHaveLength(2);
+    o.accueil();
+    expect(g).toHaveLength(3);
+    o.detruire();
+  });
+
+  it("Paris.taille reçoit 0,84 fois la taille du cœur à chaque disposition de l'accueil", () => {
+    const taille = vi.spyOn(Paris.prototype, "taille");
+    const o = monter(plansFactices(3));
+    expect(taille).toHaveBeenLastCalledWith(expect.closeTo(0.84 * 260, 5));
+    dimensionner(1536, 760);
+    window.dispatchEvent(new Event("resize"));
+    const coeur = tailleCoeur(dispositionAccueil(3, 1536, 760), 1536, 760);
+    expect(taille).toHaveBeenLastCalledWith(expect.closeTo(0.84 * coeur, 5));
+    const n = taille.mock.calls.length;
+    o.ouvrir("p2");
+    expect(taille).toHaveBeenCalledTimes(n); // plan ouvert : rien
+    o.detruire();
+  });
+
+  it("detruire détruit Paris", () => {
+    const detruire = vi.spyOn(Paris.prototype, "detruire");
+    const o = monter(plansCarte(), { centre: "carte" });
+    o.detruire();
+    expect(detruire).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -432,13 +381,12 @@ describe("Orbite : ouverture en fondu enchaîné", () => {
 
 describe("Orbite : avance de la date", () => {
   const plansCarte = (): Plan[] => [{ id: "p1", titre: "Plan 1", resume, ouvrir: () => () => {} }];
-  const fabrique: FabriqueRelief = () => ({ maj() {}, pause() {}, zoomer() {}, recentrer() {}, detruire() {} });
   const cran = () => document.querySelector<SVGGElement>(".anneaux .cran")!;
   const date = () => document.querySelector<HTMLElement>(".date-jeu")!;
   function depart() {
     const m = new Magasin();
     m.appliquer(campagne({ version: 1, date_jeu: "2019-04-20" }));
-    const o = monter(plansCarte(), { relief: fabrique }, m);
+    const o = monter(plansCarte(), undefined, m);
     return { m, o };
   }
 
