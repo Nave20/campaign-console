@@ -1,13 +1,93 @@
 import { describe, expect, it } from "vitest";
-import { resumeCarte } from "./reduits";
-import { carte, lieu } from "./essai";
+import { resumeCarte, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
+import { campagne, carte, direction, front, lieu, presage, unite } from "./essai";
+
+const vide = { u: null, k: null };
+
+describe("resumeFronts", () => {
+  it("le front le plus chaud : fait, présage en appui, jauge de chaleur", () => {
+    const c = campagne({
+      chaleurs: { fa: 60, fb: 30 },
+      fronts: { fa: front({ code: "FA", presages: [presage({ t: "Un présage d'essai" })] }), fb: front({ code: "FB" }) },
+    });
+    const r = resumeFronts({ c, ...vide });
+    expect(r.lignes).toEqual(["FA est chaud", "Un présage d'essai"]);
+    expect(r.jauge).toEqual({ part: 0.6, teinte: "chaleur" });
+  });
+  it("la chaleur pleine remplit la jauge", () => {
+    const c = campagne({ chaleurs: { fa: 100 }, fronts: { fa: front({ code: "FA" }) } });
+    expect(resumeFronts({ c, ...vide }).jauge).toEqual({ part: 1, teinte: "chaleur" });
+  });
+  it("aucun front actif : pas de jauge", () => {
+    expect(resumeFronts({ c: campagne({}), ...vide }).jauge).toBeUndefined();
+  });
+});
+
+describe("resumeDecisions", () => {
+  it("aucune décision", () => {
+    const r = resumeDecisions({ c: campagne({}), ...vide });
+    expect(r.lignes).toEqual(["Aucune décision"]);
+    expect(r.jauge).toBeUndefined();
+  });
+});
+
+describe("resumeFactions", () => {
+  it("aucune direction : rien ne bouge", () => {
+    expect(resumeFactions({ c: campagne({}), ...vide }).lignes).toEqual(["Rien ne bouge"]);
+  });
+  it("seules les Traditions comptent pour le soutien ; l'offensive compte tous les groupes", () => {
+    const c = campagne({ directions: {
+      a: direction({ groupe: "Traditions", attitude: 1 }),
+      b: direction({ groupe: "Technocratie", attitude: 2, tendance: "offensive" }),
+    } });
+    expect(resumeFactions({ c, ...vide }).lignes).toEqual(["1 Tradition sur 1 soutient le Conseil", "1 faction à l'offensive"]);
+  });
+});
+
+describe("resumeReserve", () => {
+  it("disponibles en fait, engagées en appui, nombre d'unités en chiffres", () => {
+    const u = { version: 1, date_jeu: "2019-04-20", unites: {
+      a: unite({ statut: "disponible" }), b: unite({ statut: "engage", retour: "2019-05-01" }), c: unite({ statut: "engage", retour: "2019-05-01" }),
+    } };
+    const r = resumeReserve({ c: campagne({}), u, k: null });
+    expect(r.lignes).toEqual(["1 unité disponible", "2 engagées"]);
+    expect(r.chiffres).toBe("3 unités");
+    expect(r.jauge).toBeUndefined();
+  });
+});
+
+describe("resumeForces", () => {
+  it("la première ligne, puis les deux suivantes réunies par un point", () => {
+    const f = (nom: string, ordre: number, libres: number) =>
+      ({ nom, groupe: "Traditions", rang_nom: "Rang", rang_base: 3, sous_groupes: [], places: { "": { "3": libres } }, alias: [], a_part: [], ordre });
+    const c = campagne({ forces: { a: f("Alpha", 1, 5), b: f("Bêta", 2, 3), c: f("Gamma", 3, 2) } });
+    expect(resumeForces({ c, ...vide }).lignes).toEqual(["Alpha : 5 libres", "Bêta : 3 libres · Gamma : 2 libres"]);
+  });
+});
 
 const lieux = Object.fromEntries(Array.from({ length: 66 }, (_, i) => [`l${i}`, lieu({ pj: i < 40 })]));
 const egal = (egalite: string[]) => ({ camp: null, egalite, tranche: false });
 
 describe("resumeCarte", () => {
-  it("sans égalité : le compte des lieux", () => {
-    expect(resumeCarte({ c: null, u: null, k: carte({ lieux }) }).lignes).toEqual(["40 lieux révélés sur 66"]);
+  it("sans égalité : le compte des lieux, sans appui ni chiffres, avec la jauge des lieux révélés", () => {
+    const r = resumeCarte({ c: null, u: null, k: carte({ lieux }) });
+    expect(r.lignes).toEqual(["40 lieux révélés sur 66"]);
+    expect(r.chiffres).toBe("");
+    expect(r.jauge).toEqual({ part: 40 / 66, teinte: "accent" });
+    expect(r.alerte).toBeUndefined();
+  });
+
+  it("avec égalité : alerte, pas de jauge", () => {
+    const r = resumeCarte({ c: null, u: null, k: carte({ lieux, camps: { "9": egal(["Bleus", "Rouges"]) } }) });
+    expect(r.alerte).toBe(true);
+    expect(r.jauge).toBeUndefined();
+    const plusieurs = resumeCarte({ c: null, u: null, k: carte({ lieux, camps: { "7": egal(["A", "B"]), "9": egal(["A", "B"]) } }) });
+    expect(plusieurs.alerte).toBe(true);
+    expect(plusieurs.jauge).toBeUndefined();
+  });
+
+  it("sans aucun lieu : jauge à zéro", () => {
+    expect(resumeCarte({ c: null, u: null, k: carte({}) }).jauge).toEqual({ part: 0, teinte: "accent" });
   });
 
   it("une égalité : l'arrondissement et les camps, le compte des lieux passe dans les chiffres", () => {

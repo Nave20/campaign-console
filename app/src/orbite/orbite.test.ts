@@ -563,3 +563,62 @@ describe("Orbite : éclat d'une ligne qui change", () => {
     vi.useRealTimers();
   });
 });
+
+describe("Orbite : contenu des cartes", () => {
+  const planAvec = (resumeEssai: Plan["resume"]): Plan[] => [{ id: "p1", titre: "Plan 1", resume: resumeEssai, ouvrir: () => () => {} }];
+  const reduit = () => document.querySelector<HTMLElement>(".carte-plan[data-plan=p1] .reduit")!;
+
+  it("la carte montre une jauge quand le résumé en porte une", () => {
+    monter(planAvec(() => ({ lignes: ["Fait", "Appui"], chiffres: "1", jauge: { part: 0.366, teinte: "chaleur" } })));
+    const jauge = reduit().querySelector<HTMLElement>("div.jauge")!;
+    expect(jauge.dataset.teinte).toBe("chaleur");
+    expect(jauge.querySelector("i")!.getAttribute("style")).toBe("width:37%");
+  });
+
+  it("pas de jauge sans jauge", () => {
+    monter(planAvec(resume));
+    expect(reduit().querySelector(".jauge")).toBeNull();
+  });
+
+  it("la part de la jauge est bornée de 0 à 100 %", () => {
+    monter(planAvec(() => ({ lignes: ["Fait"], chiffres: "", jauge: { part: 3, teinte: "accent" } })));
+    expect(reduit().querySelector("i")!.getAttribute("style")).toBe("width:100%");
+  });
+
+  it("alerte : pastille hachurée devant l'appui", () => {
+    monter(planAvec(() => ({ lignes: ["9e à trancher", "Bleus et Rouges à égalité"], chiffres: "", alerte: true })));
+    const appui = reduit().querySelector(".ligne")!;
+    expect(appui.classList.contains("alerte")).toBe(true);
+    const pastille = appui.firstElementChild!;
+    expect(pastille.matches("span.pastille-alerte")).toBe(true);
+    expect(pastille.getAttribute("aria-hidden")).toBe("true");
+    expect(appui.textContent).toBe("Bleus et Rouges à égalité");
+  });
+
+  it("sans alerte : pas de pastille", () => {
+    monter(planAvec(() => ({ lignes: ["Fait", "Appui"], chiffres: "" })));
+    expect(reduit().querySelector(".pastille-alerte")).toBeNull();
+  });
+
+  it("le texte du résumé est échappé et une troisième ligne n'est pas affichée", () => {
+    monter(planAvec(() => ({ lignes: ["<b>x</b>", "Appui", "Troisième"], chiffres: "" })));
+    expect(reduit().querySelector("b")).toBeNull();
+    expect(reduit().textContent).not.toContain("Troisième");
+  });
+
+  it("l'éclat joue quand une ligne change même avec une jauge", () => {
+    const m = new Magasin();
+    m.appliquer(campagne({ version: 1, date_jeu: "2019-04-20" }));
+    monter(planAvec((d) => ({ lignes: ["Fait", d.c?.date_jeu ?? ""], chiffres: "", jauge: { part: 0.5, teinte: "accent" } })), undefined, m);
+    m.appliquer(campagne({ version: 2, date_jeu: "2019-04-21" }));
+    expect([...reduit().querySelectorAll(".eclat")].map((x) => x.textContent)).toEqual(["2019-04-21"]);
+  });
+
+  it("une jauge qui change sans changer les textes réécrit la carte", () => {
+    const m = new Magasin();
+    m.appliquer(campagne({ version: 1 }));
+    monter(planAvec((d) => ({ lignes: ["Fait"], chiffres: "", jauge: { part: (d.c?.version ?? 0) / 10, teinte: "accent" } })), undefined, m);
+    m.appliquer(campagne({ version: 5 }));
+    expect(reduit().querySelector("i")!.getAttribute("style")).toBe("width:50%");
+  });
+});

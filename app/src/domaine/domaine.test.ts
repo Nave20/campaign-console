@@ -4,7 +4,7 @@ import {
   acteDe, aTraiter, chaleurDe, frontsTries, interventions, marquesFrise, palier, plusChaud, presageEnAttente,
 } from "./fronts";
 import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
-import { campagne, crise, front, presage, unite } from "./essai";
+import { campagne, crise, direction, front, presage, unite } from "./essai";
 import type { Campagne } from "../types";
 
 describe("dates", () => {
@@ -140,7 +140,8 @@ describe("formes réduites", () => {
       },
     });
     const r = resumeFronts({ c, u: null, k: null });
-    expect(r.lignes).toEqual(["Le plus chaud : FA, brûlant", "Un présage d'essai"]);
+    expect(r.lignes).toEqual(["FA est brûlant", "Un présage d'essai"]);
+    expect(r.jauge).toEqual({ part: 0.88, teinte: "chaleur" });
     expect(r.chiffres).toBe("2 actifs · 1 présage tombé · 1 brûlant");
     const sans = campagne({ chaleurs: { fa: 10 }, fronts: { fa: front({ code: "FA" }) } });
     expect(resumeFronts({ c: sans, u: null, k: null }).lignes[1]).toBe("Plus de présage en attente");
@@ -157,8 +158,9 @@ describe("formes réduites", () => {
       },
     });
     const r = resumeDecisions({ c, u: null, k: null });
-    expect(r.lignes).toEqual(["Dernière, le 19 avril 2019", "Plus récente"]);
-    expect(r.chiffres).toBe("3 décisions · + pour en noter une");
+    expect(r.lignes).toEqual(["Plus récente", "Dernière décision, le 19 avril 2019"]);
+    expect(r.chiffres).toBe("3 décisions");
+    expect(r.jauge).toBeUndefined();
   });
 
   it("réserve : statut effectif", () => {
@@ -172,7 +174,7 @@ describe("formes réduites", () => {
     };
     const c = campagne({ crises: { x: { titre: "Nuit", date: "2019-05-01", resume: "", ordre: 0, menaces: [] } } });
     const r = resumeReserve({ c, u, k: null });
-    expect(r.lignes[0]).toBe("2 disponibles · 1 engagée");
+    expect(r.lignes).toEqual(["2 unités disponibles", "1 engagée"]);
     expect(r.chiffres).toBe("3 unités");
   });
 
@@ -200,16 +202,20 @@ describe("formes réduites", () => {
       version: 1, maj: "", factions: {}, arrondissements: {}, quartiers: {},
       lieux: { a: { ...lieu, nom: "A", pj: true }, b: { ...lieu, nom: "B", pj: false } },
     };
-    expect(resumeCarte({ c: null, u: null, k }).lignes[0]).toBe("1 lieu révélé sur 2");
+    const r = resumeCarte({ c: null, u: null, k });
+    expect(r.lignes).toEqual(["1 lieu révélé sur 2"]);
+    expect(r.jauge).toEqual({ part: 0.5, teinte: "accent" });
   });
 
-  it("factions : avancent et attaquent", () => {
-    const d = (nom: string, tendance: "avancee" | "offensive" | "neutre") =>
-      ({ nom, groupe: "Autres" as const, tendance, attitude: 0, representant: "", levier: "", signes: "", resume: "", notes: "", ordre: 0 });
-    const c = campagne({ directions: { a: d("Alpha", "avancee"), b: d("Bêta", "offensive"), c: d("Gamma", "neutre") } });
+  it("factions : soutien des Traditions et offensives", () => {
+    const d = (groupe: "Traditions" | "Autres", tendance: "avancee" | "offensive" | "neutre", attitude: number) =>
+      direction({ groupe, tendance, attitude });
+    const c = campagne({ directions: {
+      a: d("Traditions", "avancee", 2), b: d("Traditions", "offensive", 1), c: d("Traditions", "neutre", 0), e: d("Autres", "offensive", 2),
+    } });
     const r = resumeFactions({ c, u: null, k: null });
-    expect(r.lignes).toEqual(["↑ avancée : Alpha", "⚔ offensive : Bêta"]);
-    expect(r.chiffres).toBe("3 directions");
+    expect(r.lignes).toEqual(["2 Traditions sur 3 soutiennent le Conseil", "2 factions à l'offensive"]);
+    expect(r.chiffres).toBe("4 directions");
   });
 
   it("forces : mages des Traditions, libres et trois forces les plus libres", () => {
@@ -229,7 +235,7 @@ describe("formes réduites", () => {
     });
     const r = resumeForces({ c, u: null, k: null });
     expect(r.chiffres).toBe("8 · 6 libres");
-    expect(r.lignes).toEqual(["Gamma : 10 libres", "Alpha : 4 libres", "Bêta : 2 libres"]);
+    expect(r.lignes).toEqual(["Gamma : 10 libres", "Alpha : 4 libres · Bêta : 2 libres"]);
     expect(resumeForces({ c: campagne({}), u: null, k: null })).toEqual({ lignes: ["Aucune force"], chiffres: "—" });
   });
 

@@ -316,7 +316,10 @@ export class Orbite {
    */
   private rendreResume(p: Plan, d: ReturnType<Orbite["donnees"]>, pret: boolean) {
     const r = p.resume(d);
-    const textes = [...r.lignes, r.chiffres];
+    const part = r.jauge ? Math.round(Math.max(0, Math.min(1, r.jauge.part)) * 100) : null;
+    const lignes = r.lignes.slice(0, 2); // le fait et l'appui : une troisième ligne n'est pas affichée
+    // La jauge et l'alerte ferment la liste : un changement d'eux seuls réécrit la carte sans éclat de ligne.
+    const textes = [...lignes, r.chiffres, `${part ?? ""}|${r.jauge?.teinte ?? ""}|${r.alerte ? 1 : 0}`];
     const avant = this.resumes.get(p.id);
     if (avant && avant.textes.length === textes.length && avant.textes.every((t, i) => t === textes[i])) {
       avant.pret = pret;
@@ -325,8 +328,12 @@ export class Orbite {
     this.resumes.set(p.id, { textes, pret });
     const el = this.cartes.get(p.id)!.querySelector(".reduit")!;
     const eclat = (i: number) => (avant?.pret && pret && avant.textes[i] !== textes[i] ? " eclat" : "");
-    const n = r.lignes.length;
-    el.innerHTML = r.lignes.map((l, i) => `<div class="${i === 0 ? "ligne-forte" : "ligne"}${eclat(i)}">${esc(l)}</div>`).join("")
+    const n = lignes.length;
+    const ligne = (l: string, i: number) => i === 0
+      ? `<div class="ligne-forte${eclat(i)}">${esc(l)}</div>`
+      : `<div class="ligne${r.alerte ? " alerte" : ""}${eclat(i)}">${r.alerte ? '<span class="pastille-alerte" aria-hidden="true"></span>' : ""}${esc(l)}</div>`;
+    el.innerHTML = lignes.map(ligne).join("")
+      + (part !== null ? `<div class="jauge" data-teinte="${r.jauge!.teinte}"><i style="width:${part}%"></i></div>` : "")
       + (r.chiffres ? `<div class="chiffres${eclat(n)}">${esc(r.chiffres)}</div>` : "");
     const ancienne = this.minuteriesEclat.get(p.id);
     if (ancienne !== undefined) clearTimeout(ancienne);

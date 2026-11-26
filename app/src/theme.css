@@ -231,10 +231,32 @@ input:not([type=checkbox], [type=radio]):focus-visible, select:focus-visible, te
   justify-content: space-between;
 }
 .carte-plan .touche { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); border: 1px solid var(--liseré); padding: 0 5px; }
-/* Scène basse : les cartes ne gardent que le titre et les chiffres. */
-.scene.serre .carte-plan .ligne { display: none; }
-.carte-plan .ligne-forte { font-weight: 600; }
-.carte-plan .ligne { color: var(--texte-doux); font-size: var(--t-sm); }
+/* Scène basse : les cartes ne gardent que le titre, le fait et les chiffres. */
+.scene.serre .carte-plan .ligne, .scene.serre .carte-plan .jauge { display: none; }
+.carte-plan .ligne-forte { font-size: var(--t-md); font-weight: 600; }
+.carte-plan .ligne {
+  color: var(--texte-doux);
+  font-size: var(--t-sm);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* Alerte : l'appui passe en couleur de texte, précédé d'une pastille hachurée (jamais la couleur seule). */
+.carte-plan .ligne.alerte { color: var(--texte); }
+.carte-plan .pastille-alerte {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--alerte);
+  background: repeating-linear-gradient(45deg, var(--alerte) 0 2px, transparent 2px 4px);
+  vertical-align: baseline;
+}
+.carte-plan .jauge { height: 4px; margin-top: 6px; border-radius: var(--rayon); background: var(--surface-3); overflow: hidden; }
+.carte-plan .jauge i { display: block; height: 100%; background: var(--accent); }
+.carte-plan .jauge[data-teinte="chaleur"] i { background: var(--chaleur-brulant); }
 .carte-plan .chiffres { font-family: var(--police-mono); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--texte-doux); margin-top: 6px; }
 .carte-plan .ouvert { display: none; }
 .carte-plan.actif { cursor: default; display: flex; flex-direction: column; overflow: hidden; }
