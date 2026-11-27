@@ -11,7 +11,9 @@ Les deux modes lisent et écrivent le même fichier JSON. Python 3.10+, biblioth
 Usage :
     python control_room_server.py http   [--port 30010] [--donnees CHEMIN]
     python control_room_server.py mcp    [--donnees CHEMIN]
-Fichier de données par défaut : %LOCALAPPDATA%\\wod-control-room\\data.json (créé au premier lancement).
+Fichier de données par défaut : %USERPROFILE%\\wod-control-room\\data.json (créé au premier lancement).
+Hors d'AppData exprès : l'application Claude redirige AppData vers son propre dossier, et le serveur MCP
+qu'elle lance ne verrait pas les mêmes données que l'appli ouverte depuis Windows.
 """
 import argparse
 import json
@@ -120,8 +122,7 @@ def sauvegarder(chemin: Path, garder: int = 10) -> Path | None:
 
 
 def chemin_defaut() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    return Path(base) / "wod-control-room" / "data.json"
+    return Path.home() / "wod-control-room" / "data.json"
 
 
 class Magasin:

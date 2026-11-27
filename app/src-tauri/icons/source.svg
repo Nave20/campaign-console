@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
+  <!-- Source de l'icône (la rose des vents). Régénérer les formats : npm run tauri icon <rendu 1024 px de ce fichier> -->
+  <rect width="256" height="256" rx="56" fill="#0a0d0e"/>
+  <circle cx="128" cy="128" r="92" fill="none" stroke="#ece7da" stroke-opacity=".3" stroke-width="5"/>
+  <path d="M128 72 L140 116 L184 128 L140 140 L128 184 L116 140 L72 128 L116 116 Z" fill="#ece7da" fill-opacity=".55" transform="rotate(45 128 128)"/>
+  <path d="M128 26 L146 110 L230 128 L146 146 L128 230 L110 146 L26 128 L110 110 Z" fill="#d4af37"/>
+  <circle cx="128" cy="128" r="11" fill="#0a0d0e"/>
+</svg>
