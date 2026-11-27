@@ -768,7 +768,7 @@ class TestMCP(unittest.TestCase):
         self.assertEqual(noms, ["lister_unites", "modifier_unite", "etat_serveur_foundry", "lancer_serveur_foundry",
                                 "lire_carte", "synchroniser_carte", "lire_campagne", "lire_forces", "ecrire_force",
                                 "modifier_places", "placer_occupant", "modifier_occupant", "retirer_occupant",
-                                "deplacer_occupant", "ajouter_decision",
+                                "deplacer_occupant", "lire_coffre", "ajouter_mouvement_coffre", "ajouter_decision",
                                 "regler_chaleur", "modifier_date_jeu"])
         self.assertNotIn("synchroniser_reserve", noms)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",

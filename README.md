@@ -35,7 +35,7 @@
 
 - **Fronts that heat up.** Each threat carries a gauge from cold to full. It rises as the in-game date moves forward, drops when a decision or a triggered omen answers it, and never fires on its own.
 - **A map that follows the table.** Twenty districts, eighty quarters. The server works out which side holds each district from its quarters; a tie is hatched and waits for the game master to settle it. When a quarter changes hands, the home screen recolours the district live.
-- **Eight views, one keystroke each.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces. Keys `1` to `8` open a view, `0` or `Esc` goes home.
+- **Nine views, one keystroke each.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces, Coffre. Keys `1` to `9` open a view, `0` or `Esc` goes home.
 - **Your Obsidian vault, searchable.** The Vault view searches campaign notes and renders them next to the result list.
 - **One source of truth.** A single JSON file behind a local server, with a file lock, atomic writes and dated backups. The same data is served over HTTP and as MCP tools.
 - **Two themes.** « Plan de Paris » (a staff map) and « Carte du ciel » (a star atlas), with three animation levels and support for reduced motion.
@@ -62,6 +62,7 @@ The server is the authority: clients never compute shared state on their own, th
    ```
    python tools/donnees_demo.py demo.json
    ```
+   (To fill the coffre of a real campaign from a JSON file: `python tools/remplir_coffre.py <file.json>` previews; add `--ecrire` to write.)
 3. Start the server on that file (the app uses port 30010 and adopts a server that is already running):
    ```
    python server/control_room_server.py http --donnees demo.json
@@ -88,8 +89,9 @@ It keeps units, the map of Paris and the campaign (fronts, decisions, faction le
   - `GET /campagne`, `PUT` or `DELETE /campagne/<collection>/<id>`, `POST /campagne/decisions`;
   - `POST /campagne/occupants` (body `{"occupant": {...}, "mode": "promotion"|"en_plus"}`), `POST /campagne/occupants/<id>/retirer` (`{"place": "liberer"|"supprimer"}`), `POST /campagne/occupants/<id>/deplacer` (`{"rang", "sous_groupe"}`), `POST /campagne/forces/<id>/places` (`{"sous_groupe", "rang", "delta"}`);
   - `POST /campagne/fronts/<id>/chaleur` (`{"valeur"}` or `{"delta"}`, and `{"vitesse"}`: `arret`, `lente`, `normale`, `rapide`), `PUT /chauffe` (any of `jours_plein`, `baisse_decision`, `baisse_presage`, `pas`);
+  - `POST /coffre/mouvements`, `POST /coffre/teintes`, `PUT /coffre/teintes/<id>`, `POST /coffre/lignes`, `PUT` or `DELETE /coffre/lignes/<id>`, `POST /coffre/paiements`, `PUT /coffre/paiements/<id>`: all return the campaign; the coffre itself is read through `GET /campagne` (key `coffre`);
   - `PUT /etat`, `POST /diffusion` (body `{"quoi": "carte"}`: « Montrer aux joueurs », kept in memory only) and `GET /diffusion` (`seq`, `quoi`, `quand`).
-- `python server/control_room_server.py mcp [--donnees PATH]`: local MCP server, started by the Claude app. Tools: `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
+- `python server/control_room_server.py mcp [--donnees PATH]`: local MCP server, started by the Claude app. Tools: `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `lire_coffre`, `ajouter_mouvement_coffre`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
 
 ### Who holds a district
 

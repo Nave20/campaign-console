@@ -73,3 +73,38 @@ export function rejouer(el: Element, classe: string): void {
   void (el as HTMLElement).offsetWidth;
   el.classList.add(classe);
 }
+
+/**
+ * Fait défiler un chiffre de `de` à `a` (niveau complet seulement), ralenti en fin de course.
+ * La valeur finale est posée tout de suite dans aria-label ; hors niveau complet, ou sans écart, dans le texte aussi.
+ * Renvoie l'annulation, qui pose la valeur finale.
+ */
+export function defiler(el: HTMLElement, de: number, a: number, format: (n: number) => string, duree = 600): () => void {
+  const final = format(a);
+  el.setAttribute("aria-label", final);
+  if (niveau() !== "complete" || de === a || typeof requestAnimationFrame !== "function") {
+    el.textContent = final;
+    return () => {};
+  }
+  let image = 0;
+  let debut: number | null = null;
+  let fini = false;
+  const finir = () => {
+    if (fini) return;
+    fini = true;
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(image);
+    el.textContent = final;
+  };
+  const avancer = (t: number) => {
+    if (fini) return;
+    debut ??= t;
+    const p = Math.min(1, (t - debut) / duree);
+    if (p >= 1) return finir();
+    const e = 1 - (1 - p) ** 3;
+    el.textContent = format(Math.round(de + (a - de) * e));
+    image = requestAnimationFrame(avancer);
+  };
+  el.textContent = format(de);
+  image = requestAnimationFrame(avancer);
+  return finir;
+}

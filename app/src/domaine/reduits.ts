@@ -6,6 +6,7 @@ import { barres } from "./forces";
 import { equilibre } from "./factions";
 import { aTraiter, MOTS_PALIER, palier, plusChaud, presageEnAttente } from "./fronts";
 import { couverture, statutEffectif } from "./reserve";
+import { nombre, texteAvance } from "./coffre";
 
 export { statutEffectif };
 
@@ -127,4 +128,18 @@ export function resumeForces({ c }: Donnees): ResumePlan {
     .slice(0, 3)
     .map((b) => `${b.nom} : ${b.libres} libres`);
   return { lignes: lignes.length ? [lignes[0], ...(lignes.length > 1 ? [lignes.slice(1).join(" · ")] : [])] : ["Aucune place libre"], chiffres: `${total} · ${libres} libres` };
+}
+
+/** Coffre : tass en caisse, mois d'avance (jauge), artefacts et teintes ; alerte quand le coffre est à sec ou vide. */
+export function resumeCoffre({ c }: Donnees): ResumePlan {
+  if (!c) return ATTENTE;
+  const k = c.coffre;
+  if (!k) return { lignes: ["Le coffre n'est pas encore rempli"], chiffres: "" };
+  const a = texteAvance(k.avance);
+  return {
+    lignes: [`${nombre(k.tass.solde)} tass en caisse`, a.phrase],
+    ...(k.avance.cas !== "sans_charge" && { jauge: { part: a.cases / 12, teinte: "accent" as const } }),
+    chiffres: `${nombre(k.artefacts.reste)} artefacts · ${nombre(k.teinte_unites)} teinté`,
+    ...((k.avance.etat === "sec" || k.avance.etat === "vide") && { alerte: true }),
+  };
 }

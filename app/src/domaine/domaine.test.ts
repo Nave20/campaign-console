@@ -3,8 +3,8 @@ import { ajouterJours, borner, DATE_MIN, dateLongue, joursEntre, moisOuDate } fr
 import {
   acteDe, aTraiter, chaleurDe, frontsTries, interventions, marquesFrise, palier, plusChaud, presageEnAttente,
 } from "./fronts";
-import { resumeCarte, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
-import { campagne, crise, direction, front, presage, unite } from "./essai";
+import { resumeCarte, resumeCoffre, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
+import { campagne, coffre, crise, direction, front, presage, unite } from "./essai";
 import type { Campagne } from "../types";
 
 describe("dates", () => {
@@ -252,5 +252,25 @@ describe("formes réduites", () => {
     const r = resumeForces({ c, u: null, k: null });
     expect(r.chiffres).toBe("3 · 2 libres");
     expect(r.lignes).toEqual(["Ordre : 2 libres"]);
+  });
+});
+
+describe("resumeCoffre", () => {
+  it("sans coffre", () => {
+    expect(resumeCoffre({ c: campagne({}), u: null, k: null })).toEqual({ lignes: ["Le coffre n'est pas encore rempli"], chiffres: "" });
+  });
+  it("en alerte quand le coffre est à sec", () => {
+    const c = campagne({ coffre: coffre({ avance: { mois: 1.2, etat: "sec", cas: "normal" } }) });
+    const r = resumeCoffre({ c, u: null, k: null });
+    expect(r.alerte).toBe(true);
+    expect(r.lignes).toEqual(["1 000 tass en caisse", "1 mois d'avance"]);
+    expect(r.jauge).toEqual({ part: 1 / 12, teinte: "accent" });
+    expect(r.chiffres).toBe("400 artefacts · 5 teinté");
+  });
+  it("sans charge : pas de jauge ni d'alerte", () => {
+    const r = resumeCoffre({ c: campagne({ coffre: coffre() }), u: null, k: null });
+    expect(r.jauge).toBeUndefined();
+    expect(r.alerte).toBeFalsy();
+    expect(r.lignes[1]).toBe("Aucune charge régulière");
   });
 });

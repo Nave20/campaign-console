@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleCarte, dispositionAccueil, dispositionOuverte, rayonAccueil, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
+import { angleCarte, carteBasse, dispositionAccueil, dispositionOuverte, rayonAccueil, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
 
 const dedans = (r: Rect, L: number, H: number) => r.x >= 0 && r.y >= 0 && r.x + r.l <= L && r.y + r.h <= H;
 
@@ -68,6 +68,13 @@ describe("accueil : cercle", () => {
     expect(dispositionAccueil(8, 1072, 627)[0].h).toBe(124);
     expect(dispositionAccueil(8, 1372, 827)[0].h).toBe(160);
   });
+
+  it("carteBasse : vrai quand les cartes calculées sont plus basses que la hauteur basse", () => {
+    expect(carteBasse(dispositionAccueil(9, 1242, 647))).toBe(true);
+    expect(carteBasse(dispositionAccueil(8, 1882, 1007))).toBe(false);
+    expect(carteBasse(dispositionAccueil(8, 1072, 627))).toBe(false);
+    expect(carteBasse([])).toBe(false);
+  });
 });
 
 describe("anneau du centre", () => {
@@ -84,5 +91,29 @@ describe("anneau du centre", () => {
   it("taille_coeur_plafond_et_plancher", () => {
     expect(tailleCoeur(dispositionAccueil(6, 3000, 2000), 3000, 2000)).toBe(470);
     expect(tailleCoeur(dispositionAccueil(6, 700, 420), 700, 420)).toBe(260);
+  });
+});
+
+describe("accueil : neuf cartes", () => {
+  it("neuf cartes sans chevauchement, dans la scène, de taille positive", () => {
+    for (const [L, H] of [[1242, 647], [1882, 1007]]) {
+      const rs = dispositionAccueil(9, L, H);
+      expect(rs).toHaveLength(9);
+      for (const r of rs) {
+        expect(dedans(r, L, H)).toBe(true);
+        expect(r.h).toBeGreaterThan(0);
+        expect(r.l).toBeGreaterThanOrEqual(120);
+      }
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) expect(chevauche(rs[i], rs[j])).toBe(false);
+    }
+  });
+
+  it("jamais de dimension nulle ou négative, de 1 à 12 plans", () => {
+    for (const [L, H] of [[1242, 647], [1882, 1007]]) {
+      for (let n = 1; n <= 12; n++) for (const r of dispositionAccueil(n, L, H)) {
+        expect(r.h).toBeGreaterThan(0);
+        expect(r.l).toBeGreaterThan(0);
+      }
+    }
   });
 });

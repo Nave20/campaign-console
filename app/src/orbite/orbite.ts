@@ -5,7 +5,7 @@ import { rejouer } from "../mouvement";
 import type { Magasin } from "../magasin";
 import { esc, estChamp } from "../outils";
 import type { Plan } from "../plans";
-import { angleCarte, dispositionAccueil, dispositionOuverte, rayonAccueil, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
+import { angleCarte, carteBasse, dispositionAccueil, dispositionOuverte, rayonAccueil, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
 import { Paris } from "./paris";
 
 /** Touches 1 à 9 : les neuf premiers plans de la liste. */
@@ -342,8 +342,9 @@ export class Orbite {
     const L = this.scene.clientWidth, H = this.scene.clientHeight;
     const n = this.plans.length;
     const i = this.plans.findIndex((p) => p.id === this.actif);
-    this.scene.classList.toggle("serre", H < SEUIL_SERRE);
     const rects: Rect[] = i < 0 ? dispositionAccueil(n, L, H) : dispositionOuverte(n, i, L, H);
+    // Compact sous le seuil, ou à l'accueil quand le calcul a dû baisser les cartes sous leur hauteur basse (neuf plans et plus).
+    this.scene.classList.toggle("serre", H < SEUIL_SERRE || (i < 0 && carteBasse(rects)));
     if (i < 0) {
       const coeur = tailleCoeur(rects, L, H);
       this.scene.style.setProperty("--taille-coeur", `${coeur}px`);

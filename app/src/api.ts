@@ -83,10 +83,21 @@ export const reglerChauffe = (champs: Partial<ReglagesChauffe>) => appeler<Campa
 
 export const montrer = (quoi: "carte") => appeler<{ seq: number }>("POST", "/diffusion", { quoi });
 
+export const mouvementCoffre = (champs: object) => appeler<Campagne>("POST", "/coffre/mouvements", champs);
+export const creerTeinte = (champs: object) => appeler<Campagne>("POST", "/coffre/teintes", champs);
+export const modifierTeinte = (id: string, champs: object) =>
+  appeler<Campagne>("PUT", `/coffre/teintes/${encodeURIComponent(id)}`, champs);
+export const ecrireLigne = (id: string | null, champs: object) =>
+  id === null ? appeler<Campagne>("POST", "/coffre/lignes", champs) : appeler<Campagne>("PUT", `/coffre/lignes/${encodeURIComponent(id)}`, champs);
+export const supprimerLigne = (id: string) => appeler<Campagne>("DELETE", `/coffre/lignes/${encodeURIComponent(id)}`);
+export const ecrirePaiement = (id: string | null, champs: object) =>
+  id === null ? appeler<Campagne>("POST", "/coffre/paiements", champs) : appeler<Campagne>("PUT", `/coffre/paiements/${encodeURIComponent(id)}`, champs);
+
 /** Les écritures, regroupées pour pouvoir les remplacer dans les tests des plans. */
 export const defautApi = {
   ecrireDocument, creerDecision, supprimerDocument, ecrireEtat,
   modifierUnite, supprimerUnite, ecrireElementCarte, supprimerElementCarte, montrer,
   placerOccupant, retirerOccupant, deplacerOccupant, modifierPlaces, reglerChaleur, reglerChauffe,
+  mouvementCoffre, creerTeinte, modifierTeinte, ecrireLigne, supprimerLigne, ecrirePaiement,
 };
 export type Api = typeof defautApi;

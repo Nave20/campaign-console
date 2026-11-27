@@ -162,6 +162,25 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("scene_serree_quand_les_cartes_sont_trop_basses", () => {
+    const taille = (scene: HTMLElement, L: number, H: number) => {
+      Object.defineProperty(scene, "clientWidth", { value: L, configurable: true });
+      Object.defineProperty(scene, "clientHeight", { value: H, configurable: true });
+      window.dispatchEvent(new Event("resize"));
+    };
+    const o9 = monter(plansFactices(9));
+    const s9 = document.querySelector<HTMLElement>(".scene")!;
+    taille(s9, 1242, 647);
+    expect(s9.classList.contains("serre")).toBe(true);
+    o9.detruire();
+    document.body.replaceChildren();
+    const o8 = monter(plansFactices(8));
+    const s8 = document.querySelector<HTMLElement>(".scene")!;
+    taille(s8, 1882, 1007);
+    expect(s8.classList.contains("serre")).toBe(false);
+    o8.detruire();
+  });
+
   it("centre_inerte_sans_option", () => {
     const o = monter([{ id: "carte", titre: "Carte", resume, ouvrir: () => () => {} }]);
     const centre = document.querySelector<HTMLElement>(".centre")!;

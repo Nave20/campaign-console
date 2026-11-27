@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lireChoix, niveau, niveauEffectif, oublierChoixEnMemoire, poserChoix, rejouer, suivreMouvement } from "./mouvement";
+import { defiler, lireChoix, niveau, niveauEffectif, oublierChoixEnMemoire, poserChoix, rejouer, suivreMouvement } from "./mouvement";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -81,5 +81,57 @@ describe("mouvement", () => {
     poserChoix("aucune");
     expect(lireChoix()).toBe("aucune");
     expect(document.documentElement.dataset.animation).toBe("aucune");
+  });
+
+  it("defiler pose la valeur finale tout de suite pour les lecteurs d'écran", () => {
+    const images: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => images.push(f));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const el = document.createElement("b");
+    defiler(el, 10, 50, (n) => `${n} u`);
+    expect(el.getAttribute("aria-label")).toBe("50 u");
+    expect(el.textContent).toBe("10 u");
+  });
+
+  it("defiler n'anime pas hors du niveau complet", () => {
+    const raf = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", raf);
+    document.documentElement.dataset.animation = "legere";
+    const el = document.createElement("b");
+    defiler(el, 10, 50, String);
+    expect(el.textContent).toBe("50");
+    expect(el.getAttribute("aria-label")).toBe("50");
+    expect(raf).not.toHaveBeenCalled();
+    document.documentElement.dataset.animation = "complete";
+    defiler(el, 50, 50, String);
+    expect(raf).not.toHaveBeenCalled();
+  });
+
+  it("defiler finit sur la valeur exacte", () => {
+    const images: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => images.push(f));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const el = document.createElement("b");
+    defiler(el, 0, 1000, String, 600);
+    for (const t of [100, 400]) images.shift()!(t);
+    const milieu = Number(el.textContent);
+    expect(milieu).toBeGreaterThan(0);
+    expect(milieu).toBeLessThan(1000);
+    images.shift()!(800);
+    expect(el.textContent).toBe("1000");
+    expect(images.length).toBe(0);
+  });
+
+  it("l'annulation pose la valeur finale", () => {
+    const images: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => images.push(f));
+    const annule = vi.fn();
+    vi.stubGlobal("cancelAnimationFrame", annule);
+    const el = document.createElement("b");
+    const arret = defiler(el, 3, 7, String);
+    images.shift()!(0);
+    arret();
+    expect(el.textContent).toBe("7");
+    expect(annule).toHaveBeenCalled();
   });
 });

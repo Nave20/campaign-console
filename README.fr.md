@@ -19,7 +19,7 @@ Les captures utilisent des données de démonstration inventées (`tools/donnees
 
 - **Des fronts qui chauffent.** Chaque menace porte une jauge, de froid à plein. Elle monte quand la date en jeu avance, baisse quand une décision ou un présage déclenché y répond, et ne déclenche rien toute seule.
 - **Une carte qui suit la table.** Vingt arrondissements, quatre-vingts quartiers. Le serveur calcule le camp qui tient chaque arrondissement à partir de ses quartiers ; une égalité est hachurée et attend que le MJ la tranche. Quand un quartier change de main, l'accueil recolorie l'arrondissement en direct.
-- **Huit plans, une touche chacun.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces. Les touches `1` à `8` ouvrent un plan, `0` ou `Échap` revient à l'accueil.
+- **Neuf plans, une touche chacun.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces, Coffre. Les touches `1` à `9` ouvrent un plan, `0` ou `Échap` revient à l'accueil.
 - **La vault Obsidian, en recherche.** Le plan Vault cherche dans les notes de campagne et affiche la note à côté des résultats.
 - **Une seule source.** Un fichier JSON derrière un serveur local, avec verrou de fichier, écriture atomique et sauvegardes datées. Les mêmes données sont servies en HTTP et en outils MCP.
 - **Deux thèmes.** « Plan de Paris » et « Carte du ciel », trois niveaux d'animation, et le réglage système de réduction des animations est respecté.
@@ -30,6 +30,8 @@ Les captures utilisent des données de démonstration inventées (`tools/donnees
 python tools/donnees_demo.py demo.json
 python server/control_room_server.py http --donnees demo.json
 ```
+
+Pour remplir le coffre d'une vraie campagne depuis un fichier JSON : `python tools/remplir_coffre.py <fichier.json>` (aperçu ; `--ecrire` pour écrire).
 
 Puis, dans `app/` : `npm install` et `npm run tauri dev`. L'application utilise le port 30010 et adopte un serveur déjà lancé. Sans `--donnees`, le serveur prend son fichier par défaut et part d'une campagne vide.
 
@@ -43,8 +45,9 @@ Le serveur fait foi : il garde dans un seul fichier JSON les unités, la carte d
   - `GET /campagne`, `PUT` ou `DELETE /campagne/<collection>/<id>`, `POST /campagne/decisions` ;
   - `POST /campagne/occupants` (corps `{"occupant": {...}, "mode": "promotion"|"en_plus"}`), `POST /campagne/occupants/<id>/retirer` (`{"place": "liberer"|"supprimer"}`), `POST /campagne/occupants/<id>/deplacer` (`{"rang", "sous_groupe"}`), `POST /campagne/forces/<id>/places` (`{"sous_groupe", "rang", "delta"}`) ;
   - `POST /campagne/fronts/<id>/chaleur` (`{"valeur"}` ou `{"delta"}`, et `{"vitesse"}` : `arret`, `lente`, `normale`, `rapide`), `PUT /chauffe` (un ou plusieurs de `jours_plein`, `baisse_decision`, `baisse_presage`, `pas`) ;
+  - `POST /coffre/mouvements`, `POST /coffre/teintes`, `PUT /coffre/teintes/<id>`, `POST /coffre/lignes`, `PUT` ou `DELETE /coffre/lignes/<id>`, `POST /coffre/paiements`, `PUT /coffre/paiements/<id>` : toutes renvoient la campagne ; le coffre se lit par `GET /campagne` (clé `coffre`) ;
   - `PUT /etat`, `POST /diffusion` (corps `{"quoi": "carte"}` ; « Montrer aux joueurs », état en mémoire seulement) et `GET /diffusion` (`seq`, `quoi`, `quand`).
-- `python server/control_room_server.py mcp [--donnees CHEMIN]` : serveur MCP local, lancé par l'application Claude. Outils : `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
+- `python server/control_room_server.py mcp [--donnees CHEMIN]` : serveur MCP local, lancé par l'application Claude. Outils : `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `lire_coffre`, `ajouter_mouvement_coffre`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
 
 ### Le camp d'un arrondissement
 

@@ -34,6 +34,7 @@ from campagne import (valider_crise, valider_date_jeu, valider_decision, valider
                       valider_front, valider_journal)
 import camps
 import chaleur
+import coffre
 import forces
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
@@ -243,7 +244,8 @@ class Magasin:
         d = self.lire()
         return {"version": d["version"], "date_jeu": d.get("date_jeu", ""), "dernier": d["dernier"],
                 **{c: d[c] for c in COLLECTIONS},
-                "reglages_chauffe": chaleur.reglages(d), "chaleurs": chaleur.chaleurs(d)}
+                "reglages_chauffe": chaleur.reglages(d), "chaleurs": chaleur.chaleurs(d),
+                "coffre": coffre.vue(d)}
 
     @staticmethod
     def _verifier_collection(collection: str):
@@ -335,6 +337,44 @@ class Magasin:
     def regler_chauffe(self, champs: dict) -> dict:
         """Règle la chauffe (jours_plein, baisse_decision, baisse_presage, pas) ; renvoie campagne()."""
         return self._operation(chaleur.regler_reglages, champs)
+
+    def initialiser_coffre(self, doc: dict) -> dict:
+        """Remplit le coffre du Conseil (une seule fois) ; renvoie campagne()."""
+        return self._operation(coffre.initialiser, doc)
+
+    def ajouter_mouvement_coffre(self, champs: dict) -> str:
+        """Enregistre un mouvement (ajout ou retrait) sur une réserve du coffre ; renvoie son identifiant."""
+        with self._verrouille():
+            d = self._lire()
+            mid = coffre.ajouter_mouvement(d, champs)
+            d["version"] += 1
+            self._ecrire(d)
+        return mid
+
+    def mouvement_coffre(self, champs: dict) -> dict:
+        """Enregistre un mouvement sur une réserve du coffre ; renvoie campagne()."""
+        self.ajouter_mouvement_coffre(champs)
+        return self.campagne()
+
+    def creer_teinte(self, champs: dict) -> dict:
+        """Crée une teinte (et son mouvement d'ajout si la quantité est positive) ; renvoie campagne()."""
+        return self._operation(coffre.creer_teinte, champs)
+
+    def modifier_teinte(self, tid: str, champs: dict) -> dict:
+        """Modifie nom, famille, coefficient ou scellé d'une teinte ; renvoie campagne()."""
+        return self._operation(coffre.modifier_teinte, tid, champs)
+
+    def ecrire_ligne(self, lid, champs: dict) -> dict:
+        """Crée (lid None) ou remplace une ligne mensuelle ; renvoie campagne()."""
+        return self._operation(coffre.ecrire_ligne, lid, champs)
+
+    def supprimer_ligne(self, lid: str) -> dict:
+        """Supprime une ligne mensuelle ; renvoie campagne()."""
+        return self._operation(coffre.supprimer_ligne, lid)
+
+    def ecrire_paiement(self, pid, champs: dict) -> dict:
+        """Crée (pid None) ou remplace un paiement en cours ; renvoie campagne()."""
+        return self._operation(coffre.ecrire_paiement, pid, champs)
 
     def _operation(self, operation, *args) -> dict:
         with self._verrouille():
@@ -701,8 +741,25 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 raise ValueError("objet JSON attendu")
             return corps
 
+        @staticmethod
+        def _action_coffre(methode: str, ressource: str, rid):
+            """Action d'une route /coffre/... (None si la combinaison n'existe pas). Aucune route ne touche à un
+            mouvement existant, et aucune n'initialise le coffre."""
+            creer = {"mouvements": magasin.mouvement_coffre, "teintes": magasin.creer_teinte,
+                     "lignes": lambda c: magasin.ecrire_ligne(None, c),
+                     "paiements": lambda c: magasin.ecrire_paiement(None, c)}
+            if methode == "POST" and rid is None:
+                return lambda corps: (201, creer[ressource](corps))
+            if methode == "PUT" and rid is not None and ressource != "mouvements":
+                ecrire = {"teintes": magasin.modifier_teinte, "lignes": magasin.ecrire_ligne,
+                          "paiements": magasin.ecrire_paiement}[ressource]
+                return lambda corps: (200, ecrire(rid, corps))
+            if methode == "DELETE" and rid is not None and ressource == "lignes":
+                return lambda corps: (200, magasin.supprimer_ligne(rid))
+            return None
+
         def _campagne(self, methode: str):
-            """Routes /campagne/... et /etat ; renvoie False si le chemin n'en est pas une."""
+            """Routes /campagne/..., /etat et /coffre/... ; renvoie False si le chemin n'en est pas une."""
             m = re.fullmatch(r"/campagne/([^/]+)(?:/([^/]+))?", self.path)
             mf = re.fullmatch(r"/campagne/(?:occupants/([^/]+)/(retirer|deplacer)|forces/([^/]+)/(places))", self.path)
             if mf and methode == "POST":
@@ -739,6 +796,9 @@ def fabriquer_gestionnaire(magasin: Magasin):
                     return 201, {"id": did, "campagne": magasin.campagne()}
             elif m and m.group(1) in COLLECTIONS and methode == "DELETE" and m.group(2):
                 action = lambda corps: (200, magasin.supprimer_document(m.group(1), m.group(2)))  # noqa: E731
+            elif (mk := re.fullmatch(r"/coffre/(mouvements|teintes|lignes|paiements)(?:/([^/]+))?", self.path)) \
+                    and (action := self._action_coffre(methode, mk.group(1), mk.group(2))):
+                pass
             else:
                 return False
             try:
@@ -994,6 +1054,20 @@ OUTILS = [
          "rang": {"type": "integer", "minimum": 1, "maximum": 13},
          "sous_groupe": {"type": "string", "description": "Sous-groupe d'arrivée ; vide si la force n'en a pas"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Déplacer un occupant"}},
+    {"name": "lire_coffre", "description": "Lit le coffre du Conseil : le Tass (solde), les artefacts (reste), les teintes (quantité, coefficient, scellé ; ids à donner à ajouter_mouvement_coffre), les lignes du mois, l'avance, les paiements non clos et `derniers_mouvements` (les 20 derniers, le plus récent en dernier). `coffre` vaut null tant que le coffre n'est pas rempli.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+     "annotations": {"readOnlyHint": True, "title": "Lire le coffre"}},
+    {"name": "ajouter_mouvement_coffre", "description": "Ajoute un mouvement au coffre : un ajout ou un retrait sur une réserve (tass, artefacts ou teinte). Un mouvement s'ajoute et ne se corrige que par un mouvement inverse ; il n'existe aucun moyen de le modifier ni de le supprimer. L'outil ne crée pas de teinte et ne touche ni aux lignes du mois ni aux paiements. Un retrait supérieur au reste est refusé. `texte` est requis sauf pour les artefacts, qui exigent `objet` ; `confie` est réservé aux artefacts ; `teinte` (id lu dans lire_coffre) est requis pour une teinte. La date vaut par défaut la date en jeu. Renvoie l'identifiant, le mouvement enregistré et le coffre à jour.",
+     "inputSchema": {"type": "object", "required": ["reserve", "sens", "quantite"], "additionalProperties": False, "properties": {
+         "reserve": {"type": "string", "enum": list(coffre.RESERVES)},
+         "sens": {"type": "string", "enum": list(coffre.SENS)},
+         "quantite": {"type": "integer", "minimum": 1, "maximum": coffre.MAX_QUANTITE},
+         "texte": {"type": "string", "description": "Motif du mouvement"},
+         "date": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ) ; par défaut la date en jeu"},
+         "teinte": {"type": "string", "description": "Identifiant de la teinte (lu dans lire_coffre), pour la réserve teinte"},
+         "objet": {"type": "string", "description": "Objet concerné, pour la réserve artefacts"},
+         "confie": {"type": "string", "description": "À qui l'objet est confié, pour la réserve artefacts"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Ajouter un mouvement au coffre"}},
     {"name": "ajouter_decision", "description": "Ajoute une décision au journal de la campagne. La date (AAAA-MM-JJ) vaut par défaut la date en jeu. Chaque front cité baisse de `baisse_decision`. Renvoie l'identifiant et la décision enregistrée.",
      "inputSchema": {"type": "object", "required": ["titre"], "additionalProperties": False, "properties": {
          "titre": {"type": "string"}, "detail": {"type": "string"},
@@ -1012,6 +1086,19 @@ OUTILS = [
          "date_jeu": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ)"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Modifier la date en jeu"}},
 ]
+
+
+DERNIERS_MOUVEMENTS = 20
+
+
+def _coffre_pour_mcp(c):
+    """Le coffre sous la forme lue par Claude : sans l'historique complet (les derniers mouvements seulement)
+    et avec les seuls paiements non clos ; None tant que le coffre n'est pas rempli."""
+    if c is None:
+        return None
+    return {**{k: v for k, v in c.items() if k != "mouvements"},
+            "derniers_mouvements": c["mouvements"][-DERNIERS_MOUVEMENTS:],
+            "paiements": {k: p for k, p in c["paiements"].items() if not p["clos"]}}
 
 
 def traiter_mcp(magasin: Magasin, message: dict):
@@ -1068,6 +1155,13 @@ def traiter_mcp(magasin: Magasin, message: dict):
             elif nom == "deplacer_occupant":
                 c = champs_connus("deplacer_occupant", args, {"id", "rang", "sous_groupe"})
                 donnees = magasin.deplacer_occupant(c.get("id", ""), c.get("rang"), c.get("sous_groupe", ""))
+            elif nom == "lire_coffre":
+                donnees = {"coffre": _coffre_pour_mcp(magasin.campagne()["coffre"])}
+            elif nom == "ajouter_mouvement_coffre":
+                mid = magasin.ajouter_mouvement_coffre(args)
+                c = magasin.campagne()["coffre"]
+                donnees = {"id": mid, "mouvement": next(m for m in c["mouvements"] if m["id"] == mid),
+                           "coffre": _coffre_pour_mcp(c)}
             elif nom == "ajouter_decision":
                 if not args.get("date"):
                     args["date"] = magasin.campagne()["date_jeu"]

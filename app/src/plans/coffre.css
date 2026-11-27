@@ -1,0 +1,119 @@
+/* Plan Coffre : disposition A de la maquette 9b (réserves, bande, détail). Classes préfixées cof- (le CSS des plans est global). */
+.cof { display: flex; flex-direction: column; gap: 10px; }
+.cof-tete { display: flex; justify-content: flex-end; }
+.cof-tete button { font-size: var(--t-xs); }
+.cof h3 { font-size: var(--t-xs); color: var(--accent); margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.cof-detail h3 { margin-top: 14px; }
+.cof-detail h3:first-child { margin-top: 0; }
+.cof-petit { font-size: var(--t-xs); }
+.cof-mono, .cof-n { font-family: var(--police-mono); font-variant-numeric: tabular-nums; }
+/* Lecteurs d'écran seulement. */
+.cof-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Trois réserves */
+.cof-reserves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cof-reserve { display: block; width: 100%; text-align: left; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--liseré); border-radius: var(--rayon); }
+.cof-reserve:hover { background: var(--surface-3); }
+/* Choisie : fond et bordure changent (en thème plan, l'accent vaut le texte). */
+.cof-reserve[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); border-color: var(--accent); }
+.cof-chiffre { font-size: var(--t-xl); line-height: 1.15; font-family: var(--police-titre); font-weight: var(--graisse-titre); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+:root[data-theme="ciel"] .cof-chiffre { font-family: var(--police-texte); font-weight: 600; }
+.cof-unite { font-size: var(--t-sm); color: var(--texte-doux); font-family: var(--police-texte); font-weight: 400; letter-spacing: 0; }
+.cof-jauge { height: 4px; border-radius: var(--rayon); background: var(--surface-3); overflow: hidden; margin-top: 6px; }
+.cof-jauge i { display: block; height: 100%; background: var(--texte); }
+.cof-jauge-haute { height: 8px; }
+
+/* Bande : par mois, avance */
+.cof-bande { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; }
+.cof-bloc, .cof-detail { border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--surface-2); padding: 10px 12px; }
+.cof-flux { display: flex; justify-content: space-between; gap: 12px; margin: 2px 0; }
+.cof-entre { color: var(--ok); }
+.cof-sort { color: var(--declenche); }
+.cof-pastille { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--ok); }
+.cof-pastille[data-etat="serre"] { background: var(--alerte); }
+.cof-pastille[data-etat="sec"], .cof-pastille[data-etat="vide"] { background: var(--declenche); }
+.cof-cases { display: flex; gap: 3px; margin: 6px 0 2px; }
+.cof-cases i { flex: 1; max-width: 22px; height: 10px; border-radius: var(--rayon); background: var(--surface-3); }
+.cof-cases i.cof-allumee { background: var(--ok); }
+
+/* Tableaux du détail */
+.cof-detail table { width: 100%; border-collapse: collapse; }
+.cof-detail td, .cof-detail th { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--trait); vertical-align: top; }
+.cof-detail th { font-size: var(--t-xs); color: var(--texte-doux); font-weight: 400; }
+.cof-detail td.cof-n, .cof-detail th.cof-n { text-align: right; white-space: nowrap; font-size: var(--t-xs); }
+.cof-depart td { color: var(--texte-doux); }
+.cof-vide { font-style: italic; }
+.cof-inactive td { color: var(--texte-doux); }
+.cof-hachure { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--alerte); vertical-align: -1px;
+  background: repeating-linear-gradient(45deg, var(--alerte) 0 2px, transparent 2px 4px); }
+.cof-reste { margin: 0 0 6px; }
+
+/* Tass teinté : résumé, cinq colonnes, volet */
+.cof-resume { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; margin-bottom: 4px; }
+.cof-resume b { font-size: var(--t-md); }
+.cof-aide { margin: 0 0 10px; }
+.cof-familles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; align-items: start; }
+.cof-famille { border: 1px solid var(--trait); border-radius: var(--rayon); background: var(--panneau); padding: 8px 10px; }
+.cof-famille h4 { font: var(--t-md) var(--police-titre); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); color: var(--accent); margin: 0; }
+.cof-prix { font-size: var(--t-xs); color: var(--texte-doux); min-height: 1em; }
+.cof-total { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0; padding: 4px 0; border-top: 1px solid var(--trait); border-bottom: 1px solid var(--trait); font-size: var(--t-xs); }
+.cof-famille ul { list-style: none; margin: 0; padding: 0; }
+.cof-famille li { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 6px; align-items: baseline; padding: 2px 0; }
+.cof-coef { font-size: var(--t-xs); color: var(--texte-doux); font-family: var(--police-mono); }
+.cof-qte { text-align: right; font-family: var(--police-mono); font-variant-numeric: tabular-nums; }
+/* Scellée : un soulignement en tirets (une forme, pas seulement une couleur), plus le mot pour les lecteurs d'écran. */
+.cof-scellee .cof-nom { text-decoration: underline dashed var(--alerte); text-underline-offset: 3px; }
+.cof-legende-scellee { margin: 8px 0 0; }
+.cof-volet { margin-top: 12px; border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--panneau); }
+.cof-volet > summary { cursor: pointer; padding: 8px 12px; color: var(--texte-doux); }
+.cof-volet > table { margin: 0 12px 12px; width: calc(100% - 24px); }
+
+/* Gestes : boutons, formulaires dépliés sur place (jamais par-dessus) */
+.cof-gestes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.cof-detail > .cof-gestes:first-child { margin-top: 0; }
+.cof-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px 10px; margin: 0 0 10px; padding: 8px;
+  border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--panneau); font-size: var(--t-xs); }
+.cof-form label { display: grid; gap: 2px; color: var(--texte-doux); }
+.cof-form .cof-large, .cof-actions { grid-column: 1 / -1; margin: 0; }
+.cof-actions { display: flex; gap: 6px; }
+.cof-form .cof-refus { color: var(--texte); font-weight: 600; }
+.cof-coche, .cof-form label.cof-coche { display: flex; gap: 6px; align-items: center; }
+.cof-detail td.cof-boutons { text-align: right; white-space: nowrap; }
+.cof-boutons button + button { margin-left: 4px; }
+.cof-detail .cof-tr-form > td { padding: 6px 0; }
+.cof-tr-form .cof-form { margin: 0; }
+.cof-resume button { margin-left: auto; align-self: center; }
+.cof-familles.cof-modif li { grid-template-columns: minmax(0, 1fr) auto 44px auto; }
+.cof-famille li.cof-li-form { display: block; padding: 4px 0; }
+.cof-li-form .cof-form { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.cof-copie label { display: grid; gap: 4px; color: var(--texte-doux); font-size: var(--t-xs); }
+.cof-copie textarea { width: 100%; box-sizing: border-box; font-family: var(--police-mono); font-size: var(--t-xs); resize: vertical; }
+
+/* Animations. Fondus et transitions courtes en complete et legere ; effets décoratifs en complete seulement ; rien en aucune
+   (theme.css coupe tout). Les classes passagères sont posées par coffre.ts en comparant au rendu précédent. */
+/* Ouverture : réserves, bande et détail sont dans .cof-corps ; la cascade commune s'arrête sur lui et ses trois blocs prennent la suite. */
+:root[data-animation="complete"] .carte-plan.ouverture .ouvert > .cof > .cof-corps { animation: none; }
+:root[data-animation="complete"] .carte-plan.ouverture .ouvert > .cof > .cof-corps > *:nth-child(-n+3) {
+  animation: monte 0.32s ease-out both;
+  animation-delay: calc(0.34s + var(--rang) * 0.06s);
+}
+.cof-corps > *:nth-child(1) { --rang: 1; }
+.cof-corps > *:nth-child(2) { --rang: 2; }
+.cof-corps > *:nth-child(3) { --rang: 3; }
+:root:not([data-animation="aucune"]) .cof-reserve { transition: background 0.2s, border-color 0.2s; }
+:root:not([data-animation="aucune"]) .cof-jauge i { transition: width var(--duree) ease-out; }
+@keyframes cof-apparait { from { opacity: 0; transform: translateY(8px); } }
+:root[data-animation="legere"] .cof-detail.cof-apparait { animation: apparait var(--duree) ease-out; }
+:root[data-animation="complete"] .cof-detail.cof-apparait { animation: cof-apparait var(--duree) ease-out; }
+:root:not([data-animation="aucune"]) .cof-form.cof-apparait { animation: apparait var(--duree) ease-out; }
+/* Nouvelle ligne de mouvement : montée, puis un surlignage qui s'éteint. */
+@keyframes cof-surligne { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+:root[data-animation="complete"] .cof-detail tr.cof-nouveau { animation: monte 0.32s ease-out, cof-surligne 1.4s ease-out; }
+/* Mois d'avance : les cases changent une à une, depuis la droite (--i posé par coffre.ts). */
+:root[data-animation="complete"] .cof-cases i { transition: background 0.3s; transition-delay: calc(var(--i) * 40ms); }
+/* Changement d'état, échéance dépassée qui apparaît : trois battements, puis fixe. */
+:root[data-animation="complete"] .cof-bat { animation: bat 1.6s ease-in-out 3; }
+
+@media (max-width: 820px) {
+  .cof-reserves, .cof-bande { grid-template-columns: minmax(0, 1fr); }
+}

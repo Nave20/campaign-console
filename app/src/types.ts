@@ -81,6 +81,45 @@ export interface Campagne {
   reglages_chauffe: ReglagesChauffe;
   /** Chaleur actuelle des fronts qui ont une jauge (actifs et maîtrisés). */
   chaleurs: Record<string, number>;
+  /** Coffre du Conseil ; null tant qu'il n'est pas rempli. */
+  coffre: Coffre | null;
+}
+
+export interface Teinte { nom: string; famille: string; coef: number; scellee: boolean; quantite: number }
+
+export interface MouvementCoffre {
+  id: string;
+  date: string;
+  reserve: "tass" | "artefacts" | "teinte";
+  sens: "ajout" | "retrait";
+  quantite: number;
+  texte: string;
+  /** Identifiant de la teinte (réserve « teinte »), sinon "". */
+  teinte: string;
+  objet: string;
+  confie: string;
+  /** Solde de la réserve après le mouvement. */
+  apres: number;
+}
+
+export interface LigneMois { nom: string; montant: number; sens: "entre" | "sort"; active: boolean }
+
+export interface PaiementCoffre { libelle: string; montant: number; rythme: "semaine" | "mois" | "fois"; jusquau: string; clos: boolean }
+
+export interface AvanceCoffre { mois: number | null; etat: "aise" | "serre" | "sec" | "vide" | null; cas: "normal" | "couvert" | "sans_charge" }
+
+export interface Coffre {
+  tass: { depart: number; depart_date: string; solde: number };
+  artefacts: { depart: number; reste: number };
+  familles: string[];
+  teintes: Record<string, Teinte>;
+  mouvements: MouvementCoffre[];
+  lignes: Record<string, LigneMois>;
+  paiements: Record<string, PaiementCoffre>;
+  teinte_unites: number;
+  teinte_valeur: number;
+  mois: { entre: number; sort: number };
+  avance: AvanceCoffre;
 }
 
 export interface Force {

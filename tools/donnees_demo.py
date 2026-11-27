@@ -11,6 +11,9 @@ import random
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
+import coffre  # noqa: E402
+
 DATE = "2019-05-12"
 QUAND = "2026-01-01T12:00:00.000Z"
 
@@ -109,6 +112,31 @@ DECISIONS = [  # date, titre, détail, fronts
 ]
 
 
+COFFRE = {  # départ inventé du coffre
+    "tass": {"depart": 12000, "depart_date": "2019-04-16"}, "artefacts": {"depart": 400},
+    "familles": ["Brumes", "Lanternes", "Écorces"],
+    "teintes": [
+        {"nom": "Brume pâle", "famille": "Brumes", "coef": 1, "quantite": 60, "scellee": False},
+        {"nom": "Lanterne d'ambre", "famille": "Lanternes", "coef": 3, "quantite": 24, "scellee": False},
+        {"nom": "Écorce grise", "famille": "Écorces", "coef": 2, "quantite": 10, "scellee": True},
+    ],
+}
+
+
+def coffre_demo(d: dict) -> None:
+    coffre.initialiser(d, COFFRE)
+    teinte = next(k for k, t in d["coffre"]["teintes"].items() if t["nom"] == "Lanterne d'ambre")
+    coffre.ajouter_mouvement(d, {"reserve": "tass", "sens": "retrait", "quantite": 1500,
+                                 "texte": "Remise en état de la serre", "date": "2019-05-03"})
+    coffre.ajouter_mouvement(d, {"reserve": "teinte", "sens": "retrait", "quantite": 4, "teinte": teinte,
+                                 "texte": "Rituel du passage des Lanternes", "date": "2019-05-07"})
+    coffre.ajouter_mouvement(d, {"reserve": "artefacts", "sens": "retrait", "quantite": 20,
+                                 "objet": "Compas du Sextant", "confie": "Iris Valmont", "date": "2019-05-10"})
+    coffre.ecrire_ligne(d, None, {"nom": "Loyer de l'observatoire", "montant": 800, "sens": "sort", "active": True})
+    coffre.ecrire_paiement(d, None, {"libelle": "Entretien du pont", "montant": 300, "rythme": "mois",
+                                     "jusquau": "2019-12-31", "clos": False})
+
+
 def donnees() -> dict:
     alea = random.Random(2019)
     fronts = {}
@@ -133,7 +161,7 @@ def donnees() -> dict:
                         "texte": "Lieu de démonstration.", "texte_joueurs": "", "pj": pj}
                   for lid, nom, typ, faction, lon, lat, arr, pj in LIEUX},
     }
-    return {
+    d = {
         "version": 1,
         "date_jeu": DATE,
         "unites": {f"u{i}": {"nom": nom, "force": force, "statut": statut, "affectation": None, "arete": "",
@@ -167,6 +195,8 @@ def donnees() -> dict:
                                                           "nature": nature, "role": role, "cabale": "", "note": ""}
                       for force, sg, rang, nom, nature, role in OCCUPANTS},
     }
+    coffre_demo(d)
+    return d
 
 
 def main() -> int:

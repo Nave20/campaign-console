@@ -11,6 +11,9 @@ const PLANS_PLEINE_TAILLE = 8;
 const LARGEUR_PLANCHER = 170;
 /** Largeur en dessous de laquelle on réduit la hauteur des cartes plutôt que leur largeur. */
 const LARGEUR_SERREE = 120;
+/** Planchers absolus : une carte garde toujours une taille positive. */
+const HAUTEUR_MIN = 60;
+const LARGEUR_MIN = 60;
 /** Jeu laissé entre deux cartes voisines. */
 const JEU = 16;
 /** Anneau du centre : taille maximale, minimale, et écart laissé jusqu'aux cartes. */
@@ -45,7 +48,8 @@ function geometrieAccueil(n: number, L: number, H: number): { r: number; l: numb
     r = rayon(l);
   }
   // Beaucoup de plans : deux voisines peuvent se chevaucher en hauteur sans que la corde le dise.
-  // On réduit alors la largeur (sous le plancher si besoin) ; si elle tomberait sous LARGEUR_SERREE, on réduit la hauteur.
+  // On réduit alors la largeur (sous le plancher si besoin) ; si elle tomberait sous LARGEUR_SERREE, on réduit la hauteur
+  // (sauf si les voisines sont côte à côte : la hauteur ne les dégagerait pas).
   const paires = Array.from({ length: n }, (_, i) => {
     const a = angleCarte(i, n), b = angleCarte(i + 1, n);
     return { dx: r * Math.abs(Math.cos(b) - Math.cos(a)), dy: r * Math.abs(Math.sin(b) - Math.sin(a)) };
@@ -53,7 +57,12 @@ function geometrieAccueil(n: number, L: number, H: number): { r: number; l: numb
   const gene = (p: { dy: number }) => n > 2 && p.dy < h + JEU;
   for (const p of paires) if (gene(p) && p.dx - JEU >= LARGEUR_SERREE) l = Math.min(l, Math.floor(p.dx - JEU));
   let hh = h;
-  for (const p of paires) if (gene(p) && p.dx - JEU < LARGEUR_SERREE) hh = Math.min(hh, Math.floor(p.dy - JEU / 2));
+  // Deux voisines presque à la même hauteur (dy faible) ne se dégagent pas en hauteur : la largeur cède alors, jusqu'à un minimum.
+  for (const p of paires) {
+    if (!gene(p) || p.dx - JEU >= LARGEUR_SERREE) continue;
+    if (p.dy - JEU / 2 >= HAUTEUR_MIN) hh = Math.min(hh, Math.floor(p.dy - JEU / 2));
+    else l = Math.max(LARGEUR_MIN, Math.min(l, Math.floor(p.dx - JEU)));
+  }
   return { r, l, h: hh };
 }
 
@@ -68,6 +77,11 @@ export function dispositionAccueil(n: number, L: number, H: number): Rect[] {
     const a = angleCarte(i, n);
     return { x: L / 2 + r * Math.cos(a) - l / 2, y: H / 2 + r * Math.sin(a) - h / 2, l, h };
   });
+}
+
+/** Vrai si les cartes de l'accueil sont plus basses que la hauteur basse : elles passent alors en mode compact (`serre`). */
+export function carteBasse(rects: Rect[]): boolean {
+  return rects.some((r) => r.h < CARTE.hBasse);
 }
 
 /** Taille de l'anneau du centre : il reste à ECART_COEUR de la carte la plus proche, entre COEUR_MIN et COEUR_MAX. */
