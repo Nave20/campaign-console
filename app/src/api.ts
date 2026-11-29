@@ -81,7 +81,11 @@ export const reglerChaleur = (id: string, champs: { valeur?: number; delta?: num
 
 export const reglerChauffe = (champs: Partial<ReglagesChauffe>) => appeler<Campagne>("PUT", "/chauffe", champs);
 
-export const montrer = (quoi: "carte") => appeler<{ seq: number }>("POST", "/diffusion", { quoi });
+/** Ce que le MJ montre aux joueurs : la carte entière, ou un lieu révélé. */
+export type CibleMontrer = "carte" | { quoi: "lieu"; lieu: string };
+
+export const montrer = (cible: CibleMontrer) =>
+  appeler<{ seq: number }>("POST", "/diffusion", typeof cible === "string" ? { quoi: cible } : cible);
 
 export const mouvementCoffre = (champs: object) => appeler<Campagne>("POST", "/coffre/mouvements", champs);
 export const creerTeinte = (champs: object) => appeler<Campagne>("POST", "/coffre/teintes", champs);

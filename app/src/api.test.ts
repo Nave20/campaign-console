@@ -46,6 +46,7 @@ describe("api", () => {
     await ecrireElementCarte("lieux", "l1", { nom: "Essai" });
     await supprimerElementCarte("lieux", "l1");
     await montrer("carte");
+    await montrer({ quoi: "lieu", lieu: "opera" });
     const appels = f.mock.calls.map(([u, i]) => [u, i?.method, i?.body === undefined ? undefined : JSON.parse(String(i.body))]);
     expect(appels).toEqual([
       ["http://127.0.0.1:30010/unites/u%201", "PUT", { statut: "engage", force: 3 }],
@@ -53,6 +54,7 @@ describe("api", () => {
       ["http://127.0.0.1:30010/carte/lieux/l1", "PUT", { nom: "Essai" }],
       ["http://127.0.0.1:30010/carte/lieux/l1", "DELETE", undefined],
       ["http://127.0.0.1:30010/diffusion", "POST", { quoi: "carte" }],
+      ["http://127.0.0.1:30010/diffusion", "POST", { quoi: "lieu", lieu: "opera" }],
     ]);
     for (const k of ["modifierUnite", "supprimerUnite", "ecrireElementCarte", "supprimerElementCarte", "montrer"])
       expect(defautApi).toHaveProperty(k);
