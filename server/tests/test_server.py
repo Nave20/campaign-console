@@ -701,6 +701,33 @@ class TestDiffusion(unittest.TestCase):
         self.assertEqual(self.appel("GET", "/diffusion")[1], b)
         self.assertEqual(self.appel("GET", "/campagne")[1]["version"], version)
 
+    def test_diffusion_lieu(self):
+        lieu = {"nom": "Opéra", "type": "node", "faction": "", "lon": 2.3316, "lat": 48.872,
+                "arr": 9, "texte": "", "texte_joueurs": "", "pj": True}
+        self.assertEqual(self.appel("PUT", "/carte/lieux/opera", lieu)[0], 200)
+        avant = self.appel("GET", "/diffusion")[1]["seq"]
+        code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "lieu", "lieu": "opera"})
+        self.assertEqual((code, corps["seq"], corps["quoi"], corps["lieu"], corps["image"]),
+                         (201, avant + 1, "lieu", "opera", ""))
+        self.assertEqual(self.appel("GET", "/diffusion")[1], corps)
+        code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "carte"})
+        self.assertEqual((code, corps["lieu"]), (201, ""))
+
+    def test_diffusion_lieu_refusee(self):
+        cache = {"nom": "Caché", "type": "node", "faction": "", "lon": 2.3, "lat": 48.86,
+                 "arr": 1, "texte": "", "texte_joueurs": "", "pj": False}
+        self.assertEqual(self.appel("PUT", "/carte/lieux/cache", cache)[0], 200)
+        avant = self.appel("GET", "/diffusion")[1]
+        attendu = "lieu : identifiant de lieu attendu"
+        for corps in ({"quoi": "lieu"}, {"quoi": "lieu", "lieu": 3}, {"quoi": "lieu", "lieu": ""}):
+            code, rep, _ = self.appel("POST", "/diffusion", corps)
+            self.assertEqual((code, rep["erreur"]), (400, attendu), corps)
+        code, rep, _ = self.appel("POST", "/diffusion", {"quoi": "lieu", "lieu": "nulle-part"})
+        self.assertEqual((code, rep["erreur"]), (400, "lieu : nulle-part inconnu"))
+        code, rep, _ = self.appel("POST", "/diffusion", {"quoi": "lieu", "lieu": "cache"})
+        self.assertEqual((code, rep["erreur"]), (400, "lieu : cache n'est pas révélé aux joueurs"))
+        self.assertEqual(self.appel("GET", "/diffusion")[1], avant)
+
     def test_diffusion_initiale_puis_premier_envoi(self):
         m = Magasin(Path(self.dossier.name) / "autre.json")
         srv = ThreadingHTTPServer(("127.0.0.1", 0), fabriquer_gestionnaire(m))
@@ -709,7 +736,7 @@ class TestDiffusion(unittest.TestCase):
         self.addCleanup(srv.shutdown)
         url = f"http://127.0.0.1:{srv.server_address[1]}/diffusion"
         with urllib.request.urlopen(url) as r:
-            self.assertEqual(json.loads(r.read()), {"seq": 0, "quoi": "", "quand": "", "image": ""})
+            self.assertEqual(json.loads(r.read()), {"seq": 0, "quoi": "", "quand": "", "image": "", "lieu": ""})
         req = urllib.request.Request(url, method="POST", data=b'{"quoi": "carte"}',
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req) as r:
@@ -718,7 +745,7 @@ class TestDiffusion(unittest.TestCase):
     def test_diffusion_refusee(self):
         avant = self.appel("GET", "/diffusion")[1]
         code, corps, _ = self.appel("POST", "/diffusion", {"quoi": "musique"})
-        self.assertEqual((code, corps["erreur"]), (400, "quoi : valeur parmi carte, image"))
+        self.assertEqual((code, corps["erreur"]), (400, "quoi : valeur parmi carte, image, lieu"))
         self.assertEqual(self.appel("POST", "/diffusion", {})[0], 400)
         self.assertEqual(self.appel("POST", "/diffusion", {"quoi": "carte"}, origine="https://site-pirate.example")[0], 403)
         self.assertEqual(self.appel("GET", "/diffusion", origine="https://site-pirate.example")[0], 403)
