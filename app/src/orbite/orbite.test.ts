@@ -57,6 +57,29 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("plein_ecran_pose_et_retire_la_classe", () => {
+    const o = monter([
+      { id: "carte", titre: "Carte", resume, pleinEcran: true, ouvrir: () => () => {} },
+      { id: "autre", titre: "Autre", resume, ouvrir: () => () => {} },
+    ]);
+    const racine = document.body.firstElementChild as HTMLElement;
+    o.ouvrir("carte");
+    expect(racine.classList.contains("plein-ecran")).toBe(true);
+    o.ouvrir("autre"); // passage direct à un autre plan
+    expect(racine.classList.contains("plein-ecran")).toBe(false);
+    o.ouvrir("carte");
+    o.accueil();
+    expect(racine.classList.contains("plein-ecran")).toBe(false);
+    o.detruire();
+  });
+
+  it("plan_ordinaire_sans_plein_ecran", () => {
+    const o = monter([{ id: "autre", titre: "Autre", resume, ouvrir: () => () => {} }]);
+    o.ouvrir("autre");
+    expect((document.body.firstElementChild as HTMLElement).classList.contains("plein-ecran")).toBe(false);
+    o.detruire();
+  });
+
   it("plan à venir", () => {
     const o = monter([{ id: "reserve", titre: "Réserve", resume, arrive: "plan 3" }]);
     o.ouvrir("reserve");
