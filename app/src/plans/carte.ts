@@ -7,13 +7,13 @@
 import { aBrouillon, panneauElement, libererPanneau, fermerEdition, NOUVEAU, type Cible, type ContexteEdition } from "./carte-edition";
 import { panneauFactions, libererFactions, fermerFactions } from "./carte-factions";
 import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreRoyaume, legendeHtml, NEUTRE, nomFaction } from "./carte-couches";
-import { defautApi, ErreurServeur, type Api } from "../api";
+import { defautApi, ErreurServeur, type Api, type CibleMontrer } from "../api";
 import { placerBulle, type Boite } from "../domaine/bulle";
 import { campDe, centreArrondissement, chercherLieux, controleQuartier, dansBornes, GEO, ordinal, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
 import { REPERES_ARR } from "../domaine/monuments";
 import { ellipseRoyaume, ID_ROYAUME } from "../domaine/royaume";
 import type { Magasin } from "../magasin";
-import { cleFocus, esc, rendreFocus } from "../outils";
+import { cleFocus, esc, estChamp, rendreFocus } from "../outils";
 import type { Carte, Faction, Lieu } from "../types";
 import "./carte.css";
 
@@ -32,6 +32,7 @@ export const etatsCarte = new WeakMap<HTMLElement, EtatCarte>();
 const ZOOM_MAX = 12;
 const SEUIL_GLISSE = 4;
 const MARGE_BULLE = 12; // entre la bulle et le bord de .carte-paris
+const ECART_HAUT = 6; // entre le haut flottant (barre et messages) et la bulle
 const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
 
 /** Les étiquettes des lieux et des monuments s'affichent en permanence quand la vue est plus étroite que ce seuil. */
@@ -100,16 +101,20 @@ function lire(c: string): Selection {
 
 const bouton = (sel: string, texte: string) => `<button type="button" class="lien" data-sel="${esc(sel)}">${esc(texte)}</button>`;
 
-/** Panneau d'un lieu en lecture. Rendu isolé : la tâche 10 le remplace pour ajouter l'édition (hors aperçu). */
+/**
+ * Fiche d'un lieu en lecture (le formulaire, après « Modifier », vient de carte-edition.ts). Hors aperçu, un lieu
+ * révélé porte « Montrer aux joueurs ».
+ */
 export const rendus = {
-  lieu({ lieu: l, apercu, factions }: ContexteLieu): string {
+  lieu({ id, lieu: l, apercu, factions }: ContexteLieu): string {
     const t = TYPES_LIEU[l.type] ?? TYPES_LIEU.autre;
     if (apercu) return `<h3>${esc(l.nom)}</h3><p class="doux">${esc(t[0])}, ${esc(nomFaction(factions, l.faction))}</p>${l.texte ? `<p>${esc(l.texte)}</p>` : ""}`;
     return `<h3>${esc(l.nom)}</h3>
       <dl><dt>Type</dt><dd>${esc(t[0])}</dd><dt>Arrondissement</dt><dd>${bouton(`arr:${l.arr}`, `${l.arr}`)}</dd>
       <dt>Faction</dt><dd>${esc(nomFaction(factions, l.faction))}</dd><dt>Joueurs</dt><dd>${l.pj ? "Révélé aux joueurs" : "Caché aux joueurs"}</dd></dl>
       <h4>Description du MJ</h4><p>${l.texte ? esc(l.texte) : '<span class="doux">Aucune description.</span>'}</p>
-      <h4>Texte pour les joueurs</h4><p>${l.texte_joueurs ? esc(l.texte_joueurs) : '<span class="doux">Aucun texte.</span>'}</p>`;
+      <h4>Texte pour les joueurs</h4><p>${l.texte_joueurs ? esc(l.texte_joueurs) : '<span class="doux">Aucun texte.</span>'}</p>
+      ${l.pj ? `<p><button type="button" class="petit" data-montrer-lieu="${esc(id)}">Montrer aux joueurs</button></p>` : ""}`;
   },
 };
 
@@ -127,6 +132,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   let pose = false; // mode pose : le prochain clic sur le plan (ou Entrée) pose un lieu
   let nouveau: { lieu: Lieu; x: number; y: number } | null = null; // lieu brouillon posé, pas encore créé
   let ecrite: Cible | null = null; // écriture réussie de l'élément du formulaire, en attente de son message de succès
+  let diffusion = false; // une diffusion aux joueurs vient de partir : les boutons « Montrer aux joueurs » attendent 2 s
+  let echapFermer: Event | null = null; // l'Échap synthétique du ✕, destiné à l'orbite
 
   let reperesVisibles = lireStockage(CLE_REPERES) !== "0";
   const replies = lireReplies();
@@ -188,7 +195,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const bulle = q<HTMLElement>("[data-panneau]");
   const outils = q<HTMLElement>(".carte-bulle-outils");
   const panneau = q<HTMLElement>(".carte-bulle-corps"); // le contenu de la bulle : lecture, formulaire ou factions
-  const barre = q<HTMLElement>(".carte-barre");
+  const haut = q<HTMLElement>(".carte-haut");
   const zoomEl = q<HTMLElement>(".carte-zoom");
   const resultats = q<HTMLElement>("[data-resultat]");
   const champ = q<HTMLInputElement>("input[type=search]");
@@ -238,8 +245,12 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     const e = echelle(svg, v);
     const ax = rs.left - r.left + (rs.width - v.w * e) / 2 + (etat.ancre[0] - v.x) * e;
     const ay = rs.top - r.top + (rs.height - v.h * e) / 2 + (etat.ancre[1] - v.y) * e;
-    const ecran: Boite = { x: MARGE_BULLE, y: MARGE_BULLE, l: r.width - 2 * MARGE_BULLE, h: r.height - 2 * MARGE_BULLE };
-    const obstacles = [barre, legendeEl, zoomEl].map((o) => boiteDe(o, r)).filter((b) => b.l > 0 && b.h > 0);
+    // l'écran utile commence sous le haut flottant (barre et messages) : la bulle ne passe jamais dessous
+    const bh = boiteDe(haut, r);
+    const y0 = bh.l > 0 && bh.h > 0 ? Math.max(MARGE_BULLE, bh.y + bh.h + ECART_HAUT) : MARGE_BULLE;
+    const ecran: Boite = { x: MARGE_BULLE, y: y0, l: r.width - 2 * MARGE_BULLE, h: Math.max(0, r.height - MARGE_BULLE - y0) };
+    bulle.style.maxHeight = `${Math.round(ecran.h)}px`; // avant la mesure : au-delà, le corps défile
+    const obstacles = [legendeEl, zoomEl].map((o) => boiteDe(o, r)).filter((b) => b.l > 0 && b.h > 0);
     const b = placerBulle([ax, ay], { l: bulle.offsetWidth, h: bulle.offsetHeight }, ecran, obstacles);
     bulle.style.left = `${Math.round(b.x)}px`;
     bulle.style.top = `${Math.round(b.y)}px`;
@@ -311,11 +322,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     const fs = k.factions ?? {};
     const lieux = Object.entries(k.lieux ?? {});
     const ctrl = (f: string) => (f ? nomFaction(fs, f) : "Aucun contrôle");
-    if (!s) return '<p class="doux">Choisissez un arrondissement, un quartier ou un lieu.</p>';
-    if (s.type === "factions") {
-      const fl = Object.entries(fs).sort((a, b) => (a[1].ordre ?? 99) - (b[1].ordre ?? 99));
-      return `<h3>Factions</h3>${fl.length ? `<ul class="legende">${fl.map(([, f]) => `<li><i style="background:${esc(f.couleur)}"></i>${esc(f.nom)}</li>`).join("")}</ul>` : '<p class="doux">Aucune faction.</p>'}`;
-    }
+    // sans sélection, pas de bulle ; les factions ont leur éditeur (carte-factions.ts) et n'existent pas en aperçu
+    if (!s || s.type === "factions") return "";
     if (s.type === "lieu") {
       const l = k.lieux?.[s.id];
       if (!l && s.id === NOUVEAU) return '<p class="doux">Choisissez un arrondissement, un quartier ou un lieu.</p>'; // brouillon, en aperçu
@@ -444,6 +452,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
         const focus = cleFocus(zone);
         // bulle fermée : rien d'un élément (lieu caché compris) ne reste dans le DOM
         panneau.innerHTML = s ? contenu(k) : "";
+        const montrerLieu = panneau.querySelector<HTMLButtonElement>("[data-montrer-lieu]");
+        if (montrerLieu) montrerLieu.disabled = diffusion; // refaite pendant l'attente de 2 s : le bouton reste bloqué
         rendreFocus(zone, focus);
       }
     }
@@ -472,6 +482,13 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     resultats.innerHTML = !actif ? "" : trouves.length
       ? `<ul>${trouves.map(([id, l]) => `<li>${bouton(`lieu:${id}`, l.nom)}</li>`).join("")}</ul>` : '<p class="doux">Aucun lieu trouvé.</p>';
     return trouves;
+  };
+
+  /** Après le choix d'un résultat, la recherche est vidée et sa liste masquée. */
+  const viderRecherche = () => {
+    requete = "";
+    champ.value = "";
+    rendreResultats();
   };
 
   const rendre = () => {
@@ -539,7 +556,9 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
 
   /**
    * Ouvre la bulle sur `s`, ancrée en `ancre` (sinon son point par défaut). Un autre élément s'ouvre en lecture, sauf
-   * s'il garde un brouillon ou vient d'être posé (formulaire). `recentrer` : la vue se centre d'abord sur lui, même zoom.
+   * s'il garde un brouillon ou vient d'être posé (formulaire). La vue se centre sur lui (même zoom) si son ancre est hors
+   * de la vue, quelle que soit l'origine (clavier, lien d'une bulle, recherche), et toujours avec `recentrer`. Pas pour
+   * les factions : leur ancre est sous le bouton de la barre, pas un point de Paris.
    */
   const choisir = (s: Selection, ancre?: [number, number], recentrer = false) => {
     if (!s) return fermerBulle(true);
@@ -549,7 +568,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     }
     etat.selection = s;
     etat.ancre = ancre ?? ancreDe(s);
-    if (recentrer) {
+    const v = etat.vue;
+    const [x, y] = etat.ancre;
+    const horsVue = x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h;
+    if (s.type !== "factions" && (recentrer || horsVue)) {
       etat.vue.x = etat.ancre[0] - etat.vue.w / 2;
       etat.vue.y = etat.ancre[1] - etat.vue.h / 2;
       borner();
@@ -564,7 +586,9 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     if (!cible || !c) return false;
     const s = lire(c);
     const territoire = s?.type === "arr" || s?.type === "qu";
-    choisir(s, e && territoire && svg.contains(cible) ? pointCarte(svg, etat.vue, e.clientX, e.clientY) : undefined, resultats.contains(cible));
+    const resultat = resultats.contains(cible);
+    choisir(s, e && territoire && svg.contains(cible) ? pointCarte(svg, etat.vue, e.clientX, e.clientY) : undefined, resultat);
+    if (resultat) viderRecherche();
     return true;
   };
 
@@ -640,6 +664,11 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     zoomer(e.deltaY < 0 ? 1 / 1.25 : 1.25, borne((px - v.x) / v.w), borne((py - v.y) / v.h));
   }, { passive: false });
 
+  // le plan prend le focus (tabindex) : un appui pour glisser la carte ne le retire pas au champ de la bulle
+  svg.addEventListener("mousedown", (e) => {
+    if (bulle.contains(document.activeElement)) e.preventDefault();
+  });
+
   svg.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     const [x0, y0, dep] = [e.clientX, e.clientY, { ...etat.vue }];
@@ -672,22 +701,32 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const observateur = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(surRedim);
   observateur?.observe(plan);
   observateur?.observe(bulle);
+  observateur?.observe(haut); // une ligne de messages agrandit le haut flottant : la bulle se replace dessous
 
   // ---------- Montrer aux joueurs ----------
 
-  const montrer = async () => {
-    if (btnMontrer.disabled) return;
-    btnMontrer.disabled = true; // pas de double envoi pendant 2 s
+  /** Bloque (ou libère) les boutons « Montrer aux joueurs » : celui de la barre et celui de la bulle d'un lieu. */
+  const bloquerDiffusion = (actif: boolean) => {
+    diffusion = actif;
+    btnMontrer.disabled = actif;
+    const b = panneau.querySelector<HTMLButtonElement>("[data-montrer-lieu]");
+    if (b) b.disabled = actif;
+  };
+
+  /** Montre la carte ou un lieu aux joueurs ; pas de double envoi pendant 2 s (un seul verrou pour les deux boutons). */
+  const montrer = async (cible: CibleMontrer, succes: string) => {
+    if (diffusion) return;
+    bloquerDiffusion(true);
     statut.textContent = "";
     alerte.textContent = "";
     try {
-      await api.montrer("carte");
-      statut.textContent = "Demande envoyée : l'hologramme s'ouvre chez les joueurs connectés à Foundry.";
+      await api.montrer(cible);
+      statut.textContent = succes;
     } catch (e) {
       alerte.textContent = e instanceof ErreurServeur ? e.message : String(e);
     }
     if (ferme) return;
-    minuteur = setTimeout(() => (btnMontrer.disabled = false), 2000);
+    minuteur = setTimeout(() => bloquerDiffusion(false), 2000);
   };
 
   // ---------- événements ----------
@@ -718,10 +757,14 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       if (pose) modePose(false);
       return rendre();
     }
-    if (t.closest("[data-montrer]")) return void montrer();
+    if (t.closest("[data-montrer]")) return void montrer("carte", "Demande envoyée : l'hologramme s'ouvre chez les joueurs connectés à Foundry.");
+    const lieuMontre = t.closest<HTMLElement>("[data-montrer-lieu]")?.dataset.montrerLieu;
+    if (lieuMontre) return void montrer({ quoi: "lieu", lieu: lieuMontre }, "Lieu montré aux joueurs connectés à Foundry.");
     if (t.closest("[data-fermer]")) {
-      // l'orbite écoute Échap sur document ; l'écouteur de la carte, posé sur zone, ne voit pas cet évènement
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      // l'orbite écoute Échap sur document et ferme le plan ; l'écouteur Échap de la carte (surEchap) laisse passer celui-ci
+      echapFermer = new KeyboardEvent("keydown", { key: "Escape" });
+      document.dispatchEvent(echapFermer);
+      echapFermer = null;
       return;
     }
     if (t.closest("[data-reperes]")) {
@@ -739,6 +782,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     }
     if (t.closest("[data-fermer-bulle]")) return fermerBulle(true);
     if (t.closest("[data-modifier]")) return modifier();
+    // second clic sur « Factions » : la bulle des factions se ferme
+    if (t.closest("[data-sel=factions]") && etat.selection?.type === "factions") return fermerBulle(false);
     activer(t, e);
   };
   zone.addEventListener("click", surClic);
@@ -748,18 +793,29 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     rendreResultats();
   });
 
+  /** Échap : annule la pose en cours, sinon ferme la bulle ; sinon il continue vers l'orbite (qui ferme le plan). */
+  const echap = (e: KeyboardEvent) => {
+    if (pose) modePose(false);
+    else if (etat.selection) fermerBulle(true);
+    else return;
+    e.stopPropagation();
+  };
+
+  /**
+   * Échap hors d'un champ (focus sur body après un Échap dans un champ, par exemple) : écouté sur document en capture
+   * tant que le plan est ouvert, avant l'orbite qui fermerait le plan et jetterait les brouillons. Un champ garde sa
+   * règle (il perd d'abord le focus) ; l'Échap synthétique du ✕ est destiné à l'orbite.
+   */
+  const surEchap = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || e === echapFermer || !zone.isConnected || estChamp(e.target)) return;
+    echap(e);
+  };
+  document.addEventListener("keydown", surEchap, true);
+
   const surTouche = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (e.key === "Escape") {
-      if (pose) {
-        e.stopPropagation();
-        modePose(false);
-        return;
-      }
-      if (etat.selection) {
-        e.stopPropagation();
-        fermerBulle(true);
-      }
+      echap(e); // depuis un champ de la carte que sa propre règle laisse passer (recherche, liste)
       return;
     }
     if (pose && e.key === "Enter" && plan.contains(t)) {
@@ -774,6 +830,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       if (premier) {
         e.preventDefault();
         choisir({ type: "lieu", id: premier[0] }, undefined, true);
+        viderRecherche();
       }
       return;
     }
@@ -805,6 +862,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     ferme = true;
     zone.removeEventListener("click", surClic);
     zone.removeEventListener("keydown", surTouche);
+    document.removeEventListener("keydown", surEchap, true);
     fermerEdition(panneau);
     fermerFactions(panneau);
     desabonner();

@@ -43,6 +43,34 @@ describe("placerBulle", () => {
     expect(r.y).toBe(0);
   });
 
+  it("bulle_haute_sous_la_barre_ne_couvre_pas_l_ancre", () => {
+    // écran utile sous le haut flottant (barre et messages), bulle plus haute que lui
+    const ecran: Boite = { x: 0, y: 56, l: 1280, h: 644 };
+    const ancre: [number, number] = [400, 250];
+    const r = placerBulle(ancre, { l: 360, h: 676 }, ecran, []);
+    expect(["droite", "gauche"]).toContain(r.cote);
+    expect(r.y).toBeGreaterThanOrEqual(56);
+    expect(r.h).toBeLessThanOrEqual(644);
+    const contient = ancre[0] >= r.x && ancre[0] <= r.x + r.l && ancre[1] >= r.y && ancre[1] <= r.y + r.h;
+    expect(contient).toBe(false);
+  });
+
+  it("bulle_egalite_prefere_un_cote_qui_tient", () => {
+    // un obstacle couvre tout l'écran : recouvrement égal partout ; droite ne tient pas (ancre au bord droit)
+    const tout: Boite = { x: 0, y: 0, l: 1400, h: 900 };
+    const r = placerBulle([1350, 450], TAILLE, ECRAN, [tout]);
+    expect(r.cote).toBe("gauche");
+    expect(r.x + r.l).toBe(1336);
+  });
+
+  it("bulle_ancre_au_dessus_de_l_ecran_s_ouvre_dessous", () => {
+    // bulle des factions : ancre sous le bouton de la barre, donc au-dessus de l'écran utile
+    const ecran: Boite = { x: 12, y: 62, l: 1256, h: 626 };
+    const r = placerBulle([900, 50], { l: 360, h: 400 }, ecran, []);
+    expect(r.cote).toBe("dessous");
+    expect(r.y).toBe(76);
+  });
+
   it("bulle_ancre_hors_vue", () => {
     const r = placerBulle([-500, 300], TAILLE, ECRAN, []);
     expect(r.x).toBeGreaterThanOrEqual(0);

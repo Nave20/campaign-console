@@ -15,8 +15,10 @@ function aire(a: Boite, b: Boite): number {
 /**
  * Position de la bulle de taille `taille` pour une ancre (pixels, repère de `ecran`).
  * L'ancre est d'abord ramenée dans `ecran` (bulle collée au bord si l'ancre sort de la vue).
- * Essaie droite, gauche, dessous, dessus : premier côté où la bulle tient dans `ecran` sans couvrir un obstacle.
- * Aucun ne convient : côté au meilleur recouvrement minimal. Puis la boîte est décalée pour rester dans `ecran`.
+ * Essaie droite, gauche, dessous, dessus : premier côté où la bulle tient dans `ecran` sans couvrir un obstacle. Une
+ * ancre au-dessus (au-dessous, à gauche, à droite) de `ecran` essaie d'abord le côté qui lui fait face : dessous
+ * (dessus, droite, gauche). Aucun ne convient : côté au moindre recouvrement, de préférence un côté qui tient sur son
+ * axe principal. Puis la boîte est décalée pour rester dans `ecran`.
  * La hauteur rendue est min(taille.h, ecran.h) : au-delà, le contenu défile.
  */
 export function placerBulle(ancre: [number, number], taille: { l: number; h: number }, ecran: Boite, obstacles: Boite[]): Boite & { cote: Cote } {
@@ -40,14 +42,20 @@ export function placerBulle(ancre: [number, number], taille: { l: number; h: num
   const decaler = (b: Boite): Boite => ({ ...b, x: borner(b.x, ecran.x, xMax), y: borner(b.y, ecran.y, yMax) });
   const recouvrement = (b: Boite) => obstacles.reduce((s, o) => s + aire(b, o), 0);
 
-  let meilleur: { cote: Cote; boite: Boite; perte: number } | null = null;
-  for (const cote of COTES) {
+  // Ancre ramenée dans l'écran (bulle des factions sous la barre, point sorti de la vue) : le côté qui lui fait face d'abord.
+  const face: Cote | null = ancre[1] < ecran.y ? "dessous" : ancre[1] > ecran.y + ecran.h ? "dessus"
+    : ancre[0] < ecran.x ? "droite" : ancre[0] > ecran.x + ecran.l ? "gauche" : null;
+  const ordre = face ? [face, ...COTES.filter((c) => c !== face)] : COTES;
+
+  let meilleur: { cote: Cote; boite: Boite; perte: number; tient: boolean } | null = null;
+  for (const cote of ordre) {
     const b = brute(cote);
     const decalee = decaler(b);
     const perte = recouvrement(decalee);
-    if (tientPrincipal(cote, b) && perte === 0) return { ...decalee, cote };
-    if (!meilleur || perte < meilleur.perte) meilleur = { cote, boite: decalee, perte };
+    const tient = tientPrincipal(cote, b);
+    if (tient && perte === 0) return { ...decalee, cote };
+    if (!meilleur || perte < meilleur.perte || (perte === meilleur.perte && tient && !meilleur.tient)) meilleur = { cote, boite: decalee, perte, tient };
   }
-  // Aucun côté libre : le moindre recouvrement (égalité : premier dans l'ordre).
+  // Aucun côté libre : le moindre recouvrement ; à égalité, un côté qui tient sur son axe principal, puis l'ordre.
   return { ...meilleur!.boite, cote: meilleur!.cote };
 }
