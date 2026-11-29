@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { versLonLat, vueJoueurs } from "../domaine/carte";
+import { carte, lieu } from "../domaine/essai";
+import { MONUMENTS } from "../domaine/monuments";
+import { ID_ROYAUME } from "../domaine/royaume";
+import type { Carte, Faction } from "../types";
+import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, legendeHtml } from "./carte-couches";
+
+/** Analyse un balisage de couche dans un SVG, pour l'interroger comme le DOM réel. */
+const svg = (balisage: string): SVGSVGElement => {
+  const d = document.createElement("div");
+  d.innerHTML = `<svg>${balisage}</svg>`;
+  return d.querySelector("svg")!;
+};
+const html = (balisage: string): HTMLElement => {
+  const d = document.createElement("div");
+  d.innerHTML = balisage;
+  return d;
+};
+const surNotreDame = (extra = {}) => {
+  const [lon, lat] = versLonLat(MONUMENTS[0].x + 1, MONUMENTS[0].y);
+  return lieu({ nom: "Lieu sur Notre-Dame", type: "node", lon, lat, ...extra });
+};
+const faction = (nom: string, groupe: string, ordre = 0): Faction => ({ nom, couleur: "#123456", groupe, motif: "", ordre });
+
+describe("couches de la carte", () => {
+  it("numeros_20", () => {
+    const nums = [...svg(coucheNumeros()).querySelectorAll("text.num")].map((t) => t.textContent);
+    expect(nums).toEqual(Array.from({ length: 20 }, (_, i) => String(i + 1)));
+  });
+
+  it("monument_lie_ouvre_le_lieu", () => {
+    const k = carte({ lieux: { nd: surNotreDame() } });
+    const m = svg(coucheMonuments(k, ""));
+    const lie = m.querySelector("g.lie")!;
+    expect(lie.getAttribute("data-sel")).toBe("lieu:nd");
+    expect(lie.getAttribute("role")).toBe("button");
+    expect(lie.getAttribute("tabindex")).toBe("0");
+    expect(lie.getAttribute("aria-label")).toContain("Lieu sur Notre-Dame");
+    expect(m.querySelectorAll("g[data-pos]")).toHaveLength(MONUMENTS.length);
+    expect(svg(coucheLieux(k, "", false)).querySelector("[data-sel='lieu:nd']")).toBeNull();
+    // la sélection courante marque le monument lié
+    expect(svg(coucheMonuments(k, "lieu:nd")).querySelector("g.lie")!.classList.contains("sel")).toBe(true);
+    // la vue des joueurs n'a pas pj : le monument lié s'y annonce révélé
+    const vue = vueJoueurs(carte({ lieux: { nd: surNotreDame({ pj: true }) } }));
+    expect(svg(coucheMonuments(vue, "")).querySelector("g.lie")!.getAttribute("aria-label")).toContain("révélé");
+  });
+
+  it("porte_en_arche", () => {
+    const k = carte({ lieux: { p: lieu({ nom: "Porte d'essai", type: "porte", lon: 2.3, lat: 48.83 }) } });
+    const g = svg(coucheLieux(k, "", false)).querySelector("[data-sel='lieu:p']")!;
+    expect(g.querySelector("path.porte")).not.toBeNull();
+    expect(g.querySelector("circle")).toBeNull();
+  });
+
+  it("royaume_remplace_le_siege", () => {
+    const k: Carte = carte({ lieux: {
+      [ID_ROYAUME]: lieu({ nom: "Siège d'essai", type: "siege", lon: 2.34, lat: 48.885 }),
+      p1: lieu({ type: "porte", lon: 2.33, lat: 48.89 }),
+      p2: lieu({ type: "porte", lon: 2.35, lat: 48.88 }),
+    } });
+    const r = svg(coucheRoyaume(k, ""));
+    expect(r.querySelector("ellipse")).not.toBeNull();
+    expect(r.querySelector(`[data-sel='lieu:${ID_ROYAUME}']`)!.getAttribute("role")).toBe("button");
+    expect(r.textContent).toContain("Siège d'essai");
+    expect(svg(coucheLieux(k, "", false)).querySelector(`[data-sel='lieu:${ID_ROYAUME}']`)).toBeNull();
+    const sans = carte({ lieux: { p1: k.lieux.p1, p2: k.lieux.p2 } });
+    expect(coucheRoyaume(sans, "")).toBe("");
+  });
+
+  it("legende_groupes_et_repli", () => {
+    const k = carte({
+      factions: { m: faction("Mage d'essai", "Mages"), v: faction("Vampire d'essai", "Vampires") },
+      lieux: { a: lieu({ faction: "m" }), b: lieu({ faction: "v" }) },
+    });
+    const l = html(legendeHtml(k, new Set(["Mages"]), true));
+    const mages = l.querySelector("[data-groupe='Mages']")!;
+    const vampires = l.querySelector("[data-groupe='Vampires']")!;
+    expect(mages.getAttribute("aria-expanded")).toBe("false");
+    expect(vampires.getAttribute("aria-expanded")).toBe("true");
+    expect(mages.closest("section")!.querySelectorAll(".pastille-faction")).toHaveLength(0);
+    expect(vampires.closest("section")!.querySelectorAll(".pastille-faction")).toHaveLength(1);
+    expect(l.textContent).not.toContain("Mage d'essai");
+    expect(l.textContent).toContain("Vampire d'essai");
+    expect(l.textContent).toContain("À définir");
+  });
+});

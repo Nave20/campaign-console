@@ -122,11 +122,13 @@ describe("plan Carte, factions de la carte", () => {
     expect(sel<HTMLInputElement>(zone, "[data-faction=alpha][data-f=nom]").value).toBe("Nom gardé");
   });
 
-  it("apercu_reste_une_legende", () => {
+  it("apercu_sans_panneau_factions", () => {
     const { zone } = monter();
     zone.querySelector<HTMLElement>("[aria-label='Aperçu joueurs']")!.click();
+    // en aperçu, pas de panneau Factions : la sélection est levée, la légende flottante reste
     expect(sel(zone, "input")).toBeNull();
-    expect(sel(zone, ".legende")).not.toBeNull();
+    expect(zone.querySelector<HTMLElement>("[data-panneau]")!.hidden).toBe(true);
+    expect(zone.querySelector(".carte-legende")).not.toBeNull();
   });
 
   const differe = () => {
@@ -142,8 +144,10 @@ describe("plan Carte, factions de la carte", () => {
     zone.querySelector<HTMLElement>("[aria-label='Aperçu joueurs']")!.click();
     d.fin(carteEssai());
     await attendre();
+    // en aperçu, pas de panneau Factions : la sélection est levée, la légende flottante reste
     expect(sel(zone, "input")).toBeNull();
-    expect(sel(zone, ".legende")).not.toBeNull();
+    expect(zone.querySelector<HTMLElement>("[data-panneau]")!.hidden).toBe(true);
+    expect(zone.querySelector(".carte-legende")).not.toBeNull();
   });
 
   it("pas_de_rendu_sur_le_formulaire_d_un_lieu", async () => {

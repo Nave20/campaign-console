@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
 import { GEO, quartierEn, versLonLat } from "../domaine/carte";
+import { MONUMENTS } from "../domaine/monuments";
+import { ID_ROYAUME } from "../domaine/royaume";
 import { carte, lieu, quartier } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Carte } from "../types";
@@ -28,6 +30,9 @@ function monter(k: Carte = carteEssai(), montrer: () => Promise<unknown> = async
 const attendre = () => new Promise((r) => setTimeout(r, 0));
 const clic = (el: Element | null) => el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 const txt = (z: HTMLElement) => z.textContent!.replace(/\s+/g, " ");
+const apercu = (z: HTMLElement) => clic(z.querySelector("[aria-label='Aperçu joueurs']"));
+
+beforeEach(() => localStorage.clear());
 
 describe("plan Carte", () => {
   it("conteneur_sans_classe_d_orbite", () => {
@@ -152,6 +157,132 @@ describe("plan Carte", () => {
   });
 });
 
+describe("plan Carte, plein écran", () => {
+  const [lonND, latND] = versLonLat(MONUMENTS[0].x + 1, MONUMENTS[0].y);
+  const masque = (el: Element) => el.hasAttribute("hidden") || (el as SVGElement).style.display === "none";
+
+  it("plein_ecran_structure", () => {
+    const { zone } = monter();
+    for (const s of [".carte-barre", ".carte-legende", ".carte-zoom", ".carte-plan-svg", ".carte-messages"]) expect(zone.querySelector(s), s).not.toBeNull();
+    expect(zone.querySelector(".carte-barre [data-sel=factions]")).not.toBeNull();
+    expect(zone.querySelector(".carte-barre h2")!.textContent).toBe("Carte");
+    expect(zone.querySelector(".carte-barre [data-fermer]")!.getAttribute("aria-label")).toBe("Fermer la carte");
+    expect([...zone.querySelector("svg")!.children].filter((e) => e.tagName === "g").map((g) => g.getAttribute("class")))
+      .toEqual(["qus", "arrs", "royaume", "numeros", "monuments", "reperes"]);
+    expect(zone.querySelectorAll(".numeros text.num")).toHaveLength(20);
+    expect(zone.querySelectorAll(".monuments g[data-pos]")).toHaveLength(MONUMENTS.length);
+    apercu(zone);
+    expect(zone.querySelector("[data-sel=factions]")).toBeNull();
+  });
+
+  it("reperes_masquables", () => {
+    const { zone, fin } = monter();
+    const btn = zone.querySelector("[data-reperes]")!;
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(masque(zone.querySelector(".monuments")!)).toBe(false);
+    clic(btn);
+    expect(masque(zone.querySelector(".monuments")!)).toBe(true);
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    fin();
+    const { zone: z2 } = monter();
+    expect(masque(z2.querySelector(".monuments")!)).toBe(true);
+    expect(z2.querySelector("[data-reperes]")!.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("legende_repli_memorise", () => {
+    const { zone, fin } = monter();
+    const titre = () => zone.querySelector<HTMLElement>(".carte-legende [data-groupe='Autres']")!;
+    expect(titre().getAttribute("aria-expanded")).toBe("true");
+    titre().focus();
+    clic(titre());
+    expect(titre().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(titre());
+    fin();
+    const { zone: z2 } = monter();
+    expect(z2.querySelector(".carte-legende [data-groupe='Autres']")!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("apercu_monument_sans_lieu_cache", () => {
+    const k = carteEssai();
+    k.lieux.nd = lieu({ nom: "Crypte secrète", type: "node", faction: "cercle", lon: lonND, lat: latND, pj: false });
+    const { zone } = monter(k);
+    expect(zone.querySelector(".monuments g.lie[data-sel='lieu:nd']")).not.toBeNull();
+    apercu(zone);
+    expect(zone.querySelector(".monuments g.lie")).toBeNull();
+    expect(zone.querySelector(".monuments [data-sel='lieu:nd']")).toBeNull();
+    expect(zone.innerHTML).not.toContain("Crypte secrète");
+    expect(zone.querySelectorAll(".monuments g[data-pos]")).toHaveLength(MONUMENTS.length);
+  });
+
+  it("apercu_sans_royaume_si_siege_cache", () => {
+    const k = carteEssai();
+    k.lieux[ID_ROYAUME] = lieu({ nom: "Siège secret", type: "siege", lon: 2.34, lat: 48.885, pj: false });
+    k.lieux.p1 = lieu({ nom: "Porte révélée", type: "porte", lon: 2.33, lat: 48.89, pj: true });
+    const { zone } = monter(k);
+    expect(zone.querySelector(".royaume ellipse")).not.toBeNull();
+    apercu(zone);
+    expect(zone.querySelector(".royaume ellipse")).toBeNull();
+    expect(zone.innerHTML).not.toContain("Siège secret");
+    expect(zone.querySelector(".reperes [data-sel='lieu:p1'] path.porte")).not.toBeNull();
+  });
+
+  it("apercu_legende_vue_joueurs", () => {
+    const k = carteEssai();
+    k.factions.ombre = { nom: "Ombre d'essai", couleur: "#654321", groupe: "Vampires", motif: "", ordre: 2 };
+    k.lieux.cache.faction = "ombre";
+    const { zone } = monter(k);
+    expect(zone.querySelector(".carte-legende")!.textContent).toContain("Ombre d'essai");
+    apercu(zone);
+    expect(zone.querySelector(".carte-legende")!.textContent).not.toContain("Ombre d'essai");
+    expect(zone.querySelector(".carte-legende")!.textContent).toContain("Cercle d'essai");
+  });
+
+  it("apercu_sans_selection_factions", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[data-sel=factions]"));
+    apercu(zone);
+    expect(etatsCarte.get(zone)!.selection).toBeNull();
+  });
+
+  it("apercu_garde_la_vue", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    const avant = { ...etatsCarte.get(zone)!.vue };
+    expect(avant.w).toBeLessThan(GEO.W);
+    apercu(zone);
+    apercu(zone);
+    expect(etatsCarte.get(zone)!.vue).toEqual(avant);
+  });
+
+  it("zoome_montre_les_etiquettes", () => {
+    const { zone } = monter();
+    const svg = zone.querySelector("svg")!;
+    expect(svg.classList.contains("zoome")).toBe(false);
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    expect(svg.classList.contains("zoome")).toBe(false); // largeur 444 : au-dessus du seuil GEO.W / 2.5
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    expect(svg.classList.contains("zoome")).toBe(true);
+    clic(zone.querySelector("[data-recentrer]"));
+    expect(svg.classList.contains("zoome")).toBe(false);
+  });
+
+  it("fermer_la_carte", () => {
+    const { zone } = monter();
+    const espion = vi.spyOn(document, "dispatchEvent");
+    try {
+      clic(zone.querySelector("[data-fermer]"));
+      const ev = espion.mock.calls.map((c) => c[0]).find((e) => e instanceof KeyboardEvent);
+      expect(ev).toBeDefined();
+      expect((ev as KeyboardEvent).type).toBe("keydown");
+      expect((ev as KeyboardEvent).key).toBe("Escape");
+    } finally {
+      espion.mockRestore();
+    }
+  });
+});
+
 type Ecrire = (bloc: string, id: string, doc: object) => Promise<Carte>;
 
 describe("plan Carte, poser un lieu", () => {
@@ -168,7 +299,7 @@ describe("plan Carte, poser un lieu", () => {
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: GEO.W, height: GEO.H, right: GEO.W, bottom: GEO.H, toJSON: () => ({}) });
     return { m, zone, svg, ecrireElementCarte };
   }
-  const btnPose = (z: HTMLElement) => [...z.querySelectorAll<HTMLButtonElement>(".carte-outils button")].find((b) => b.textContent === "Poser un lieu") ?? null;
+  const btnPose = (z: HTMLElement) => [...z.querySelectorAll<HTMLButtonElement>(".carte-barre button")].find((b) => b.textContent === "Poser un lieu") ?? null;
   const clicEn = (el: Element, x: number, y: number) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
   const champ = (z: HTMLElement, c: string) => z.querySelector<HTMLInputElement & HTMLSelectElement>(`.carte-panneau [data-champ=${c}]`)!;
   const saisir = (z: HTMLElement, c: string, v: string) => {

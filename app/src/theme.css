@@ -67,6 +67,14 @@
   --coin: 0px;
   --cadre-carte: inset 0 0 0 1px var(--liseré);
   --carte-plein: 0.58;
+  /* Carte de Paris en plein écran : eau, or du Conseil, repères réels, fond des éléments flottants. */
+  --eau: #3f6f8f;
+  --or-conseil: #d2ac4e;
+  --or-conseil-encre: #2a2108;
+  --repere-fond: #ece7da;
+  --repere-trait: #0a0d0e;
+  --repere-encre: #0a0d0e;
+  --flottant: color-mix(in srgb, var(--panneau) 88%, transparent);
 }
 
 /* Carte du ciel. */
@@ -90,6 +98,13 @@
   --coin: 14px;
   --cadre-carte: none;
   --carte-plein: 0.46;
+  --eau: #2f5a82;
+  --or-conseil: #e3bd52;
+  --or-conseil-encre: #231a05;
+  --repere-fond: #efe4c2;
+  --repere-trait: #3a2e10;
+  --repere-encre: #1c1606;
+  --flottant: color-mix(in srgb, var(--panneau) 88%, transparent);
 }
 
 :root[data-theme="plan"] .runes { display: none; }
@@ -379,6 +394,7 @@ button.centre:focus-visible { outline: 2px solid var(--accent); outline-offset: 
   position: fixed; z-index: 20; padding: 0;
   left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important;
   clip-path: none; box-shadow: none;
+  transition: none; /* sinon la carte se déplie depuis le coin haut gauche en passant en position fixe */
 }
 .plein-ecran .carte-plan.actif > h2, .plein-ecran .carte-plan.actif::before { display: none; }
 .plein-ecran .carte-plan.actif .ouvert { padding: 0; overflow: hidden; }

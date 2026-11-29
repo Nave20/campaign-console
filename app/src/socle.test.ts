@@ -25,6 +25,7 @@ const PAR_THEME = [
   "--fond", "--fond-2", "--panneau", "--surface-2", "--surface-3", "--trait", "--liseré",
   "--texte", "--texte-doux", "--accent", "--accent-2", "--clair", "--police-titre",
   "--graisse-titre", "--casse-titre", "--approche-titre", "--coin", "--cadre-carte", "--carte-plein",
+  "--eau", "--or-conseil", "--or-conseil-encre", "--repere-fond", "--repere-trait", "--repere-encre", "--flottant",
 ];
 
 /** Corps du bloc dont le sélecteur mentionne `[data-theme="<nom>"]`. */

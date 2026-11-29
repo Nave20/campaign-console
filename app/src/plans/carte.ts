@@ -1,11 +1,13 @@
-// Plan Carte ouvert : plan SVG de Paris (80 quartiers, 20 arrondissements), panneau d'édition (lecture en aperçu),
-// zoom et déplacement, « Aperçu joueurs » et « Montrer aux joueurs », pose d'un lieu à la souris ou au clavier.
-// En aperçu, tout (repères, couleurs, panneau, recherche) est rendu à partir de vueJoueurs(k) : un lieu caché
-// et les textes du MJ n'atteignent jamais le DOM.
+// Plan Carte ouvert, en plein écran : plan SVG de Paris (80 quartiers, 20 arrondissements) et ses couches de lecture
+// (carte-couches.ts), avec en flottant la barre d'outils, les messages, la légende, le zoom et le panneau d'édition
+// (lecture en aperçu). Zoom et déplacement, « Aperçu joueurs » et « Montrer aux joueurs », pose d'un lieu à la souris
+// ou au clavier. En aperçu, tout (couches, couleurs, légende, panneau, recherche) est rendu à partir de vueJoueurs(k) :
+// un lieu caché et les textes du MJ n'atteignent jamais le DOM.
 import { panneauElement, libererPanneau, fermerEdition, NOUVEAU, type Cible, type ContexteEdition } from "./carte-edition";
 import { panneauFactions, libererFactions, fermerFactions } from "./carte-factions";
+import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, legendeHtml } from "./carte-couches";
 import { defautApi, ErreurServeur, type Api } from "../api";
-import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
+import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, STATUTS, TYPES_LIEU, versLonLat, vueJoueurs } from "../domaine/carte";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
 import type { Carte, Faction, Lieu } from "../types";
@@ -24,6 +26,35 @@ const NEUTRE = "var(--bloque)";
 const ZOOM_MAX = 12;
 const SEUIL_GLISSE = 4;
 const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
+
+/** Les étiquettes des lieux et des monuments s'affichent en permanence quand la vue est plus étroite que ce seuil. */
+const SEUIL_ETIQUETTES = GEO.W / 2.5;
+const CLE_REPERES = "carte-reperes";
+const CLE_REPLIES = "carte-legende-replies";
+
+/** localStorage peut manquer ou refuser (navigation privée, données bloquées) : repli silencieux. */
+function lireStockage(cle: string): string | null {
+  try {
+    return localStorage.getItem(cle);
+  } catch {
+    return null;
+  }
+}
+function ecrireStockage(cle: string, valeur: string): void {
+  try {
+    localStorage.setItem(cle, valeur);
+  } catch {
+    // préférence non mémorisée
+  }
+}
+function lireReplies(): Set<string> {
+  try {
+    const v: unknown = JSON.parse(lireStockage(CLE_REPLIES) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
 
 const HORS_PARIS = "Hors de Paris : pose impossible ici.";
 const MSG_POSE = "Clique sur la carte pour poser le lieu (Entrée : au centre de la vue, Échap : annuler).";
@@ -90,38 +121,57 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   let pose = false; // mode pose : le prochain clic sur le plan (ou Entrée) pose un lieu
   let nouveau: { lieu: Lieu; x: number; y: number } | null = null; // lieu brouillon posé, pas encore créé
 
+  let reperesVisibles = lireStockage(CLE_REPERES) !== "0";
+  const replies = lireReplies();
+
   zone.innerHTML = `<div class="carte-paris">
-    <div class="carte-outils">
-      <input type="search" placeholder="Chercher un lieu" aria-label="Chercher un lieu" autocomplete="off">
-      <button type="button" class="petit" data-poser aria-pressed="false">Poser un lieu</button>
-      <button type="button" class="petit" aria-label="Aperçu joueurs" aria-pressed="false">Aperçu joueurs</button>
-      <button type="button" class="petit" data-montrer>Montrer aux joueurs</button>
-      <button type="button" class="petit" data-sel="factions">Factions</button>
+    <div class="carte-plan-svg" tabindex="0" role="group" aria-label="Carte de Paris : touches plus et moins pour zoomer, flèches pour déplacer">
+      <svg viewBox="0 0 ${GEO.W} ${GEO.H}" preserveAspectRatio="xMidYMid meet" role="presentation">
+        <defs></defs>
+        <g class="qus">${Object.entries(GEO.qu).map(([c, g]) => `<path d="${g.d}" data-qu="${c}" data-sel="qu:${c}" role="button" tabindex="-1" aria-label="Quartier ${esc(g.nom)}"/>`).join("")}</g>
+        <path class="seine" d="${GEO.seine}" fill="none"/>
+        <g class="arrs">${Object.entries(GEO.arr).map(([n, a]) => `<path d="${a.d}" data-arr="${n}" data-sel="arr:${n}" role="button" tabindex="0" aria-label="${esc(a.nom)}" fill="none"/>`).join("")}</g>
+        <g class="royaume"></g>
+        <g class="numeros">${coucheNumeros()}</g>
+        <g class="monuments"></g>
+        <g class="reperes"></g>
+      </svg>
+    </div>
+    <div class="carte-haut">
+      <div class="carte-barre">
+        <h2>Carte</h2>
+        <div class="carte-recherche">
+          <input type="search" placeholder="Chercher un lieu" aria-label="Chercher un lieu" autocomplete="off">
+          <div class="carte-resultats" data-resultat></div>
+        </div>
+        <button type="button" class="petit" data-poser aria-pressed="false">Poser un lieu</button>
+        <button type="button" class="petit" aria-label="Aperçu joueurs" aria-pressed="false">Aperçu joueurs</button>
+        <button type="button" class="petit" data-montrer>Montrer aux joueurs</button>
+        <button type="button" class="petit" data-reperes aria-pressed="true">Repères</button>
+        <button type="button" class="petit" data-sel="factions">Factions</button>
+        <button type="button" class="petit" data-fermer aria-label="Fermer la carte">✕</button>
+      </div>
+      <div class="carte-messages">
+        <div role="status" class="carte-statut"></div><div role="alert" class="erreur"></div>
+        <div class="carte-bandeau" hidden>Aperçu : ce que voient les joueurs dans Foundry</div>
+      </div>
+    </div>
+    <div class="carte-legende" role="region" aria-label="Légende"></div>
+    <div class="carte-zoom">
       <button type="button" class="petit" aria-label="Zoom avant" data-zoom="1">+</button>
       <button type="button" class="petit" aria-label="Zoom arrière" data-zoom="-1">−</button>
       <button type="button" class="petit" data-recentrer>Recentrer</button>
     </div>
-    <div role="status" class="carte-statut"></div><div role="alert" class="erreur"></div>
-    <div class="carte-bandeau" hidden>Aperçu : ce que voient les joueurs dans Foundry</div>
-    <div class="carte-resultats" data-resultat></div>
-    <div class="carte-corps">
-      <div class="carte-plan-svg" tabindex="0" role="group" aria-label="Carte de Paris : touches plus et moins pour zoomer, flèches pour déplacer">
-        <svg viewBox="0 0 ${GEO.W} ${GEO.H}" preserveAspectRatio="xMidYMid meet" role="presentation">
-          <defs></defs>
-          <g class="qus">${Object.entries(GEO.qu).map(([c, g]) => `<path d="${g.d}" data-qu="${c}" data-sel="qu:${c}" role="button" tabindex="-1" aria-label="Quartier ${esc(g.nom)}"/>`).join("")}</g>
-          <g class="arrs">${Object.entries(GEO.arr).map(([n, a]) => `<path d="${a.d}" data-arr="${n}" data-sel="arr:${n}" role="button" tabindex="0" aria-label="${esc(a.nom)}" fill="none"/>`).join("")}</g>
-          <path class="seine" d="${GEO.seine}" fill="none"/>
-          <g class="reperes"></g>
-        </svg>
-      </div>
-      <aside class="carte-panneau" data-panneau aria-live="polite"></aside>
-    </div>
+    <aside class="carte-panneau" data-panneau aria-live="polite" hidden></aside>
   </div>`;
 
   const q = <T extends Element>(s: string) => zone.querySelector<T>(s)!;
   const svg = q<SVGSVGElement>("svg");
   const defs = q<SVGDefsElement>("defs");
   const reperes = q<SVGGElement>(".reperes");
+  const monuments = q<SVGGElement>(".monuments");
+  const royaume = q<SVGGElement>(".royaume");
+  const legendeEl = q<HTMLElement>(".carte-legende");
   const panneau = q<HTMLElement>("[data-panneau]");
   const resultats = q<HTMLElement>("[data-resultat]");
   const champ = q<HTMLInputElement>("input[type=search]");
@@ -131,6 +181,9 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const btnApercu = q<HTMLButtonElement>("[aria-label='Aperçu joueurs']");
   const btnMontrer = q<HTMLButtonElement>("[data-montrer]");
   const btnPoser = q<HTMLButtonElement>("[data-poser]");
+  const btnFactions = q<HTMLButtonElement>("[data-sel=factions]");
+  const btnReperes = q<HTMLButtonElement>("[data-reperes]");
+  const btnFermer = q<HTMLButtonElement>("[data-fermer]");
 
   /** La carte affichée : en aperçu, uniquement ce que voient les joueurs. */
   const src = (): Carte => {
@@ -146,8 +199,9 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const appliquerVue = () => {
     const v = etat.vue;
     svg.setAttribute("viewBox", `${+v.x.toFixed(2)} ${+v.y.toFixed(2)} ${+v.w.toFixed(2)} ${+v.h.toFixed(2)}`);
-    const s = 1 / echelle(svg, v); // un repère garde la même taille à l'écran
-    for (const g of reperes.querySelectorAll<SVGGElement>("g[data-pos]")) g.setAttribute("transform", `translate(${g.dataset.pos}) scale(${s.toFixed(4)})`);
+    const s = 1 / echelle(svg, v); // repères, numéros et étiquettes gardent la même taille à l'écran
+    for (const g of svg.querySelectorAll<SVGGElement>("g[data-pos]")) g.setAttribute("transform", `translate(${g.dataset.pos}) scale(${s.toFixed(4)})`);
+    svg.classList.toggle("zoome", v.w < SEUIL_ETIQUETTES);
   };
 
   const couleurs = (k: Carte) => {
@@ -161,19 +215,24 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     }
   };
 
-  const pins = (k: Carte) => {
-    reperes.innerHTML = Object.entries(k.lieux ?? {}).map(([id, l]) => {
-      const [mot, lettre] = TYPES_LIEU[l.type] ?? TYPES_LIEU.autre;
-      const [x, y] = versXY(l.lon, l.lat);
-      const fa = k.factions?.[l.faction];
-      const revele = etat.apercu || l.pj;
-      return `<g data-pos="${x.toFixed(1)} ${y.toFixed(1)}" data-sel="lieu:${esc(id)}" role="button" tabindex="0" aria-label="${esc(`${l.nom}, ${mot}, ${nomFaction(k.factions ?? {}, l.faction)}, ${revele ? "révélé" : "caché"}`)}">
-        <circle r="9" fill="${fa ? esc(fa.couleur) : NEUTRE}" stroke="var(--fond)" stroke-width="1.5"/><text text-anchor="middle" dy="3.5" font-size="10" fill="var(--fond)" aria-hidden="true">${esc(lettre)}</text></g>`;
-    }).join("") + (nouveau && !etat.apercu
+  /** Couches qui dépendent de la carte affichée : royaume, monuments, lieux (et le lieu brouillon, jamais en aperçu). */
+  const couches = (k: Carte) => {
+    const sel = cle(etat.selection);
+    royaume.innerHTML = coucheRoyaume(k, sel);
+    monuments.innerHTML = coucheMonuments(k, sel);
+    monuments.style.display = reperesVisibles ? "" : "none";
+    btnReperes.setAttribute("aria-pressed", String(reperesVisibles));
+    reperes.innerHTML = coucheLieux(k, sel, etat.apercu) + (nouveau && !etat.apercu
       ? `<g class="provisoire" data-pos="${nouveau.x.toFixed(1)} ${nouveau.y.toFixed(1)}" data-sel="lieu:${NOUVEAU}" role="button" tabindex="0" aria-label="Nouveau lieu, pas encore créé">
-        <circle r="9" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/><text text-anchor="middle" dy="3.5" font-size="10" fill="var(--accent)" aria-hidden="true">+</text></g>`
+        <circle r="9"/><text class="lettre" text-anchor="middle" dy="0.35em" aria-hidden="true">+</text></g>`
       : "");
     appliquerVue();
+  };
+
+  const rendreLegende = (k = src()) => {
+    const focus = cleFocus(zone);
+    legendeEl.innerHTML = legendeHtml(k, replies, reperesVisibles);
+    rendreFocus(zone, focus);
   };
 
   const liste = (ids: [string, Lieu][]) => ids.length
@@ -265,6 +324,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     // l'aperçu reste la vue des joueurs
     const ka = avecNouveau(k);
     const c = cibleEdition(ka);
+    panneau.hidden = !etat.selection; // sans sélection, le panneau flottant ne couvre pas la carte
     if (etat.apercu || etat.selection?.type !== "factions") libererFactions(panneau);
     if (c) {
       panneauElement(panneau, c, ka, ctxEdition);
@@ -300,16 +360,21 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     // sa création ou « Annuler »
     const s = etat.selection;
     if (s?.type === "lieu" && !k.lieux?.[s.id] && !(s.id === NOUVEAU && nouveau)) etat.selection = null;
+    // le panneau Factions n'existe pas en aperçu (il listerait toutes les factions, même absentes de la vue joueurs)
+    if (etat.apercu && s?.type === "factions") etat.selection = null;
     if (etat.apercu) pose = false;
     const focus = cleFocus(zone);
     couleurs(k);
-    pins(k);
+    couches(k);
     rendrePanneau(k);
     rendreResultats(k);
+    rendreLegende(k);
     btnApercu.setAttribute("aria-pressed", String(etat.apercu));
     // pas de pose en aperçu : le bouton quitte la barre
     if (etat.apercu) btnPoser.remove();
     else if (!btnPoser.isConnected) btnApercu.before(btnPoser);
+    if (etat.apercu) btnFactions.remove();
+    else if (!btnFactions.isConnected) btnFermer.before(btnFactions);
     marquerPose();
     q<HTMLElement>(".carte-bandeau").hidden = !etat.apercu;
     zone.classList.toggle("en-apercu", etat.apercu);
@@ -479,6 +544,24 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       return rendre();
     }
     if (t.closest("[data-montrer]")) return void montrer();
+    if (t.closest("[data-fermer]")) {
+      // l'orbite écoute Échap sur document ; l'écouteur de la carte, posé sur zone, ne voit pas cet évènement
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      return;
+    }
+    if (t.closest("[data-reperes]")) {
+      reperesVisibles = !reperesVisibles;
+      ecrireStockage(CLE_REPERES, reperesVisibles ? "1" : "0");
+      couches(src());
+      marquer();
+      return rendreLegende();
+    }
+    const groupe = t.closest<HTMLElement>("[data-groupe]")?.dataset.groupe;
+    if (groupe !== undefined) {
+      if (!replies.delete(groupe)) replies.add(groupe);
+      ecrireStockage(CLE_REPLIES, JSON.stringify([...replies]));
+      return rendreLegende();
+    }
     activer(t);
   };
   zone.addEventListener("click", surClic);
