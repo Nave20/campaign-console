@@ -667,7 +667,7 @@ def valider(champs: dict, lieux: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- HTTP (Foundry)
 
-QUOI_DIFFUSION = ("carte", "image")
+QUOI_DIFFUSION = ("carte", "image", "lieu")
 # Copie d'un portrait par l'application dans les données de Foundry (nom = FNV-1a 64 bits du chemin source)
 CHEMIN_IMAGE_DIFFUSION = re.compile(r"campaign-console/portraits/[0-9a-f]{16}\.(jpg|jpeg|png|webp)")
 
@@ -678,7 +678,7 @@ class CorpsTropGrand(Exception):
 
 def fabriquer_gestionnaire(magasin: Magasin):
     # Diffusion « Montrer aux joueurs » : en mémoire seulement, jamais dans data.json
-    diffusion = {"seq": 0, "quoi": "", "quand": "", "image": ""}
+    diffusion = {"seq": 0, "quoi": "", "quand": "", "image": "", "lieu": ""}
     verrou_diffusion = threading.Lock()
 
     def gardien(methode):
@@ -834,6 +834,16 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 if quoi not in QUOI_DIFFUSION:
                     raise ValueError("quoi : valeur parmi " + ", ".join(QUOI_DIFFUSION))
                 image = ""
+                lieu = ""
+                if quoi == "lieu":
+                    lieu = corps.get("lieu")
+                    if not isinstance(lieu, str) or not ID_UNITE.fullmatch(lieu):
+                        raise ValueError("lieu : identifiant de lieu attendu")
+                    fiche = magasin.carte()["lieux"].get(lieu)
+                    if fiche is None:
+                        raise ValueError(f"lieu : {lieu} inconnu")
+                    if not fiche.get("pj"):
+                        raise ValueError(f"lieu : {lieu} n'est pas révélé aux joueurs")
                 if quoi == "image":
                     image = corps.get("image")
                     if (not isinstance(image, str) or len(image) > 200
@@ -844,7 +854,7 @@ def fabriquer_gestionnaire(magasin: Magasin):
             except ValueError as e:
                 return self._repondre(400, {"erreur": str(e)})
             with verrou_diffusion:
-                diffusion.update(seq=diffusion["seq"] + 1, quoi=quoi, image=image,
+                diffusion.update(seq=diffusion["seq"] + 1, quoi=quoi, image=image, lieu=lieu,
                                  quand=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
                 etat = dict(diffusion)
             self._repondre(201, etat)
