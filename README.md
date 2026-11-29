@@ -141,7 +141,7 @@ node tools/readme-banner.mjs
 ## Credits
 
 - Outlines of Paris: open data from the City of Paris ([opendata.paris.fr](https://opendata.paris.fr)), ODbL licence.
-- Built with [Tauri](https://tauri.app), [Vite](https://vite.dev), [three.js](https://threejs.org) (relief of the Carte view) and the fonts Barlow Condensed, IM Fell English SC and Noto Sans Runic (via Fontsource).
+- Built with [Tauri](https://tauri.app), [Vite](https://vite.dev) and the fonts Barlow Condensed, IM Fell English SC and Noto Sans Runic (via Fontsource).
 - Fan-made tool for a home campaign. Not affiliated with or endorsed by the publishers of World of Darkness.
 
 <p align="center"><sub>Made by Nave20, Game Master and student at 42 Lyon.</sub></p>

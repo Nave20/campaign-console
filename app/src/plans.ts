@@ -5,7 +5,6 @@ import {
   type Donnees, type ResumePlan,
 } from "./domaine/reduits";
 import { defautApi } from "./api";
-import { creerRelief } from "./holo/relief";
 import type { Magasin } from "./magasin";
 import { ouvrirCarte } from "./plans/carte";
 import { ouvrirCoffre } from "./plans/coffre";
@@ -35,7 +34,7 @@ export const PLANS: Plan[] = [
   { id: "decisions", titre: "Décisions", resume: resumeDecisions, ouvrir: (zone, m) => ouvrirDecisions(zone, m) },
   { id: "factions", titre: "Factions", resume: resumeFactions, ouvrir: (zone, m) => ouvrirFactions(zone, m) },
   { id: "reserve", titre: "Réserve", resume: resumeReserve, ouvrir: (zone, m) => ouvrirReserve(zone, m) },
-  { id: "carte", titre: "Carte", resume: resumeCarte, ouvrir: (zone, m) => ouvrirCarte(zone, m, defautApi, creerRelief) },
+  { id: "carte", titre: "Carte", resume: resumeCarte, ouvrir: (zone, m) => ouvrirCarte(zone, m, defautApi) },
   { id: "vault", titre: "Vault", resume: resumeVault, ouvrir: (zone, m) => ouvrirVault(zone, m), focus: "#recherche-vault" },
   { id: "crises", titre: "Crises", resume: resumeCrises, ouvrir: (zone, m) => ouvrirCrises(zone, m) },
   { id: "forces", titre: "Forces", resume: resumeForces, ouvrir: (zone, m) => ouvrirForces(zone, m) },

@@ -5,8 +5,6 @@
 import { panneauElement, libererPanneau, fermerEdition, NOUVEAU, type Cible, type ContexteEdition } from "./carte-edition";
 import { panneauFactions, libererFactions, fermerFactions } from "./carte-factions";
 import { defautApi, ErreurServeur, type Api } from "../api";
-import type { FabriqueRelief, Relief } from "../holo/relief";
-import { construireScene } from "../holo/scene";
 import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus } from "../outils";
@@ -28,7 +26,6 @@ const SEUIL_GLISSE = 4;
 const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
 
 const HORS_PARIS = "Hors de Paris : pose impossible ici.";
-const SANS_3D = "Aperçu 3D indisponible : affichage en 2D.";
 const MSG_POSE = "Clique sur la carte pour poser le lieu (Entrée : au centre de la vue, Échap : annuler).";
 
 /** Pixels par unité de carte pour la vue courante (la vue tient entière dans le SVG) ; sans taille (jsdom), celle de la carte pleine. */
@@ -79,11 +76,7 @@ export const rendus = {
   },
 };
 
-/**
- * `fabrique` : relief 3D de l'aperçu joueurs (null : l'aperçu reste en 2D). En aperçu, le relief remplace le plan 2D ;
- * sans WebGL ou après la perte du contexte, l'aperçu repasse en 2D jusqu'à sa sortie.
- */
-export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi, fabrique: FabriqueRelief | null = null): () => void {
+export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
   const pleine: Vue = { x: 0, y: 0, w: GEO.W, h: GEO.H };
   const etat: EtatCarte = { selection: null, apercu: false, vue: { ...pleine } };
   etatsCarte.set(zone, etat);
@@ -96,10 +89,6 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
   let creation = false; // une création de lieu est en cours d'envoi
   let pose = false; // mode pose : le prochain clic sur le plan (ou Entrée) pose un lieu
   let nouveau: { lieu: Lieu; x: number; y: number } | null = null; // lieu brouillon posé, pas encore créé
-  let relief: Relief | null = null; // relief 3D de l'aperçu en cours
-  let boite3d: HTMLElement | null = null;
-  let version3d: number | null | undefined; // version de la dernière carte envoyée au relief
-  let repli = false; // la 3D a échoué pendant cet aperçu : 2D jusqu'à la sortie
 
   zone.innerHTML = `<div class="carte-paris">
     <div class="carte-outils">
@@ -305,66 +294,6 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
     return trouves;
   };
 
-  // ---------- aperçu 3D ----------
-
-  /**
-   * Envoie au relief la vue des joueurs, seulement si la version de la carte a changé (jamais la carte du MJ ;
-   * le magasin renvoie un nouvel objet à chaque interrogation). Une exception de `maj` vaut une perte : retour en 2D.
-   */
-  const majRelief = () => {
-    if (!relief) return;
-    const v = m.carte ? m.carte.version : null;
-    if (v === version3d) return;
-    version3d = v;
-    try {
-      relief.maj(construireScene(vueJoueurs(m.carte ?? VIDE), "tous"));
-    } catch {
-      arreter3d(true);
-    }
-  };
-
-  /** Retire le relief et rend la 2D ; `repli` : échec, message affiché et pas de nouvel essai pendant cet aperçu. */
-  const arreter3d = (echec: boolean) => {
-    const r = relief;
-    const focus = !!boite3d?.contains(document.activeElement);
-    relief = null;
-    r?.detruire();
-    boite3d?.remove();
-    boite3d = null;
-    version3d = undefined;
-    plan.hidden = false;
-    appliquerVue(); // les repères étaient mesurés sur un plan caché (largeur nulle)
-    if (focus) plan.focus(); // la boîte a disparu : le focus revient au plan 2D
-    repli = echec;
-    // message() est muet en aperçu : le repli écrit directement dans le statut
-    if (echec) statut.textContent = SANS_3D;
-    else if (statut.textContent === SANS_3D) statut.textContent = "";
-  };
-
-  const demarrer3d = () => {
-    if (!fabrique || relief || repli || ferme) return;
-    const boite = document.createElement("div");
-    boite.className = "carte-apercu-3d";
-    plan.after(boite);
-    plan.hidden = true;
-    boite3d = boite;
-    let perdu = false;
-    let r: Relief | null = null;
-    try {
-      r = fabrique(boite, { mode: "apercu", surPerte: () => { perdu = true; if (boite3d === boite) arreter3d(true); } });
-    } catch {
-      r = null; // une fabrique qui lève vaut un retour null
-    }
-    // perte signalée pendant la fabrique : le relief renvoyé est détruit quand même
-    if (perdu || !r) {
-      r?.detruire();
-      if (boite3d === boite) arreter3d(true);
-      return;
-    }
-    relief = r;
-    majRelief();
-  };
-
   const rendre = () => {
     const k = src();
     // un lieu devenu invisible (caché en aperçu) ou supprimé n'est plus sélectionné ; le brouillon reste jusqu'à
@@ -384,14 +313,11 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
     marquerPose();
     q<HTMLElement>(".carte-bandeau").hidden = !etat.apercu;
     zone.classList.toggle("en-apercu", etat.apercu);
-    if (etat.apercu) demarrer3d();
-    else if (relief || boite3d || repli) arreter3d(false);
     rendreFocus(zone, focus);
     marquer();
   };
 
   const surMagasin = () => {
-    majRelief();
     const v = m.carte?.version;
     if (v === version) return;
     version = v;
@@ -533,9 +459,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
       return;
     }
     const zm = t.closest<HTMLElement>("[data-zoom]");
-    if (zm && relief) return relief.zoomer(Number(zm.dataset.zoom) > 0 ? 1 : -1);
     if (zm) return zoomer(Number(zm.dataset.zoom) > 0 ? 1 / 1.5 : 1.5);
-    if (t.closest("[data-recentrer]") && relief) return relief.recentrer();
     if (t.closest("[data-recentrer]")) {
       etat.vue = { ...pleine };
       return borner();
@@ -620,7 +544,6 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi,
 
   return () => {
     ferme = true;
-    arreter3d(false);
     zone.removeEventListener("click", surClic);
     zone.removeEventListener("keydown", surTouche);
     fermerEdition(panneau);

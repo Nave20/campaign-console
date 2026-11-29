@@ -95,7 +95,7 @@ Construire l'installateur Windows : `cd app && npm run tauri build`. Il se trouv
 ## Crédits
 
 - Tracés de Paris : données ouvertes de la Ville de Paris ([opendata.paris.fr](https://opendata.paris.fr)), licence ODbL.
-- Construit avec [Tauri](https://tauri.app), [Vite](https://vite.dev), [three.js](https://threejs.org) (relief du plan Carte) et les polices Barlow Condensed, IM Fell English SC et Noto Sans Runic (via Fontsource).
+- Construit avec [Tauri](https://tauri.app), [Vite](https://vite.dev) et les polices Barlow Condensed, IM Fell English SC et Noto Sans Runic (via Fontsource).
 - Outil de fan pour une campagne maison. Sans lien avec les éditeurs du Monde des Ténèbres.
 
 <p align="center"><sub>Fait par Nave20, MJ et étudiant à 42 Lyon.</sub></p>

@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DUREE_ALLUMAGE_MS, demarrer } from "./main";
-import { creerRelief } from "./holo/relief";
 import { oublierChoixEnMemoire } from "./mouvement";
 
-vi.mock("./holo/relief", () => ({ creerRelief: vi.fn(() => null) }));
-
 afterEach(() => {
-  vi.mocked(creerRelief).mockClear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, "hidden");
@@ -26,14 +22,6 @@ describe("demarrer", () => {
     const div = document.createElement("div");
     demarrer(div, { interroger: false });
     expect(div.querySelector(".cadre-visee")).toBeNull();
-  });
-
-  it("demarrer ne crée aucun relief", () => {
-    const div = document.createElement("div");
-    demarrer(div, { interroger: false });
-    expect(creerRelief).not.toHaveBeenCalled();
-    expect(div.querySelector(".coeur .paris")).not.toBeNull();
-    expect(div.querySelector("canvas")).toBeNull();
   });
 
   it("bouton_animations_fait_le_tour", () => {
