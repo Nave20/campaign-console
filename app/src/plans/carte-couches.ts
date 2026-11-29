@@ -9,9 +9,10 @@ import { ellipseRoyaume, ID_ROYAUME } from "../domaine/royaume";
 import { esc } from "../outils";
 import type { Carte, Faction, Lieu } from "../types";
 
-const NEUTRE = "var(--bloque)";
+/** Couleur d'un territoire ou d'un lieu sans faction. */
+export const NEUTRE = "var(--bloque)";
 const pos = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
-const nomFaction = (fs: Record<string, Faction>, id: string) => (id ? (fs[id]?.nom ?? id) : "sans faction");
+export const nomFaction = (fs: Record<string, Faction>, id: string) => (id ? (fs[id]?.nom ?? id) : "sans faction");
 const couleur = (k: Carte, f: string) => {
   const fa = k.factions?.[f];
   return fa ? esc(fa.couleur) : NEUTRE;
@@ -42,32 +43,41 @@ export function coucheRoyaume(k: Carte, sel: string): string {
   return `<g class="royaume-zone${classeSel(sel, c)}" data-sel="${c}" role="button" tabindex="0" aria-label="${esc(`${siege.nom}, royaume du Conseil`)}">
     <ellipse class="prise" cx="${e.cx.toFixed(1)}" cy="${e.cy.toFixed(1)}" rx="${e.rx.toFixed(1)}" ry="${e.ry.toFixed(1)}"/>
     <ellipse class="bord" cx="${e.cx.toFixed(1)}" cy="${e.cy.toFixed(1)}" rx="${e.rx.toFixed(1)}" ry="${e.ry.toFixed(1)}"/>
-    <g data-pos="${pos(e.cx, e.cy - e.ry)}"><text class="royaume-nom" text-anchor="middle" dy="-6">${esc(siege.nom)}</text></g>
   </g>`;
 }
 
+/** Nom du royaume sur le bord haut de l'ellipse, dans une couche à lui rendue en dernier (lisible, sans clic). */
+export function coucheTitreRoyaume(k: Carte): string {
+  const e = ellipseRoyaume(k);
+  const siege = k.lieux?.[ID_ROYAUME];
+  if (!e || !siege) return "";
+  return `<g data-pos="${pos(e.cx, e.cy - e.ry)}" aria-hidden="true"><text class="royaume-nom" text-anchor="middle" dy="-6">${esc(siege.nom)}</text></g>`;
+}
+
 /** Les 25 monuments réels ; un lieu fondu dans un monument le rend cliquable (il ouvre la fiche du lieu). */
-export function coucheMonuments(k: Carte, sel: string): string {
+export function coucheMonuments(k: Carte, sel: string, apercu = false): string {
   const lies = new Map<number, string>();
   for (const [id, i] of fusions(k)) lies.set(i, id);
   return MONUMENTS.map((m, i) => {
     const id = lies.get(i);
     const l = id !== undefined ? k.lieux[id] : undefined;
-    const dessin = `<circle class="disque" r="9"${l ? ` stroke="${couleur(k, l.faction)}"` : ""}/><g class="glyphe">${GLYPHES[m.type]}</g>`;
+    const dessin = `<circle class="disque" r="9"/><g class="glyphe">${GLYPHES[m.type]}</g>`;
     if (id === undefined || !l) {
       return `<g class="monument" data-pos="${pos(m.x, m.y)}" role="img" aria-label="${esc(`${m.nom}, ${TYPES_MONUMENT[m.type]}`)}">${dessin}<text class="etiquette" text-anchor="middle" dy="21">${esc(m.nom)}</text></g>`;
     }
     const c = `lieu:${id}`;
-    return `<g class="monument lie${classeSel(sel, c)}" data-pos="${pos(m.x, m.y)}" data-sel="${esc(c)}" role="button" tabindex="0" aria-label="${esc(`${libelleLieu(k, l, false)}, ${m.nom}`)}">${dessin}<text class="etiquette" text-anchor="middle" dy="21">${esc(l.nom)}</text></g>`;
+    // la couleur de la faction passe par une variable : la règle CSS du disque l'emporterait sur un attribut stroke
+    return `<g class="monument lie${classeSel(sel, c)}" style="--c:${couleur(k, l.faction)}" data-pos="${pos(m.x, m.y)}" data-sel="${esc(c)}" role="button" tabindex="0" aria-label="${esc(`${libelleLieu(k, l, apercu)}, ${m.nom}`)}">${dessin}<text class="etiquette" text-anchor="middle" dy="21">${esc(l.nom)}</text></g>`;
   }).join("");
 }
 
 /**
  * Lieux de campagne : pastille à la lettre du type, arche pour une porte. Les lieux fondus dans un monument et le
  * siège du Conseil quand le royaume est dessiné n'y sont pas. `apercu` : la carte est la vue des joueurs.
+ * `fondre` à faux (repères masqués, aucun monument dessiné) : les lieux fondus redeviennent des pastilles.
  */
-export function coucheLieux(k: Carte, sel: string, apercu: boolean): string {
-  const fondus = fusions(k);
+export function coucheLieux(k: Carte, sel: string, apercu: boolean, fondre = true): string {
+  const fondus = fondre ? fusions(k) : new Map<string, number>();
   const royaume = ellipseRoyaume(k) !== null;
   return Object.entries(k.lieux ?? {}).filter(([id]) => !fondus.has(id) && !(royaume && id === ID_ROYAUME)).map(([id, l]) => {
     const [, lettre] = TYPES_LIEU[l.type] ?? TYPES_LIEU.autre;

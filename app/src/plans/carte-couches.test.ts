@@ -4,7 +4,7 @@ import { carte, lieu } from "../domaine/essai";
 import { MONUMENTS } from "../domaine/monuments";
 import { ID_ROYAUME } from "../domaine/royaume";
 import type { Carte, Faction } from "../types";
-import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, legendeHtml } from "./carte-couches";
+import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreRoyaume, legendeHtml } from "./carte-couches";
 
 /** Analyse un balisage de couche dans un SVG, pour l'interroger comme le DOM réel. */
 const svg = (balisage: string): SVGSVGElement => {
@@ -39,6 +39,11 @@ describe("couches de la carte", () => {
     expect(lie.getAttribute("aria-label")).toContain("Lieu sur Notre-Dame");
     expect(m.querySelectorAll("g[data-pos]")).toHaveLength(MONUMENTS.length);
     expect(svg(coucheLieux(k, "", false)).querySelector("[data-sel='lieu:nd']")).toBeNull();
+    // repères masqués (fondre à faux) : le lieu redevient une pastille
+    expect(svg(coucheLieux(k, "", false, false)).querySelector("[data-sel='lieu:nd'] circle.pastille-lieu")).not.toBeNull();
+    // la couleur de la faction passe par la variable --c (un attribut stroke serait écrasé par la CSS)
+    const kf = carte({ factions: { f: faction("F", "Mages") }, lieux: { nd: surNotreDame({ faction: "f" }) } });
+    expect(svg(coucheMonuments(kf, "")).querySelector<SVGGElement>("g.lie")!.getAttribute("style")).toBe("--c:#123456");
     // la sélection courante marque le monument lié
     expect(svg(coucheMonuments(k, "lieu:nd")).querySelector("g.lie")!.classList.contains("sel")).toBe(true);
     // la vue des joueurs n'a pas pj : le monument lié s'y annonce révélé
@@ -62,10 +67,12 @@ describe("couches de la carte", () => {
     const r = svg(coucheRoyaume(k, ""));
     expect(r.querySelector("ellipse")).not.toBeNull();
     expect(r.querySelector(`[data-sel='lieu:${ID_ROYAUME}']`)!.getAttribute("role")).toBe("button");
-    expect(r.textContent).toContain("Siège d'essai");
+    expect(r.textContent).not.toContain("Siège d'essai"); // le titre est dans sa propre couche
+    expect(svg(coucheTitreRoyaume(k)).querySelector("text.royaume-nom")!.textContent).toBe("Siège d'essai");
     expect(svg(coucheLieux(k, "", false)).querySelector(`[data-sel='lieu:${ID_ROYAUME}']`)).toBeNull();
     const sans = carte({ lieux: { p1: k.lieux.p1, p2: k.lieux.p2 } });
     expect(coucheRoyaume(sans, "")).toBe("");
+    expect(coucheTitreRoyaume(sans)).toBe("");
   });
 
   it("legende_groupes_et_repli", () => {

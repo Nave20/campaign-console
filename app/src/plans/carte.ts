@@ -5,7 +5,7 @@
 // un lieu caché et les textes du MJ n'atteignent jamais le DOM.
 import { panneauElement, libererPanneau, fermerEdition, NOUVEAU, type Cible, type ContexteEdition } from "./carte-edition";
 import { panneauFactions, libererFactions, fermerFactions } from "./carte-factions";
-import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, legendeHtml } from "./carte-couches";
+import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreRoyaume, legendeHtml, NEUTRE, nomFaction } from "./carte-couches";
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { chercherLieux, controleQuartier, dansBornes, GEO, quartierEn, STATUTS, TYPES_LIEU, versLonLat, vueJoueurs } from "../domaine/carte";
 import type { Magasin } from "../magasin";
@@ -22,7 +22,6 @@ export interface ContexteLieu { id: string; lieu: Lieu; src: Carte; apercu: bool
 
 export const etatsCarte = new WeakMap<HTMLElement, EtatCarte>();
 
-const NEUTRE = "var(--bloque)";
 const ZOOM_MAX = 12;
 const SEUIL_GLISSE = 4;
 const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondissements: {}, quartiers: {} };
@@ -91,7 +90,6 @@ function lire(c: string): Selection {
   return c === "factions" ? { type: "factions" } : null;
 }
 
-const nomFaction = (fs: Record<string, Faction>, id: string) => (id ? (fs[id]?.nom ?? id) : "sans faction");
 const bouton = (sel: string, texte: string) => `<button type="button" class="lien" data-sel="${esc(sel)}">${esc(texte)}</button>`;
 
 /** Panneau d'un lieu en lecture. Rendu isolé : la tâche 10 le remplace pour ajouter l'édition (hors aperçu). */
@@ -132,9 +130,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
         <path class="seine" d="${GEO.seine}" fill="none"/>
         <g class="arrs">${Object.entries(GEO.arr).map(([n, a]) => `<path d="${a.d}" data-arr="${n}" data-sel="arr:${n}" role="button" tabindex="0" aria-label="${esc(a.nom)}" fill="none"/>`).join("")}</g>
         <g class="royaume"></g>
-        <g class="numeros">${coucheNumeros()}</g>
         <g class="monuments"></g>
         <g class="reperes"></g>
+        <g class="numeros">${coucheNumeros()}</g>
+        <g class="royaume-titre"></g>
       </svg>
     </div>
     <div class="carte-haut">
@@ -171,6 +170,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const reperes = q<SVGGElement>(".reperes");
   const monuments = q<SVGGElement>(".monuments");
   const royaume = q<SVGGElement>(".royaume");
+  const titreRoyaume = q<SVGGElement>(".royaume-titre");
   const legendeEl = q<HTMLElement>(".carte-legende");
   const panneau = q<HTMLElement>("[data-panneau]");
   const resultats = q<HTMLElement>("[data-resultat]");
@@ -206,7 +206,9 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
 
   const couleurs = (k: Carte) => {
     const id = (f: string) => `h-${f.replace(/[^\w-]/g, "_")}`;
-    defs.innerHTML = Object.entries(k.factions ?? {}).filter(([, f]) => f.motif === "hachures").map(([f, fa]) =>
+    // motifs des seules factions qui contrôlent un quartier de la carte affichée : rien d'autre n'atteint le DOM en aperçu
+    const utilisees = new Set(Object.keys(GEO.qu).map((code) => controleQuartier(k, code)));
+    defs.innerHTML = Object.entries(k.factions ?? {}).filter(([f, fa]) => fa.motif === "hachures" && utilisees.has(f)).map(([f, fa]) =>
       `<pattern id="${id(f)}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" fill="${esc(fa.couleur)}"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--fond)" stroke-width="2"/></pattern>`).join("");
     for (const p of zone.querySelectorAll<SVGPathElement>("path[data-qu]")) {
       const f = controleQuartier(k, p.dataset.qu!);
@@ -219,10 +221,12 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const couches = (k: Carte) => {
     const sel = cle(etat.selection);
     royaume.innerHTML = coucheRoyaume(k, sel);
-    monuments.innerHTML = coucheMonuments(k, sel);
+    titreRoyaume.innerHTML = coucheTitreRoyaume(k);
+    // repères masqués : aucun monument dessiné, les lieux qui s'y fondaient redeviennent des pastilles
+    monuments.innerHTML = reperesVisibles ? coucheMonuments(k, sel, etat.apercu) : "";
     monuments.style.display = reperesVisibles ? "" : "none";
     btnReperes.setAttribute("aria-pressed", String(reperesVisibles));
-    reperes.innerHTML = coucheLieux(k, sel, etat.apercu) + (nouveau && !etat.apercu
+    reperes.innerHTML = coucheLieux(k, sel, etat.apercu, reperesVisibles) + (nouveau && !etat.apercu
       ? `<g class="provisoire" data-pos="${nouveau.x.toFixed(1)} ${nouveau.y.toFixed(1)}" data-sel="lieu:${NOUVEAU}" role="button" tabindex="0" aria-label="Nouveau lieu, pas encore créé">
         <circle r="9"/><text class="lettre" text-anchor="middle" dy="0.35em" aria-hidden="true">+</text></g>`
       : "");

@@ -17,10 +17,11 @@
 .carte-plan-svg .seine { stroke: var(--eau); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 
 /* Numéros d'arrondissement : taille constante à l'écran (data-pos), contour du fond, sans clic. */
-.carte-plan-svg .numeros { pointer-events: none; }
+/* Numéros et titre du royaume sont dessinés au-dessus des repères (lisibles), sans capter les clics. */
+.carte-plan-svg :is(.numeros, .royaume-titre) { pointer-events: none; }
 .carte-plan-svg .num {
   font-family: var(--police-titre); font-size: var(--t-xl); font-weight: var(--graisse-titre);
-  fill: var(--texte); fill-opacity: 0.85; stroke: var(--fond); stroke-width: 3; stroke-linejoin: round; paint-order: stroke;
+  fill: var(--texte); fill-opacity: 0.7; stroke: var(--fond); stroke-opacity: 0.7; stroke-width: 3; stroke-linejoin: round; paint-order: stroke;
 }
 
 /* Étiquettes des lieux et des monuments : au survol, au focus ou sous un zoom fort. */
@@ -46,7 +47,7 @@
 .carte-paris .glyphe * { fill: none; stroke: var(--repere-encre); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 .carte-paris .glyphe .pl { fill: var(--repere-encre); stroke: none; }
 .carte-plan-svg .monument.lie { cursor: pointer; }
-.carte-plan-svg .monument.lie .disque { stroke-width: 2.5; }
+.carte-plan-svg .monument.lie .disque { stroke: var(--c, var(--repere-trait)); stroke-width: 2.5; }
 .carte-plan-svg .monument.lie.sel .disque { stroke: var(--accent); stroke-width: 3; }
 
 /* Lieux : pastille à la lettre du type ; portes du Conseil en arche dorée avec halo pointillé. */

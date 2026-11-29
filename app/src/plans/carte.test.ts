@@ -168,7 +168,7 @@ describe("plan Carte, plein écran", () => {
     expect(zone.querySelector(".carte-barre h2")!.textContent).toBe("Carte");
     expect(zone.querySelector(".carte-barre [data-fermer]")!.getAttribute("aria-label")).toBe("Fermer la carte");
     expect([...zone.querySelector("svg")!.children].filter((e) => e.tagName === "g").map((g) => g.getAttribute("class")))
-      .toEqual(["qus", "arrs", "royaume", "numeros", "monuments", "reperes"]);
+      .toEqual(["qus", "arrs", "royaume", "monuments", "reperes", "numeros", "royaume-titre"]);
     expect(zone.querySelectorAll(".numeros text.num")).toHaveLength(20);
     expect(zone.querySelectorAll(".monuments g[data-pos]")).toHaveLength(MONUMENTS.length);
     apercu(zone);
@@ -176,15 +176,24 @@ describe("plan Carte, plein écran", () => {
   });
 
   it("reperes_masquables", () => {
-    const { zone, fin } = monter();
+    const k = carteEssai();
+    k.lieux.nd = lieu({ nom: "Lieu sur Notre-Dame", type: "node", lon: lonND, lat: latND, pj: true });
+    const { zone, fin } = monter(k);
+    expect(zone.querySelector(".monuments g.lie[data-sel='lieu:nd']")).not.toBeNull();
     const btn = zone.querySelector("[data-reperes]")!;
     expect(btn.getAttribute("aria-pressed")).toBe("true");
     expect(masque(zone.querySelector(".monuments")!)).toBe(false);
     clic(btn);
     expect(masque(zone.querySelector(".monuments")!)).toBe(true);
     expect(btn.getAttribute("aria-pressed")).toBe("false");
+    // le lieu fondu dans Notre-Dame redevient une pastille cliquable
+    const pastille = zone.querySelector(".reperes [data-sel='lieu:nd']");
+    expect(pastille).not.toBeNull();
+    clic(pastille);
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "lieu", id: "nd" });
     fin();
-    const { zone: z2 } = monter();
+    const { zone: z2 } = monter(k);
+    expect(z2.querySelector(".reperes [data-sel='lieu:nd']")).not.toBeNull();
     expect(masque(z2.querySelector(".monuments")!)).toBe(true);
     expect(z2.querySelector("[data-reperes]")!.getAttribute("aria-pressed")).toBe("false");
   });
@@ -235,6 +244,21 @@ describe("plan Carte, plein écran", () => {
     apercu(zone);
     expect(zone.querySelector(".carte-legende")!.textContent).not.toContain("Ombre d'essai");
     expect(zone.querySelector(".carte-legende")!.textContent).toContain("Cercle d'essai");
+  });
+
+  it("apercu_motifs_vue_joueurs", () => {
+    const k = carteEssai();
+    k.factions.rayee = { nom: "Rayée d'essai", couleur: "#445566", groupe: "Autres", motif: "hachures", ordre: 3 };
+    k.factions.visible = { nom: "Visible d'essai", couleur: "#665544", groupe: "Autres", motif: "hachures", ordre: 4 };
+    k.quartiers["72"].controle = "visible";
+    k.lieux.cache.faction = "rayee";
+    const { zone } = monter(k);
+    apercu(zone);
+    const defs = zone.querySelector("defs")!;
+    expect(defs.querySelector("#h-rayee")).toBeNull();
+    expect(defs.innerHTML).not.toContain("#445566");
+    expect(defs.querySelector("#h-visible")).not.toBeNull();
+    expect(zone.querySelector("path[data-qu='72']")!.getAttribute("fill")).toBe("url(#h-visible)");
   });
 
   it("apercu_sans_selection_factions", () => {
