@@ -522,6 +522,14 @@ export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: Contexte
   panneauElement(el, { bloc: "lieux", id }, k, ctx);
 }
 
+/** L'élément `cible` a-t-il un brouillon pas encore enregistré dans le panneau `el` ? (lecture seule, après capture du formulaire affiché) */
+export function aBrouillon(el: HTMLElement, cible: Cible): boolean {
+  const st = etats.get(el);
+  if (!st) return false;
+  capter(st);
+  return st.brouillons.has(cleDe(cible));
+}
+
 /** Le panneau affiche autre chose qu'un élément modifiable : les brouillons sont gardés pour le retour à l'élément. */
 export function libererPanneau(el: HTMLElement): void {
   const st = etats.get(el);
