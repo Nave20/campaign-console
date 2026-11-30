@@ -456,6 +456,9 @@ class Magasin:
     def _enregistrer_carte(self, d: dict, fusion: dict) -> dict:
         """Écrit la carte fusionnée si elle diffère de l'actuelle (version + 1, nouveau maj) ; à appeler sous verrou."""
         avant = d.get("carte") or {}
+        # une nouvelle égalité (ou sa disparition) efface le choix du MJ : elle sera de nouveau à trancher
+        fusion = {**fusion, "arrondissements": dict(fusion.get("arrondissements") or {})}
+        camps.purger_choix(avant, fusion)
         change = any(avant.get(k, {}) != fusion[k] for k in BLOCS_CARTE)
         version = avant.get("version", 0)
         if change:

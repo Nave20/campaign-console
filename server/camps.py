@@ -40,5 +40,34 @@ def _decision(carte: dict, n: int) -> dict:
     return {"camp": None, "egalite": tete, "tranche": False}
 
 
+def egalite(carte: dict, n: int) -> tuple[str, ...]:
+    """Camps à égalité en tête dans l'arrondissement n, sans tenir compte du choix du MJ ; () sans égalité."""
+    compte = Counter()
+    arr = (carte.get("arrondissements") or {}).get(str(n)) or {}
+    quartiers = carte.get("quartiers") or {}
+    for code in codes_quartiers(n):
+        camp = camp_de(carte, (quartiers.get(str(code)) or {}).get("controle") or arr.get("controle") or "")
+        if camp:
+            compte[camp] += 1
+    if not compte:
+        return ()
+    maxi = max(compte.values())
+    tete = tuple(sorted(c for c, v in compte.items() if v == maxi))
+    return tete if len(tete) > 1 else ()
+
+
+def purger_choix(avant: dict, apres: dict) -> None:
+    """Le choix du MJ (`camp` d'un arrondissement) ne vaut que pour l'égalité qu'il a tranchée : si cette écriture
+    change l'égalité de l'arrondissement (elle disparaît, apparaît ou change de camps), le choix est effacé et
+    toute égalité qui suit redevient à trancher. Modifie les arrondissements de `apres`."""
+    arrs = apres.get("arrondissements") or {}
+    for n in ARRONDISSEMENTS:
+        a = arrs.get(str(n))
+        if not isinstance(a, dict) or not a.get("camp"):
+            continue
+        if egalite(avant, n) != egalite(apres, n):
+            arrs[str(n)] = {k: v for k, v in a.items() if k != "camp"}
+
+
 def camps(carte: dict) -> dict[str, dict]:
     return {str(n): _decision(carte, n) for n in ARRONDISSEMENTS}

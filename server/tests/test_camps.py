@@ -76,3 +76,45 @@ class TestCamps(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNouvelleEgalite(unittest.TestCase):
+    """Le choix du MJ ne vaut que pour l'égalité qu'il a tranchée : toute nouvelle égalité le redemande."""
+    EGAL = {1: "rouge", 2: "rouge", 3: "bleu", 4: "bleu"}
+
+    def test_choix_garde_si_l_egalite_ne_change_pas(self):
+        avant = carte({1: {}}, self.EGAL)
+        apres = carte({1: {"camp": "Bleus"}}, self.EGAL)
+        camps.purger_choix(avant, apres)
+        self.assertEqual(apres["arrondissements"]["1"]["camp"], "Bleus")
+
+    def test_egalite_disparue_efface_le_choix(self):
+        avant = carte({1: {"camp": "Bleus"}}, self.EGAL)
+        apres = carte({1: {"camp": "Bleus"}}, {**self.EGAL, 4: "rouge"})
+        camps.purger_choix(avant, apres)
+        self.assertNotIn("camp", apres["arrondissements"]["1"])
+
+    def test_egalite_changee_efface_le_choix_meme_s_il_en_fait_partie(self):
+        factions = {**FACTIONS, "vert": {"nom": "Les Verts", "groupe": "Verts"}}
+        avant = carte({1: {"camp": "Bleus"}}, self.EGAL)
+        avant["factions"] = factions
+        # deux contre deux devient un partout entre trois camps (un quartier sans camp) : nouvelle égalité
+        apres = carte({1: {"camp": "Bleus"}}, {1: "rouge", 2: "vert", 3: "bleu", 4: "gris"})
+        apres["factions"] = factions
+        camps.purger_choix(avant, apres)
+        self.assertNotIn("camp", apres["arrondissements"]["1"])
+
+    def test_meme_egalite_revenue_redemande(self):
+        c1 = carte({1: {"camp": "Bleus"}}, self.EGAL)
+        c2 = carte({1: {"camp": "Bleus"}}, {**self.EGAL, 4: "rouge"})
+        camps.purger_choix(c1, c2)
+        c3 = carte(c2["arrondissements"] and {1: dict(c2["arrondissements"]["1"])}, self.EGAL)
+        camps.purger_choix(c2, c3)
+        self.assertEqual(camps.camps(c3)["1"], {"camp": None, "egalite": ["Bleus", "Rouges"], "tranche": False})
+
+    def test_sans_egalite_le_choix_ecrit_reste(self):
+        # comportement existant : un choix écrit hors égalité est stocké (ignoré au calcul) tant que rien ne change
+        avant = carte({1: {}}, {1: "rouge", 2: "rouge", 3: "rouge", 4: "bleu"})
+        apres = carte({1: {"camp": "Rouges"}}, {1: "rouge", 2: "rouge", 3: "rouge", 4: "bleu"})
+        camps.purger_choix(avant, apres)
+        self.assertEqual(apres["arrondissements"]["1"]["camp"], "Rouges")
