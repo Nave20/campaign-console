@@ -7,7 +7,12 @@
 
 /* Plan */
 .carte-plan-svg { position: absolute; inset: 0; line-height: 0; touch-action: none; cursor: grab; }
-.carte-plan-svg:focus-visible, .carte-plan-svg [role=button]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.carte-plan-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Dans le plan, pas de rectangle de focus (il suit la boîte englobante et passe sous les formes voisines) :
+   le focus au clavier se lit par un liseré qui épouse la forme. */
+.carte-plan-svg svg :focus { outline: none; }
+.carte-plan-svg :is(.qus, .arrs) path:focus-visible { stroke: var(--accent); stroke-width: 2.5; }
+.carte-plan-svg :is(.royaume-zone, .monument, .reperes g):focus-visible :is(.bord, .disque, .pastille-lieu, .porte) { stroke: var(--accent); stroke-width: 3; }
 .carte-plan-svg svg { width: 100%; height: 100%; display: block; }
 .carte-plan-svg .qus path { stroke: var(--fond); stroke-width: 0.5; cursor: pointer; }
 .carte-plan-svg .qus path:hover { opacity: 0.8; }
