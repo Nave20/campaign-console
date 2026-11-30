@@ -6,7 +6,7 @@ import { ID_ROYAUME } from "../domaine/royaume";
 import { carte, lieu, quartier } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import type { Carte } from "../types";
-import { echelle, etatsCarte, ouvrirCarte, pointCarte } from "./carte";
+import { CADRE, echelle, etatsCarte, ouvrirCarte, pointCarte } from "./carte";
 
 const carteEssai = (): Carte => carte({
   factions: { cercle: { nom: "Cercle d'essai", couleur: "#2f5aa8", groupe: "Autres", motif: "", ordre: 1 } },
@@ -132,7 +132,7 @@ describe("plan Carte", () => {
     const w = Number(svg.getAttribute("viewBox")!.split(" ")[2]);
     expect(w).toBeCloseTo(GEO.W / 12, 1);
     clic(zone.querySelector("[data-recentrer]"));
-    expect(svg.getAttribute("viewBox")).toBe(`0 0 ${GEO.W} ${GEO.H}`);
+    expect(svg.getAttribute("viewBox")).toBe(`${CADRE.x} ${+CADRE.y.toFixed(2)} ${CADRE.w} ${+CADRE.h.toFixed(2)}`);
   });
 
   it("notification_met_a_jour_les_couleurs", () => {
@@ -320,7 +320,8 @@ describe("plan Carte, poser un lieu", () => {
     document.body.replaceChildren(zone);
     ouvrirCarte(zone, m, api);
     const svg = zone.querySelector("svg")!;
-    svg.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: GEO.W, height: GEO.H, right: GEO.W, bottom: GEO.H, toJSON: () => ({}) });
+    // le SVG mesure exactement le cadre de départ, décalé de son origine : 1 pixel = 1 unité, clientX = x du plan
+    svg.getBoundingClientRect = () => ({ left: CADRE.x, top: CADRE.y, x: CADRE.x, y: CADRE.y, width: CADRE.w, height: CADRE.h, right: CADRE.x + CADRE.w, bottom: CADRE.y + CADRE.h, toJSON: () => ({}) });
     return { m, zone, svg, ecrireElementCarte };
   }
   const btnPose = (z: HTMLElement) => [...z.querySelectorAll<HTMLButtonElement>(".carte-barre button")].find((b) => b.textContent === "Poser un lieu") ?? null;
@@ -429,8 +430,14 @@ describe("plan Carte, poser un lieu", () => {
     expect(champ(zone, "nom").value).toBe("Nom en cours");
   });
 
+  /** SVG de la taille du plan, à l'origine (pour raisonner en pixels = unités sous une vue donnée). */
+  const tailleDuPlan = (svg: SVGSVGElement) => {
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: GEO.W, height: GEO.H, right: GEO.W, bottom: GEO.H, toJSON: () => ({}) });
+  };
+
   it("pose_sous_zoom", () => {
     const { svg } = monterPose();
+    tailleDuPlan(svg);
     expect(pointCarte(svg, { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 }, 0, 0)).toEqual([100, 100]);
     const [x, y] = pointCarte(svg, { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 }, GEO.W, GEO.H);
     expect(x).toBeCloseTo(100 + GEO.W / 2, 6);
@@ -439,6 +446,7 @@ describe("plan Carte, poser un lieu", () => {
 
   it("pose_sous_zoom_au_clic", async () => {
     const { zone, svg, ecrireElementCarte } = monterPose();
+    tailleDuPlan(svg);
     etatsCarte.get(zone)!.vue = { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 };
     clic(btnPose(zone));
     clicEn(svg, 0, 0);
@@ -766,7 +774,7 @@ describe("plan Carte, plan plein cadre", () => {
         svg.getBoundingClientRect = rect(400, 300);
         rappel!();
         expect(transform()).toContain(`scale(${(1 / echelle(svg, etat.vue)).toFixed(4)})`);
-        expect(1 / echelle(svg, etat.vue)).toBeCloseTo(1 / Math.min(400 / GEO.W, 300 / GEO.H), 9);
+        expect(1 / echelle(svg, etat.vue)).toBeCloseTo(1 / Math.min(400 / CADRE.w, 300 / CADRE.h), 9);
       } finally {
         globalThis.ResizeObserver = original;
       }

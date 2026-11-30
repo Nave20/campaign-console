@@ -164,3 +164,27 @@
 .carte-bulle .factions-edition li, .carte-bulle .faction-nouvelle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .carte-bulle .factions-edition input[type=text], .carte-bulle .faction-nouvelle input[type=text] { flex: 1 1 8rem; min-width: 0; }
 .carte-bulle :is(.factions-edition, .faction-nouvelle) input[type=color] { width: 2.2rem; height: 1.8rem; padding: 0; }
+
+/* ---------- Animations (réglage « Animations » de l'appli ; rien avec « aucune » ni avec le réglage Windows) ---------- */
+@keyframes carte-recul { from { opacity: 0; transform: scale(1.08); } }
+@keyframes carte-depuis-haut { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes carte-depuis-gauche { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes carte-depuis-droite { from { opacity: 0; transform: translateX(18px); } }
+@keyframes carte-apparait { from { opacity: 0; } }
+@keyframes carte-bulle-ouvre { from { opacity: 0; transform: scale(0.96); } }
+/* Ouverture : la cascade générique des plans est remplacée par celle de la carte. */
+:root:not([data-animation="aucune"]) .carte-plan.ouverture .ouvert > .carte-paris > * { animation: none; }
+/* Complètes : Paris recule en apparaissant, puis les couches de lecture, puis les outils glissent depuis les bords. */
+:root[data-animation="complete"] .carte-plan.ouverture .carte-plan-svg { animation: carte-recul 0.7s cubic-bezier(.2,.8,.2,1) 0.2s both; transform-origin: 50% 50%; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-plan-svg :is(.defense, .royaume, .monuments, .reperes, .numeros, .royaume-titre) { animation: carte-apparait 0.4s ease-out 0.65s both; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-haut { animation: carte-depuis-haut 0.35s ease-out 0.5s both; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-legende { animation: carte-depuis-gauche 0.35s ease-out 0.6s both; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-zoom { animation: carte-depuis-droite 0.35s ease-out 0.6s both; }
+/* Légères : un simple fondu de la carte. */
+:root[data-animation="legere"] .carte-plan.ouverture .carte-paris { animation: carte-apparait 0.25s ease 0.2s both; }
+/* La bulle s'ouvre (et change d'élément) avec un léger effet ; repliée ou dépliée, rien. */
+:root[data-animation="complete"] .carte-bulle:not([hidden]) { animation: carte-bulle-ouvre 0.18s ease-out; transform-origin: 50% 0; }
+:root[data-animation="legere"] .carte-bulle:not([hidden]) { animation: carte-apparait 0.15s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .carte-paris, .carte-paris * { animation: none !important; }
+}

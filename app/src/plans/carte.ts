@@ -37,6 +37,12 @@ const VIDE: Carte = { version: 0, maj: "", lieux: {}, factions: {}, arrondisseme
 
 /** Les étiquettes des lieux et des monuments s'affichent en permanence quand la vue est plus étroite que ce seuil. */
 const SEUIL_ETIQUETTES = GEO.W / 2.5;
+/** Vue la plus large : Paris avec une marge, assez pour La Défense (à l'ouest, hors du plan) et son titre ; mêmes proportions que le plan. */
+const MARGE_CADRE = 60;
+export const CADRE: Vue = (() => {
+  const w = GEO.W + 2 * MARGE_CADRE, h = w * (GEO.H / GEO.W);
+  return { x: -MARGE_CADRE, y: -(h - GEO.H) / 2, w, h };
+})();
 const CLE_REPERES = "carte-reperes";
 const CLE_REPLIES = "carte-legende-replies";
 
@@ -119,7 +125,7 @@ export const rendus = {
 };
 
 export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi): () => void {
-  const pleine: Vue = { x: 0, y: 0, w: GEO.W, h: GEO.H };
+  const pleine: Vue = { ...CADRE };
   const etat: EtatCarte = { selection: null, apercu: false, vue: { ...pleine }, edition: false, ancre: null };
   etatsCarte.set(zone, etat);
   let version: number | null | undefined;
@@ -140,7 +146,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
 
   zone.innerHTML = `<div class="carte-paris">
     <div class="carte-plan-svg" tabindex="0" role="group" aria-label="Carte de Paris : touches plus et moins pour zoomer, flèches pour déplacer">
-      <svg viewBox="0 0 ${GEO.W} ${GEO.H}" preserveAspectRatio="xMidYMid meet" role="presentation">
+      <svg viewBox="${CADRE.x} ${CADRE.y} ${CADRE.w} ${CADRE.h}" preserveAspectRatio="xMidYMid meet" role="presentation">
         <defs></defs>
         <g class="qus">${Object.entries(GEO.qu).map(([c, g]) => `<path d="${g.d}" data-qu="${c}" data-sel="qu:${c}" role="button" tabindex="-1" aria-label="Quartier ${esc(g.nom)}"/>`).join("")}</g>
         <path class="seine" d="${GEO.seine}" fill="none"/>
@@ -703,10 +709,10 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
 
   const borner = () => {
     const v = etat.vue;
-    v.w = Math.min(GEO.W, Math.max(GEO.W / ZOOM_MAX, v.w));
+    v.w = Math.min(CADRE.w, Math.max(GEO.W / ZOOM_MAX, v.w));
     v.h = v.w * (GEO.H / GEO.W);
-    v.x = Math.min(GEO.W - v.w, Math.max(0, v.x));
-    v.y = Math.min(GEO.H - v.h, Math.max(0, v.y));
+    v.x = Math.min(CADRE.x + CADRE.w - v.w, Math.max(CADRE.x, v.x));
+    v.y = Math.min(CADRE.y + CADRE.h - v.h, Math.max(CADRE.y, v.y));
     appliquerVue();
   };
 
@@ -715,7 +721,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     const v = etat.vue;
     const px = v.x + fx * v.w;
     const py = v.y + fy * v.h;
-    v.w = Math.min(GEO.W, Math.max(GEO.W / ZOOM_MAX, v.w * facteur));
+    v.w = Math.min(CADRE.w, Math.max(GEO.W / ZOOM_MAX, v.w * facteur));
     v.h = v.w * (GEO.H / GEO.W);
     v.x = px - fx * v.w;
     v.y = py - fy * v.h;
