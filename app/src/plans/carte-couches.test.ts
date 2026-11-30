@@ -4,7 +4,7 @@ import { carte, lieu } from "../domaine/essai";
 import { MONUMENTS } from "../domaine/monuments";
 import { ID_ROYAUME } from "../domaine/royaume";
 import type { Carte, Faction } from "../types";
-import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreRoyaume, legendeHtml } from "./carte-couches";
+import { coucheDefense, coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreDefense, coucheTitreRoyaume, legendeHtml } from "./carte-couches";
 
 /** Analyse un balisage de couche dans un SVG, pour l'interroger comme le DOM réel. */
 const svg = (balisage: string): SVGSVGElement => {
@@ -90,5 +90,41 @@ describe("couches de la carte", () => {
     expect(l.textContent).not.toContain("Mage d'essai");
     expect(l.textContent).toContain("Vampire d'essai");
     expect(l.textContent).toContain("À définir");
+  });
+});
+
+describe("zone de La Défense (v1)", () => {
+  const avecDefense = (pj = true) => carte({
+    factions: { techno: faction("Technocratie (Symposium)", "Technocratie") },
+    lieux: { "la-defense": lieu({ nom: "Grande Arche : le Symposium", type: "siege", faction: "techno", lon: 2.236, lat: 48.8925, pj }) },
+  });
+
+  it("defense_absente_sans_le_lieu", () => {
+    expect(coucheDefense(carte({}), "")).toBe("");
+    expect(coucheTitreDefense(carte({}))).toBe("");
+  });
+
+  it("defense_polygone_cliquable_ouvre_le_lieu", () => {
+    const s = svg(coucheDefense(avecDefense(), ""));
+    const g = s.querySelector("g.defense-zone")!;
+    expect(g.getAttribute("data-sel")).toBe("lieu:la-defense");
+    expect(g.getAttribute("role")).toBe("button");
+    const d = g.querySelector("path")!.getAttribute("d")!;
+    expect(d.startsWith("M")).toBe(true);
+    expect(d.endsWith("Z")).toBe(true);
+    expect(d.split("L")).toHaveLength(6); // six sommets
+    expect(g.querySelector("path")!.getAttribute("style")).toContain("#123456");
+    expect(svg(coucheDefense(avecDefense(), "lieu:la-defense")).querySelector("g.defense-zone.sel")).not.toBeNull();
+  });
+
+  it("defense_titre_et_sous_titre", () => {
+    const t = svg(coucheTitreDefense(avecDefense())).textContent!;
+    expect(t).toContain("LA DÉFENSE");
+    expect(t).toContain("bastion technocrate");
+  });
+
+  it("defense_cachee_absente_en_apercu", () => {
+    expect(coucheDefense(vueJoueurs(avecDefense(false)), "")).toBe("");
+    expect(coucheDefense(vueJoueurs(avecDefense(true)), "")).not.toBe("");
   });
 });

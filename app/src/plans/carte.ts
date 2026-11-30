@@ -6,7 +6,7 @@
 // MJ n'atteignent jamais le DOM.
 import { aBrouillon, panneauElement, libererPanneau, fermerEdition, NOUVEAU, type Cible, type ContexteEdition } from "./carte-edition";
 import { panneauFactions, libererFactions, fermerFactions } from "./carte-factions";
-import { coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreRoyaume, legendeHtml, NEUTRE, nomFaction } from "./carte-couches";
+import { coucheDefense, coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreDefense, coucheTitreRoyaume, legendeHtml, NEUTRE, nomFaction } from "./carte-couches";
 import { defautApi, ErreurServeur, type Api, type CibleMontrer } from "../api";
 import { placerBulle, type Boite } from "../domaine/bulle";
 import { campDe, centreArrondissement, chercherLieux, controleQuartier, dansBornes, GEO, ordinal, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
@@ -145,6 +145,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
         <g class="qus">${Object.entries(GEO.qu).map(([c, g]) => `<path d="${g.d}" data-qu="${c}" data-sel="qu:${c}" role="button" tabindex="-1" aria-label="Quartier ${esc(g.nom)}"/>`).join("")}</g>
         <path class="seine" d="${GEO.seine}" fill="none"/>
         <g class="arrs">${Object.entries(GEO.arr).map(([n, a]) => `<path d="${a.d}" data-arr="${n}" data-sel="arr:${n}" role="button" tabindex="0" aria-label="${esc(a.nom)}" fill="none"/>`).join("")}</g>
+        <g class="defense"></g>
         <g class="royaume"></g>
         <g class="monuments"></g>
         <g class="reperes"></g>
@@ -190,6 +191,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const monuments = q<SVGGElement>(".monuments");
   const royaume = q<SVGGElement>(".royaume");
   const titreRoyaume = q<SVGGElement>(".royaume-titre");
+  const defense = q<SVGGElement>(".defense");
   const legendeEl = q<HTMLElement>(".carte-legende");
   const racine = q<HTMLElement>(".carte-paris");
   const bulle = q<HTMLElement>("[data-panneau]");
@@ -306,7 +308,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const couches = (k: Carte) => {
     const sel = cle(etat.selection);
     royaume.innerHTML = coucheRoyaume(k, sel);
-    titreRoyaume.innerHTML = coucheTitreRoyaume(k);
+    titreRoyaume.innerHTML = coucheTitreRoyaume(k) + coucheTitreDefense(k);
+    defense.innerHTML = coucheDefense(k, sel);
     // repères masqués : aucun monument dessiné, les lieux qui s'y fondaient redeviennent des pastilles
     monuments.innerHTML = reperesVisibles ? coucheMonuments(k, sel, etat.apercu) : "";
     monuments.style.display = reperesVisibles ? "" : "none";

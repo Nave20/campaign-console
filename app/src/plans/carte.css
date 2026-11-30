@@ -42,6 +42,16 @@
 .carte-plan-svg .royaume-zone .bord { stroke: var(--or-conseil); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 .carte-plan-svg .royaume-zone .prise { stroke: var(--or-conseil); stroke-opacity: 0; stroke-width: 12; pointer-events: stroke; }
 .carte-plan-svg .royaume-zone.sel .bord { stroke: var(--accent); stroke-width: 3; }
+.carte-plan-svg .defense-zone { cursor: pointer; }
+.carte-plan-svg .defense-zone path {
+  fill: var(--c); fill-opacity: 0.35; stroke: var(--texte); stroke-width: 2; stroke-dasharray: 6 3;
+  stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.carte-plan-svg .defense-zone:is(:hover, .sel) path { fill-opacity: 0.55; }
+.carte-plan-svg .defense-zone.sel path, .carte-plan-svg .defense-zone:focus-visible path { stroke: var(--accent); stroke-width: 3; }
+.carte-plan-svg :is(.defense-nom, .defense-sous) { fill: var(--texte); stroke: var(--fond); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+.carte-plan-svg .defense-nom { font-family: var(--police-titre); font-size: var(--t-sm); letter-spacing: var(--approche-titre); }
+.carte-plan-svg .defense-sous { font-family: var(--police-mono); font-size: var(--t-xs); text-transform: uppercase; }
 .carte-plan-svg .royaume-nom {
   font-family: var(--police-titre); font-size: var(--t-sm); letter-spacing: var(--approche-titre);
   fill: var(--or-conseil); stroke: var(--fond); stroke-width: 3; stroke-linejoin: round; paint-order: stroke;

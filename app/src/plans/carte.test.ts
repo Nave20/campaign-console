@@ -168,7 +168,7 @@ describe("plan Carte, plein écran", () => {
     expect(zone.querySelector(".carte-barre h2")!.textContent).toBe("Carte");
     expect(zone.querySelector(".carte-barre [data-fermer]")!.getAttribute("aria-label")).toBe("Fermer la carte");
     expect([...zone.querySelector("svg")!.children].filter((e) => e.tagName === "g").map((g) => g.getAttribute("class")))
-      .toEqual(["qus", "arrs", "royaume", "monuments", "reperes", "numeros", "royaume-titre"]);
+      .toEqual(["qus", "arrs", "defense", "royaume", "monuments", "reperes", "numeros", "royaume-titre"]);
     expect(zone.querySelectorAll(".numeros text.num")).toHaveLength(20);
     expect(zone.querySelectorAll(".monuments g[data-pos]")).toHaveLength(MONUMENTS.length);
     apercu(zone);

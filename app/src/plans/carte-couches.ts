@@ -54,6 +54,31 @@ export function coucheTitreRoyaume(k: Carte): string {
   return `<g data-pos="${pos(e.cx, e.cy - e.ry)}" aria-hidden="true"><text class="royaume-nom" text-anchor="middle" dy="-6">${esc(siege.nom)}</text></g>`;
 }
 
+/** La Défense (v1) : hors de Paris, bastion technocrate ; la zone suit le lieu `la-defense` (révélé ou non). */
+export const ID_DEFENSE = "la-defense";
+const POLY_DEFENSE: [lon: number, lat: number][] = [
+  [2.2232, 48.8958], [2.2335, 48.8978], [2.2512, 48.8932], [2.2498, 48.8866], [2.23, 48.8858], [2.2228, 48.89],
+];
+const CENTRE_DEFENSE: [lon: number, lat: number] = [2.2368, 48.8915];
+
+/** Polygone pointillé de La Défense, teinté de la faction du lieu ; "" sans le lieu dans la carte affichée. */
+export function coucheDefense(k: Carte, sel: string): string {
+  const l = k.lieux?.[ID_DEFENSE];
+  if (!l) return "";
+  const c = `lieu:${ID_DEFENSE}`;
+  const d = `M${POLY_DEFENSE.map(([lo, la]) => versXY(lo, la).map((v) => v.toFixed(1)).join(",")).join("L")}Z`;
+  return `<g class="defense-zone${classeSel(sel, c)}" data-sel="${c}" role="button" tabindex="0" aria-label="${esc(`${l.nom}, La Défense, bastion technocrate`)}">
+    <path d="${d}" style="--c:${couleur(k, l.faction)}"/>
+  </g>`;
+}
+
+/** Titre « LA DÉFENSE » et sous-titre, dans la couche des titres (lisibles, sans clic). */
+export function coucheTitreDefense(k: Carte): string {
+  if (!k.lieux?.[ID_DEFENSE]) return "";
+  const [x, y] = versXY(...CENTRE_DEFENSE);
+  return `<g data-pos="${pos(x, y)}" aria-hidden="true"><text class="defense-nom" text-anchor="middle" dy="-4">LA DÉFENSE</text><text class="defense-sous" text-anchor="middle" dy="10">bastion technocrate</text></g>`;
+}
+
 /** Les 25 monuments réels ; un lieu fondu dans un monument le rend cliquable (il ouvre la fiche du lieu). */
 export function coucheMonuments(k: Carte, sel: string, apercu = false): string {
   const lies = new Map<number, string>();
