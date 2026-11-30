@@ -116,7 +116,7 @@ export const rendus = {
     const t = TYPES_LIEU[l.type] ?? TYPES_LIEU.autre;
     if (apercu) return `<h3>${esc(l.nom)}</h3><p class="doux">${esc(t[0])}, ${esc(nomFaction(factions, l.faction))}</p>${l.texte ? `<p>${esc(l.texte)}</p>` : ""}`;
     return `<h3>${esc(l.nom)}</h3>
-      <dl><dt>Type</dt><dd>${esc(t[0])}</dd><dt>Arrondissement</dt><dd>${bouton(`arr:${l.arr}`, `${l.arr}`)}</dd>
+      <dl><dt>Type</dt><dd>${esc(t[0])}</dd><dt>Arrondissement</dt><dd>${l.arr ? bouton(`arr:${l.arr}`, `${l.arr}`) : "Hors de Paris"}</dd>
       <dt>Faction</dt><dd>${esc(nomFaction(factions, l.faction))}</dd><dt>Joueurs</dt><dd>${l.pj ? "Révélé aux joueurs" : "Caché aux joueurs"}</dd></dl>
       <h4>Description du MJ</h4><p>${l.texte ? esc(l.texte) : '<span class="doux">Aucune description.</span>'}</p>
       <h4>Texte pour les joueurs</h4><p>${l.texte_joueurs ? esc(l.texte_joueurs) : '<span class="doux">Aucun texte.</span>'}</p>
@@ -488,7 +488,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     const c = cibleEdition(ka);
     const factions = s?.type === "factions" && !etat.apercu;
     bulle.hidden = !s; // sans sélection, pas de bulle sur la carte
-    bulle.classList.toggle("edition", !!c || factions);
+    bulle.classList.toggle("en-formulaire", !!c || factions);
     // « Modifier » : en lecture d'un élément modifiable, hors aperçu
     if (!etat.apercu && !c && cibleDe(s, ka)) {
       if (!btnModifier.isConnected) titreBulle.after(btnModifier);
@@ -561,11 +561,26 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     window.addEventListener("pointerup", fin);
     window.addEventListener("pointercancel", fin);
   });
+  /** Animations permises (réglage de l'appli et de Windows) ; null : aucune, sinon la durée en ms. */
+  const dureeAnimation = (complete: number, legere: number): number | null => {
+    const n = document.documentElement.dataset.animation;
+    if (n === "aucune" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+    return n === "legere" ? legere : complete;
+  };
+
   outils.addEventListener("dblclick", (e) => {
     if (!surBarre(e)) return;
+    const avant = bulle.offsetHeight;
     repliee = !repliee;
     marquerBulle();
     placer();
+    // la bulle se plie ou se déplie en hauteur (le contenu reste dessous, coupé pendant l'animation)
+    const apres = bulle.offsetHeight;
+    const d = dureeAnimation(220, 120);
+    if (d && avant && apres && avant !== apres && typeof bulle.animate === "function") {
+      bulle.animate([{ height: `${avant}px`, overflow: "hidden" }, { height: `${apres}px`, overflow: "hidden" }],
+        { duration: d, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
   });
 
   const rendreResultats =(k = src()): [string, Lieu][] => {

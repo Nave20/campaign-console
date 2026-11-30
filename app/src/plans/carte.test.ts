@@ -829,7 +829,7 @@ describe("plan Carte, bulle", () => {
     const c = zone.querySelector(".carte-bulle [data-champ=controle]");
     expect(c).not.toBeNull();
     expect(document.activeElement).toBe(c);
-    expect(bulle(zone).classList.contains("edition")).toBe(true);
+    expect(bulle(zone).classList.contains("en-formulaire")).toBe(true);
     expect(zone.querySelector("[data-modifier]")).toBeNull();
   });
 
@@ -1441,5 +1441,29 @@ describe("plan Carte, numéros cliquables et arrondissements à trancher", () =>
     apercu(zone);
     expect(fenetre(zone).hidden).toBe(true);
     expect(fenetre(zone).innerHTML).toBe("");
+  });
+});
+
+describe("plan Carte, bulle sans collision de classes", () => {
+  it("bulle_en_formulaire_sans_la_classe_globale_edition", () => {
+    // factions.css a une règle globale .edition { flex-wrap: wrap } : la bulle ne doit jamais la porter
+    const { zone } = monter();
+    clic(zone.querySelector("path[data-qu='72']"));
+    clic(zone.querySelector("[data-modifier]"));
+    const b = zone.querySelector<HTMLElement>(".carte-bulle")!;
+    expect(b.classList.contains("en-formulaire")).toBe(true);
+    expect(b.classList.contains("edition")).toBe(false);
+  });
+});
+
+describe("plan Carte, lieu hors de Paris", () => {
+  it("lieu_sans_arrondissement_affiche_hors_de_paris", () => {
+    const k = carteEssai();
+    k.lieux.defense = lieu({ nom: "Grande Arche", type: "siege", lon: 2.236, lat: 48.8925, arr: 0, pj: true });
+    const { zone } = monter(k);
+    clic(zone.querySelector("[data-sel='lieu:defense']"));
+    const t = zone.querySelector(".carte-bulle")!.textContent!;
+    expect(t).toContain("Hors de Paris");
+    expect(zone.querySelector(".carte-bulle [data-sel='arr:0']")).toBeNull();
   });
 });

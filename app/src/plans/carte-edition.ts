@@ -99,7 +99,7 @@ const GENRES: Record<Bloc, Genre> = {
       const neuf = id === NOUVEAU;
       const types = Object.entries(TYPES_LIEU).map(([t, [mot]]) => `<option value="${esc(t)}"${t === v("type") ? " selected" : ""}>${esc(mot)}</option>`).join("");
       // arr 0 : hors de tout quartier, pas de lien (aucun arrondissement 0)
-      const arr = l.arr ? `Arrondissement ${lien(`arr:${l.arr}`, String(l.arr))}` : "Hors des quartiers";
+      const arr = l.arr ? `Arrondissement ${lien(`arr:${l.arr}`, String(l.arr))}` : "Hors de Paris";
       const actions = neuf
         ? `<button type="button" data-action="creer">Créer le lieu</button>
         <button type="button" data-action="annuler">Annuler</button>`
