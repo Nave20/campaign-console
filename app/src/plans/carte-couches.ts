@@ -26,11 +26,12 @@ const libelleLieu = (k: Carte, l: Lieu, apercu: boolean) =>
 const ARCHE = "M-6,7V-1A6,6 0 0 1 6,-1V7H3V0A3,3 0 0 0 -3,0V7Z";
 const HALO = "M-12,0A12,12 0 1 0 12,0A12,12 0 1 0 -12,0";
 
-/** Gros numéro au centre de chaque arrondissement ; ne capte pas les clics. */
+/** Gros numéro au centre de chaque arrondissement ; un clic ouvre la fiche de l'arrondissement. */
 export function coucheNumeros(): string {
   return Object.keys(GEO.arr).map((n) => {
     const [x, y] = centreArrondissement(n);
-    return `<g data-pos="${pos(x, y)}" aria-hidden="true"><text class="num" text-anchor="middle" dy="0.35em">${esc(n)}</text></g>`;
+    // cliquable à la souris (ouvre l'arrondissement) ; au clavier, le contour de l'arrondissement fait la même chose
+    return `<g class="num-arr" data-pos="${pos(x, y)}" data-sel="arr:${esc(n)}" aria-hidden="true"><text class="num" text-anchor="middle" dy="0.35em">${esc(n)}</text></g>`;
   }).join("");
 }
 

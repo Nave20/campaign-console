@@ -1378,3 +1378,68 @@ describe("plan Carte, bulle déplaçable et repliable", () => {
     expect(bulle(zone).dataset.cote).toBeDefined();
   });
 });
+
+describe("plan Carte, numéros cliquables et arrondissements à trancher", () => {
+  const bulle = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle")!;
+  const fenetre = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-trancher")!;
+  const egalite = (): Carte => {
+    const k = carteEssai();
+    k.factions.rival = { nom: "Rivaux", couleur: "#aa3344", groupe: "Vampires", motif: "", ordre: 2 };
+    k.camps = {
+      "9": { camp: null, egalite: ["Autres", "Vampires"], tranche: false },
+      "13": { camp: "Vampires", egalite: ["Autres", "Vampires"], tranche: true },
+    };
+    return k;
+  };
+
+  it("numero_ouvre_l_arrondissement", () => {
+    const { zone } = monter();
+    const num = zone.querySelector(".numeros [data-sel='arr:18']")!;
+    expect(num).not.toBeNull();
+    clic(num);
+    expect(bulle(zone).hidden).toBe(false);
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "arr", n: 18 });
+  });
+
+  it("survol_d_un_numero_souligne_l_arrondissement", () => {
+    const { zone } = monter();
+    zone.querySelector(".numeros [data-sel='arr:18'] text")!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(zone.querySelector("path[data-arr='18']")!.classList.contains("survol")).toBe(true);
+    zone.querySelector(".numeros [data-sel='arr:18'] text")!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+    expect(zone.querySelector("path[data-arr='18']")!.classList.contains("survol")).toBe(false);
+  });
+
+  it("fenetre_a_trancher_absente_sans_egalite", () => {
+    const { zone } = monter();
+    expect(fenetre(zone).hidden).toBe(true);
+  });
+
+  it("fenetre_a_trancher_liste_et_ouvre_le_choix", () => {
+    const { zone } = monter(egalite());
+    expect(fenetre(zone).hidden).toBe(false);
+    const boutons = [...fenetre(zone).querySelectorAll<HTMLButtonElement>("h3 + ul [data-trancher]")];
+    expect(boutons.map((b) => b.dataset.sel)).toEqual(["arr:9"]);
+    expect(fenetre(zone).textContent).toContain("9e");
+    expect(fenetre(zone).textContent).toContain("Autres / Vampires");
+    clic(boutons[0]);
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "arr", n: 9 });
+    const choix = zone.querySelector<HTMLSelectElement>(".carte-bulle [data-champ=camp]")!;
+    expect(choix).not.toBeNull();
+    expect(document.activeElement).toBe(choix);
+  });
+
+  it("fenetre_rappelle_les_egalites_deja_tranchees", () => {
+    const { zone } = monter(egalite());
+    const t = fenetre(zone).textContent!;
+    expect(t).toContain("13e");
+    expect(t).toContain("Vampires");
+    expect(fenetre(zone).querySelector("[data-sel='arr:13']")).not.toBeNull();
+  });
+
+  it("fenetre_a_trancher_absente_en_apercu", () => {
+    const { zone } = monter(egalite());
+    apercu(zone);
+    expect(fenetre(zone).hidden).toBe(true);
+    expect(fenetre(zone).innerHTML).toBe("");
+  });
+});

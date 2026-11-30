@@ -9,7 +9,7 @@ import { panneauFactions, libererFactions, fermerFactions } from "./carte-factio
 import { coucheDefense, coucheLieux, coucheMonuments, coucheNumeros, coucheRoyaume, coucheTitreDefense, coucheTitreRoyaume, legendeHtml, NEUTRE, nomFaction } from "./carte-couches";
 import { defautApi, ErreurServeur, type Api, type CibleMontrer } from "../api";
 import { placerBulle, type Boite } from "../domaine/bulle";
-import { campDe, centreArrondissement, chercherLieux, controleQuartier, dansBornes, GEO, ordinal, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
+import { aTrancher, campDe, centreArrondissement, chercherLieux, controleQuartier, dansBornes, GEO, ordinal, quartierEn, STATUTS, TYPES_LIEU, versLonLat, versXY, vueJoueurs } from "../domaine/carte";
 import { REPERES_ARR } from "../domaine/monuments";
 import { ellipseRoyaume, ID_ROYAUME } from "../domaine/royaume";
 import type { Magasin } from "../magasin";
@@ -179,6 +179,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       </div>
     </div>
     <div class="carte-legende" role="region" aria-label="Légende"></div>
+    <div class="carte-trancher" role="region" aria-label="Arrondissements à trancher" hidden></div>
     <div class="carte-zoom">
       <button type="button" class="petit" aria-label="Zoom avant" data-zoom="1">+</button>
       <button type="button" class="petit" aria-label="Zoom arrière" data-zoom="-1">−</button>
@@ -199,6 +200,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const titreRoyaume = q<SVGGElement>(".royaume-titre");
   const defense = q<SVGGElement>(".defense");
   const legendeEl = q<HTMLElement>(".carte-legende");
+  const trancherEl = q<HTMLElement>(".carte-trancher");
   const racine = q<HTMLElement>(".carte-paris");
   const bulle = q<HTMLElement>("[data-panneau]");
   const outils = q<HTMLElement>(".carte-bulle-outils");
@@ -276,7 +278,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     const e = echelle(svg, v);
     const ax = rs.left - r.left + (rs.width - v.w * e) / 2 + (etat.ancre[0] - v.x) * e;
     const ay = rs.top - r.top + (rs.height - v.h * e) / 2 + (etat.ancre[1] - v.y) * e;
-    const obstacles = [legendeEl, zoomEl].map((o) => boiteDe(o, r)).filter((b) => b.l > 0 && b.h > 0);
+    const obstacles = [legendeEl, zoomEl, trancherEl].map((o) => boiteDe(o, r)).filter((b) => b.l > 0 && b.h > 0);
     const b = placerBulle([ax, ay], { l: bulle.offsetWidth, h: bulle.offsetHeight }, ecran, obstacles);
     bulle.style.left = `${Math.round(b.x)}px`;
     bulle.style.top = `${Math.round(b.y)}px`;
@@ -310,6 +312,26 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     }
   };
 
+  /**
+   * Raccourci « À trancher » (en haut à droite) : les arrondissements à égalité sans choix du MJ, puis rappel des
+   * égalités déjà tranchées (pour revenir sur un choix). Jamais en aperçu ; masqué s'il n'y a aucune égalité.
+   */
+  const rendreTrancher = (k: Carte) => {
+    const ouverts = etat.apercu ? [] : aTrancher(k);
+    const tranches = etat.apercu ? [] : Object.entries(k.camps ?? {})
+      .filter(([, c]) => c.tranche && c.egalite.length > 0).map(([n]) => Number(n)).sort((a, b) => a - b);
+    trancherEl.hidden = !ouverts.length && !tranches.length;
+    if (trancherEl.hidden) { trancherEl.innerHTML = ""; return; }
+    const ligne = (n: number, choix: string) => {
+      const c = campDe(k, n);
+      return `<li><button type="button" class="lien" data-sel="arr:${n}" data-trancher>${esc(ordinal(n))}</button> <span class="doux">${esc(c.egalite.join(" / "))}${choix ? ` → ${esc(choix)}` : ""}</span></li>`;
+    };
+    trancherEl.innerHTML = (ouverts.length
+      ? `<h3>À trancher <span class="compte">${ouverts.length}</span></h3><ul>${ouverts.map((n) => ligne(n, "")).join("")}</ul>` : "")
+      + (tranches.length
+        ? `<h4>Égalités tranchées</h4><ul>${tranches.map((n) => ligne(n, campDe(k, n).camp ?? "")).join("")}</ul>` : "");
+  };
+
   /** Couches qui dépendent de la carte affichée : royaume, monuments, lieux (et le lieu brouillon, jamais en aperçu). */
   const couches = (k: Carte) => {
     const sel = cle(etat.selection);
@@ -330,6 +352,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const rendreLegende = (k = src()) => {
     const focus = cleFocus(zone);
     legendeEl.innerHTML = legendeHtml(k, replies, reperesVisibles);
+    rendreTrancher(k);
     rendreFocus(zone, focus);
   };
 
@@ -728,6 +751,14 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     borner();
   };
 
+  // survol d'un numéro : le contour de son arrondissement s'éclaire (on voit ce qu'un clic ouvrira)
+  const survolNumero = (e: MouseEvent, actif: boolean) => {
+    const n = (e.target as Element).closest?.(".numeros [data-sel]")?.getAttribute("data-sel")?.slice(4);
+    if (n) svg.querySelector(`path[data-arr="${n}"]`)?.classList.toggle("survol", actif);
+  };
+  svg.addEventListener("mouseover", (e) => survolNumero(e, true));
+  svg.addEventListener("mouseout", (e) => survolNumero(e, false));
+
   svg.addEventListener("wheel", (e) => {
     e.preventDefault();
     const v = etat.vue;
@@ -856,6 +887,14 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     }
     if (t.closest("[data-fermer-bulle]")) return fermerBulle(true);
     if (t.closest("[data-modifier]")) return modifier();
+    const trancher = t.closest("[data-trancher]");
+    if (trancher) {
+      // raccourci : la fiche s'ouvre en formulaire, sur la liste « Camp (égalité) »
+      activer(trancher);
+      modifier();
+      panneau.querySelector<HTMLElement>("[data-champ=camp]")?.focus();
+      return;
+    }
     // second clic sur « Factions » : la bulle des factions se ferme
     if (t.closest("[data-sel=factions]") && etat.selection?.type === "factions") return fermerBulle(false);
     activer(t, e);
