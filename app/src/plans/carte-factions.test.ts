@@ -25,12 +25,12 @@ function monter(ecrire: (b: string, i: string, d: object) => Promise<Carte> = as
   return { m, zone, fin, ecrireElementCarte, supprimerElementCarte };
 }
 const attendre = () => new Promise((r) => setTimeout(r, 0));
-const sel = <T extends HTMLElement>(z: HTMLElement, s: string) => z.querySelector<T>(`.carte-panneau ${s}`)!;
+const sel = <T extends HTMLElement>(z: HTMLElement, s: string) => z.querySelector<T>(`.carte-bulle ${s}`)!;
 const saisir = (e: HTMLInputElement | HTMLSelectElement, v: string) => {
   e.value = v;
   e.dispatchEvent(new Event("input", { bubbles: true }));
 };
-const bouton = (z: HTMLElement, t: string, dans = ".carte-panneau") => [...z.querySelectorAll<HTMLButtonElement>(`${dans} button`)].find((b) => b.textContent === t) ?? null;
+const bouton = (z: HTMLElement, t: string, dans = ".carte-bulle") => [...z.querySelectorAll<HTMLButtonElement>(`${dans} button`)].find((b) => b.textContent === t) ?? null;
 const ligne = (z: HTMLElement, id: string) => sel(z, `li[data-ligne=${id}]`);
 const statut = (z: HTMLElement) => z.querySelector("[role=status]")!.textContent;
 const alerte = (z: HTMLElement) => z.querySelector("[role=alert]")!.textContent;
@@ -42,7 +42,7 @@ describe("plan Carte, factions de la carte", () => {
     expect(sel(zone, "input[type=color][aria-label='Couleur de Faction Alpha']")).not.toBeNull();
     saisir(sel(zone, "[data-faction=alpha][data-f=couleur]"), "#112233");
     saisir(sel(zone, "[data-faction=alpha][data-f=nom]"), "Faction Bêta");
-    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    bouton(zone, "Enregistrer", ".carte-bulle li[data-ligne=alpha]")!.click();
     await attendre();
     expect(ecrireElementCarte).toHaveBeenCalledWith("factions", "alpha", { ...avant, nom: "Faction Bêta", couleur: "#112233" });
     expect(statut(zone)).toBe("Faction enregistrée.");
@@ -69,7 +69,7 @@ describe("plan Carte, factions de la carte", () => {
 
   it("supprimer_faction_refusee", async () => {
     const { zone, supprimerElementCarte } = monter(undefined, async () => { throw new ErreurServeur(409, "faction f encore citée par : lieu Essai"); });
-    bouton(zone, "Supprimer", ".carte-panneau li[data-ligne=f]")!.click();
+    bouton(zone, "Supprimer", ".carte-bulle li[data-ligne=f]")!.click();
     expect(supprimerElementCarte).not.toHaveBeenCalled();
     bouton(zone, "Confirmer la suppression")!.click();
     await attendre();
@@ -81,7 +81,7 @@ describe("plan Carte, factions de la carte", () => {
   it("supprimer_faction_confirmee", async () => {
     const reste = carte({ factions: { alpha: carteEssai().factions.alpha } });
     const { zone, m } = monter(undefined, async () => reste);
-    bouton(zone, "Supprimer", ".carte-panneau li[data-ligne=f]")!.click();
+    bouton(zone, "Supprimer", ".carte-bulle li[data-ligne=f]")!.click();
     bouton(zone, "Confirmer la suppression")!.click();
     await attendre();
     m.appliquerCarte({ ...reste, version: 9 });
@@ -100,7 +100,7 @@ describe("plan Carte, factions de la carte", () => {
   it("nom_vide_garde_l_ancien", async () => {
     const { zone, ecrireElementCarte, m } = monter();
     saisir(sel(zone, "[data-faction=alpha][data-f=nom]"), "  ");
-    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    bouton(zone, "Enregistrer", ".carte-bulle li[data-ligne=alpha]")!.click();
     await attendre();
     expect(ecrireElementCarte).toHaveBeenCalledWith("factions", "alpha", m.carte!.factions.alpha);
   });
@@ -122,11 +122,13 @@ describe("plan Carte, factions de la carte", () => {
     expect(sel<HTMLInputElement>(zone, "[data-faction=alpha][data-f=nom]").value).toBe("Nom gardé");
   });
 
-  it("apercu_reste_une_legende", () => {
+  it("apercu_sans_panneau_factions", () => {
     const { zone } = monter();
     zone.querySelector<HTMLElement>("[aria-label='Aperçu joueurs']")!.click();
+    // en aperçu, pas de panneau Factions : la sélection est levée, la légende flottante reste
     expect(sel(zone, "input")).toBeNull();
-    expect(sel(zone, ".legende")).not.toBeNull();
+    expect(zone.querySelector<HTMLElement>("[data-panneau]")!.hidden).toBe(true);
+    expect(zone.querySelector(".carte-legende")).not.toBeNull();
   });
 
   const differe = () => {
@@ -138,20 +140,23 @@ describe("plan Carte, factions de la carte", () => {
   it("pas_de_rendu_en_apercu_apres_bascule", async () => {
     const d = differe();
     const { zone } = monter(() => d.p);
-    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    bouton(zone, "Enregistrer", ".carte-bulle li[data-ligne=alpha]")!.click();
     zone.querySelector<HTMLElement>("[aria-label='Aperçu joueurs']")!.click();
     d.fin(carteEssai());
     await attendre();
+    // en aperçu, pas de panneau Factions : la sélection est levée, la légende flottante reste
     expect(sel(zone, "input")).toBeNull();
-    expect(sel(zone, ".legende")).not.toBeNull();
+    expect(zone.querySelector<HTMLElement>("[data-panneau]")!.hidden).toBe(true);
+    expect(zone.querySelector(".carte-legende")).not.toBeNull();
   });
 
   it("pas_de_rendu_sur_le_formulaire_d_un_lieu", async () => {
     const d = differe();
     const dep = () => carte({ ...carteEssai(), lieux: { l1: lieu({ nom: "Lieu d'essai", arr: 5, lon: 2.3, lat: 48.85 }) } });
     const { zone } = monter(() => d.p, undefined, dep);
-    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    bouton(zone, "Enregistrer", ".carte-bulle li[data-ligne=alpha]")!.click();
     zone.querySelector("[data-sel='lieu:l1']")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    zone.querySelector<HTMLElement>("[data-modifier]")!.click();
     d.fin(dep());
     await attendre();
     expect(sel(zone, "[data-f]")).toBeNull();
@@ -161,7 +166,7 @@ describe("plan Carte, factions de la carte", () => {
   it("saisie_d_une_autre_ligne_preservee", async () => {
     const d = differe();
     const { zone } = monter(() => d.p);
-    bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!.click();
+    bouton(zone, "Enregistrer", ".carte-bulle li[data-ligne=alpha]")!.click();
     const b = sel<HTMLInputElement>(zone, "[data-faction=f][data-f=nom]");
     b.focus();
     saisir(b, "Frappe en cours");
@@ -200,8 +205,9 @@ describe("plan Carte, factions de la carte", () => {
       lieux: { l1: lieu({ nom: "Lieu d'essai", arr: 5, lon: 2.3, lat: 48.85 }) },
     });
     const { zone } = monter(undefined, undefined, dep);
-    const panneau = [...zone.querySelectorAll<HTMLInputElement>(".carte-panneau [data-f=nom]")].map((i) => i.value);
+    const panneau = [...zone.querySelectorAll<HTMLInputElement>(".carte-bulle [data-f=nom]")].map((i) => i.value);
     zone.querySelector("[data-sel='lieu:l1']")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    zone.querySelector<HTMLElement>("[data-modifier]")!.click();
     const controle = [...sel<HTMLSelectElement>(zone, "[data-champ=faction]").options].map((o) => o.textContent).filter((t) => t?.endsWith("d'essai"));
     expect(panneau).toEqual(["Alpha d'essai", "Zèbre d'essai"]);
     expect(controle).toEqual(panneau);
@@ -210,7 +216,7 @@ describe("plan Carte, factions de la carte", () => {
   it("double_clic_une_seule_ecriture", async () => {
     const d = differe();
     const { zone, ecrireElementCarte } = monter(() => d.p);
-    const b = bouton(zone, "Enregistrer", ".carte-panneau li[data-ligne=alpha]")!;
+    const b = bouton(zone, "Enregistrer", ".carte-bulle li[data-ligne=alpha]")!;
     b.click();
     b.click();
     d.fin(carteEssai());

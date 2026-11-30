@@ -1,50 +1,205 @@
-.carte-paris { display: flex; flex-direction: column; gap: 8px; height: 100%; }
-.carte-outils { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.carte-outils input[type=search] { flex: 1 1 180px; min-width: 140px; }
-.carte-statut { color: var(--ok); }
-.carte-statut:empty { display: none; }
-.carte-bandeau { border: 1px solid var(--liseré); color: var(--accent); padding: 4px 10px; font-family: var(--police-mono); font-size: var(--t-xs); }
-.carte-resultats { border: 1px solid var(--liseré); padding: 4px 10px; }
-.carte-resultats ul, .carte-panneau ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.carte-corps { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
-@media (max-width: 800px) { .carte-paris { height: auto; } .carte-corps { grid-template-columns: 1fr; grid-template-rows: none; flex: none; } }
-.carte-plan-svg { border: 1px solid var(--liseré); background: var(--fond-2); line-height: 0; touch-action: none; cursor: grab; height: 100%; }
-.carte-plan-svg:focus-visible, .carte-plan-svg [role=button]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Carte en plein écran : le plan remplit tout, les outils flottent par-dessus (fond var(--flottant)). */
+.carte-paris { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--fond-2); }
+.carte-paris [hidden] { display: none !important; }
+.carte-paris :is(.carte-barre, .carte-messages > *, .carte-legende, .carte-zoom, .carte-bulle, .carte-trancher) {
+  background: var(--flottant); border: 1px solid var(--liseré); border-radius: var(--rayon);
+}
+
+/* Plan */
+.carte-plan-svg { position: absolute; inset: 0; line-height: 0; touch-action: none; cursor: grab; }
+.carte-plan-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Dans le plan, pas de rectangle de focus (il suit la boîte englobante et passe sous les formes voisines) :
+   le focus au clavier se lit par un liseré qui épouse la forme. */
+.carte-plan-svg svg :focus { outline: none; }
+.carte-plan-svg :is(.qus, .arrs) path:focus-visible { stroke: var(--accent); stroke-width: 2.5; }
+.carte-plan-svg :is(.royaume-zone, .monument, .reperes g):focus-visible :is(.bord, .disque, .pastille-lieu, .porte) { stroke: var(--accent); stroke-width: 3; }
 .carte-plan-svg svg { width: 100%; height: 100%; display: block; }
-@media (max-width: 800px) { .carte-plan-svg, .carte-plan-svg svg { height: auto; } }
 .carte-plan-svg .qus path { stroke: var(--fond); stroke-width: 0.5; cursor: pointer; }
 .carte-plan-svg .qus path:hover { opacity: 0.8; }
 .carte-plan-svg .qus path.sel { stroke: var(--accent); stroke-width: 2; }
 .carte-plan-svg .arrs path { stroke: var(--texte-doux); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: pointer; }
 .carte-plan-svg .arrs path.sel { stroke: var(--accent); stroke-width: 3; }
-.carte-plan-svg .seine { stroke: var(--accent-2); stroke-width: 4; opacity: 0.7; pointer-events: none; }
+.carte-plan-svg .seine { stroke: var(--eau); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+
+/* Numéros d'arrondissement : taille constante à l'écran (data-pos), contour du fond, sans clic. */
+/* Numéros et titre du royaume sont dessinés au-dessus des repères (lisibles), sans capter les clics. */
+.carte-plan-svg .royaume-titre, .carte-plan-svg .numeros { pointer-events: none; }
+/* Le chiffre lui-même est cliquable (il ouvre l'arrondissement) ; survolé ou choisi, il passe à l'accent. */
+.carte-plan-svg .numeros .num { pointer-events: visiblePainted; cursor: pointer; transition: fill 0.15s; }
+.carte-plan-svg .numeros g:is(:hover, .sel) .num { fill: var(--accent); }
+.carte-plan-svg .arrs path.survol { stroke: var(--accent); stroke-width: 3; }
+.carte-plan-svg .num {
+  font-family: var(--police-titre); font-size: var(--t-xl); font-weight: var(--graisse-titre);
+  fill: var(--texte); fill-opacity: 0.7; stroke: var(--fond); stroke-opacity: 0.7; stroke-width: 3; stroke-linejoin: round; paint-order: stroke;
+}
+
+/* Étiquettes des lieux et des monuments : au survol, au focus ou sous un zoom fort. */
+.carte-plan-svg .etiquette {
+  display: none; font-family: var(--police-texte); font-size: var(--t-xs); pointer-events: none;
+  fill: var(--texte); stroke: var(--fond); stroke-width: 3; stroke-linejoin: round; paint-order: stroke;
+}
+.carte-plan-svg g:is(:hover, :focus-visible, .sel) > .etiquette, .carte-plan-svg svg.zoome .etiquette { display: inline; }
+
+/* Royaume du Conseil : ellipse dorée pointillée, nom sur le bord haut ; seul son trait capte les clics. */
+.carte-plan-svg .royaume-zone { cursor: pointer; }
+.carte-plan-svg .royaume-zone ellipse { fill: none; vector-effect: non-scaling-stroke; }
+.carte-plan-svg .royaume-zone .bord { stroke: var(--or-conseil); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.carte-plan-svg .royaume-zone .prise { stroke: var(--or-conseil); stroke-opacity: 0; stroke-width: 12; pointer-events: stroke; }
+.carte-plan-svg .royaume-zone.sel .bord { stroke: var(--accent); stroke-width: 3; }
+.carte-plan-svg .defense-zone { cursor: pointer; }
+.carte-plan-svg .defense-zone path {
+  fill: var(--c); fill-opacity: 0.35; stroke: var(--texte); stroke-width: 2; stroke-dasharray: 6 3;
+  stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.carte-plan-svg .defense-zone:is(:hover, .sel) path { fill-opacity: 0.55; }
+.carte-plan-svg .defense-zone.sel path, .carte-plan-svg .defense-zone:focus-visible path { stroke: var(--accent); stroke-width: 3; }
+.carte-plan-svg :is(.defense-nom, .defense-sous) { fill: var(--texte); stroke: var(--fond); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+.carte-plan-svg .defense-nom { font-family: var(--police-titre); font-size: var(--t-sm); letter-spacing: var(--approche-titre); }
+.carte-plan-svg .defense-sous { font-family: var(--police-mono); font-size: var(--t-xs); text-transform: uppercase; }
+.carte-plan-svg .royaume-nom {
+  font-family: var(--police-titre); font-size: var(--t-sm); letter-spacing: var(--approche-titre);
+  fill: var(--or-conseil); stroke: var(--fond); stroke-width: 3; stroke-linejoin: round; paint-order: stroke;
+}
+
+/* Monuments réels : disque clair, pictogramme ; un monument lié prend la couleur de la faction du lieu. */
+.carte-paris .disque { fill: var(--repere-fond); stroke: var(--repere-trait); stroke-width: 1; }
+.carte-paris .glyphe * { fill: none; stroke: var(--repere-encre); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.carte-paris .glyphe .pl { fill: var(--repere-encre); stroke: none; }
+.carte-plan-svg .monument.lie { cursor: pointer; }
+.carte-plan-svg .monument.lie .disque { stroke: var(--c, var(--repere-trait)); stroke-width: 2.5; }
+.carte-plan-svg .monument.lie.sel .disque { stroke: var(--accent); stroke-width: 3; }
+
+/* Lieux : pastille à la lettre du type ; portes du Conseil en arche dorée avec halo pointillé. */
 .carte-plan-svg .reperes g { cursor: pointer; }
-.carte-plan-svg .reperes g.sel circle { stroke: var(--accent); stroke-width: 3; }
-.carte-panneau { border: 1px solid var(--liseré); padding: 8px 12px; }
-.carte-panneau h3 { margin: 0 0 6px; font: var(--t-md) var(--police-titre); color: var(--accent); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
-.carte-panneau h4 { margin: 10px 0 4px; font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; }
-.carte-panneau dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
-.carte-panneau dt { color: var(--texte-doux); }
-.carte-panneau dd { margin: 0; }
-.carte-panneau p { margin: 0 0 6px; }
-.carte-panneau .lien, .carte-resultats .lien { background: none; border: 0; padding: 0; color: var(--accent-2); font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
-.carte-panneau .lien:focus-visible, .carte-resultats .lien:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.carte-panneau .legende i { display: inline-block; width: 12px; height: 12px; border-radius: var(--rayon); margin-right: 6px; }
+.carte-plan-svg .pastille-lieu { stroke: var(--fond); stroke-width: 1.5; }
+.carte-plan-svg .lettre { font-family: var(--police-mono); font-size: var(--t-xs); fill: var(--fond); pointer-events: none; }
+.carte-plan-svg .reperes g.sel .pastille-lieu { stroke: var(--accent); stroke-width: 3; }
+.carte-paris .porte { fill: var(--or-conseil); stroke: var(--or-conseil-encre); stroke-width: 1; }
+.carte-plan-svg .halo { fill: none; stroke: var(--or-conseil); stroke-width: 1.2; stroke-dasharray: 2 2.5; }
+.carte-plan-svg .reperes g.sel .porte { stroke: var(--accent); stroke-width: 2; }
+.carte-plan-svg .reperes g.sel .halo { stroke: var(--accent); }
+.carte-plan-svg .reperes g.provisoire circle { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 2; }
+.carte-plan-svg .reperes g.provisoire .lettre { fill: var(--accent); }
+.carte-plan-svg .reperes g.provisoire.sel circle { stroke-width: 3; }
+.carte-plan-svg.en-pose, .carte-plan-svg.en-pose :is(path, g) { cursor: crosshair; }
+
+/* Haut : barre d'outils, puis les messages ; la colonne laisse passer les clics hors de ses éléments. */
+.carte-haut { position: absolute; top: 12px; left: 12px; right: 12px; display: grid; justify-items: start; gap: 6px; pointer-events: none; z-index: 2; }
+.carte-haut > * { pointer-events: auto; }
+.carte-barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; width: 100%; }
+.carte-barre h2 {
+  margin: 0 6px 0 0; font: var(--t-md) var(--police-titre); color: var(--accent); font-weight: var(--graisse-titre);
+  text-transform: var(--casse-titre); letter-spacing: var(--approche-titre);
+}
+.carte-recherche { position: relative; flex: 1 1 180px; min-width: 140px; max-width: 360px; }
+.carte-recherche input[type=search] { width: 100%; }
+.carte-resultats { position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 50vh; overflow: auto; padding: 4px 10px; background: var(--panneau); border: 1px solid var(--liseré); border-radius: var(--rayon); z-index: 3; }
+.carte-resultats ul, .carte-bulle ul, .carte-legende ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.carte-barre [data-fermer] { margin-left: auto; }
+.carte-barre button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--surface-3); }
+.carte-messages { display: grid; justify-items: start; gap: 4px; pointer-events: none; }
+.carte-messages:not(:has(> :not(:empty, [hidden]))) { display: none; }
+.carte-messages > * { pointer-events: auto; padding: 3px 10px; margin: 0; }
+.carte-messages > :empty { display: none; }
+.carte-statut { color: var(--ok); }
+.carte-bandeau { color: var(--accent); font-family: var(--police-mono); font-size: var(--t-xs); }
+
+/* Légende, en bas à gauche */
+.carte-legende { position: absolute; left: 12px; bottom: 12px; width: 230px; max-width: calc(100% - 24px); max-height: 40vh; overflow: auto; padding: 6px 10px; z-index: 1; font-size: var(--t-xs); }
+.carte-legende section + section, .carte-legende .legende-fin { margin-top: 6px; }
+.carte-legende .legende-titre {
+  display: block; width: 100%; text-align: left; background: none; border: 0; padding: 4px 0; color: var(--texte-doux);
+  font-family: var(--police-mono); font-size: var(--t-xs); text-transform: uppercase; cursor: pointer;
+}
+.carte-legende .legende-titre:hover { color: var(--texte); }
+.carte-legende .legende-titre::before { content: "▾ "; }
+.carte-legende .legende-titre[aria-expanded=false]::before { content: "▸ "; }
+.carte-legende li { display: flex; align-items: center; gap: 6px; }
+.carte-legende .pastille-faction { flex: none; width: 12px; height: 12px; border-radius: var(--rayon); background: var(--c); }
+.carte-legende .pastille-faction.hachures { background: repeating-linear-gradient(45deg, var(--c) 0 3px, var(--fond) 3px 5px); }
+.carte-legende .pastille-faction.a-definir { background: var(--bloque); }
+.carte-legende .mini { flex: none; width: 14px; height: 14px; }
+
+/* Zoom, en bas à droite */
+.carte-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; padding: 6px; z-index: 1; }
+
+/* Bulle : fiche ancrée près de l'élément choisi (left, top et côté posés par placer()), flèche vers l'ancre.
+   Hauteur au plus celle de l'écran utile, le corps défile ; « edition » : formulaire ou factions, plus large. */
+.carte-bulle {
+  position: absolute; left: 12px; top: 12px; z-index: 1; box-sizing: border-box; /* sous la barre et ses résultats */
+  display: flex; flex-direction: column; width: 300px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
+}
+/* « en-formulaire » et non « edition » : le plan Factions a une règle globale .edition (flex-wrap) qui couperait la bulle en deux colonnes. */
+.carte-bulle.en-formulaire { width: 360px; }
+.carte-bulle-outils { display: flex; flex: none; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 8px 0; cursor: move; user-select: none; }
+.carte-bulle-outils button { cursor: pointer; }
+/* Titre dans la barre : seulement bulle repliée (dépliée, le titre est celui de la fiche). */
+.carte-bulle-titre { display: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-sm) var(--police-titre); color: var(--accent); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.carte-bulle.repliee .carte-bulle-titre { display: block; }
+.carte-bulle.repliee .carte-bulle-outils { padding-bottom: 6px; }
+.carte-bulle-corps { overflow: auto; min-height: 0; padding: 2px 12px 10px; }
+.carte-bulle::before {
+  content: ""; position: absolute; width: 10px; height: 10px; background: var(--flottant);
+  border: 1px solid var(--liseré); border-width: 0 0 1px 1px;
+}
+.carte-bulle[data-cote=droite]::before { left: -6px; top: var(--fleche, 50%); transform: translateY(-50%) rotate(45deg); }
+.carte-bulle[data-cote=gauche]::before { right: -6px; top: var(--fleche, 50%); transform: translateY(-50%) rotate(-135deg); }
+.carte-bulle[data-cote=dessous]::before { top: -6px; left: var(--fleche, 50%); transform: translateX(-50%) rotate(135deg); }
+.carte-bulle[data-cote=dessus]::before { bottom: -6px; left: var(--fleche, 50%); transform: translateX(-50%) rotate(-45deg); }
+.carte-bulle:not([data-cote])::before { display: none; }
+.carte-bulle .pastille-faction { display: inline-block; vertical-align: middle; width: 10px; height: 10px; margin-right: 6px; border-radius: var(--rayon); background: var(--c); }
+.carte-bulle .pastille-faction.hachures { background: repeating-linear-gradient(45deg, var(--c) 0 3px, var(--fond) 3px 5px); }
+.carte-bulle .pastille-faction.a-definir { background: var(--bloque); }
+.carte-bulle h3 { margin: 0 0 6px; font: var(--t-md) var(--police-titre); color: var(--accent); font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.carte-bulle h4 { margin: 10px 0 4px; font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; }
+.carte-bulle dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.carte-bulle dt { color: var(--texte-doux); }
+.carte-bulle dd { margin: 0; }
+.carte-bulle p { margin: 0 0 6px; }
+.carte-bulle .lien, .carte-resultats .lien { background: none; border: 0; padding: 0; color: var(--accent-2); font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
+.carte-bulle .lien:focus-visible, .carte-resultats .lien:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lieu-form { display: grid; gap: 8px; }
 .lieu-form label { display: grid; gap: 2px; color: var(--texte-doux); }
 .lieu-form :is(input, select, textarea) { width: 100%; box-sizing: border-box; }
 .lieu-form .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.carte-panneau :is(button, select, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.carte-panneau h3 sup { font-size: var(--t-xs); }
-.carte-plan-svg.en-pose, .carte-plan-svg.en-pose :is(path, g) { cursor: crosshair; }
-.carte-plan-svg .reperes g.provisoire.sel circle { stroke-width: 3; }
-.carte-outils button[data-poser][aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--surface-3); }
-.carte-panneau button.danger { color: var(--declenche); border-color: var(--declenche); }
-.carte-panneau .factions-edition li, .carte-panneau .faction-nouvelle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.carte-panneau .factions-edition input[type=text], .carte-panneau .faction-nouvelle input[type=text] { flex: 1 1 8rem; min-width: 0; }
-.carte-panneau :is(.factions-edition, .faction-nouvelle) input[type=color] { width: 2.2rem; height: 1.8rem; padding: 0; }
-/* Aperçu joueurs en 3D : même place que le plan 2D. La hauteur découle de la largeur par aspect-ratio et ne dépend jamais du contenu (le relief suit la taille de la boîte). */
-.carte-apercu-3d { position: relative; width: 100%; aspect-ratio: 1000 / 536; height: auto; max-height: min(62vh, 560px); overflow: hidden; border: 1px solid var(--liseré); background: var(--fond-2); touch-action: none; }
-.carte-apercu-3d:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.carte-apercu-3d canvas { display: block; }
-.carte-apercu-3d .nom-lieu { position: absolute; transform: translate(-50%, -100%); font: var(--t-xs) var(--police-texte); color: var(--texte); background: color-mix(in srgb, var(--fond) 80%, transparent); border: 1px solid var(--liseré); padding: 0 5px; white-space: nowrap; pointer-events: none; }
+.carte-bulle :is(button, select, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.carte-bulle h3 sup { font-size: var(--t-xs); }
+.carte-bulle button.danger { color: var(--declenche); border-color: var(--declenche); }
+.carte-bulle .factions-edition li, .carte-bulle .faction-nouvelle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.carte-bulle .factions-edition input[type=text], .carte-bulle .faction-nouvelle input[type=text] { flex: 1 1 8rem; min-width: 0; }
+.carte-bulle :is(.factions-edition, .faction-nouvelle) input[type=color] { width: 2.2rem; height: 1.8rem; padding: 0; }
+
+/* ---------- Animations (réglage « Animations » de l'appli ; rien avec « aucune » ni avec le réglage Windows) ---------- */
+@keyframes carte-recul { from { opacity: 0; transform: scale(1.08); } }
+@keyframes carte-depuis-haut { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes carte-depuis-gauche { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes carte-depuis-droite { from { opacity: 0; transform: translateX(18px); } }
+@keyframes carte-apparait { from { opacity: 0; } }
+@keyframes carte-bulle-ouvre { from { opacity: 0; transform: scale(0.96); } }
+/* Ouverture : la cascade générique des plans est remplacée par celle de la carte. */
+:root:not([data-animation="aucune"]) .carte-plan.ouverture .ouvert > .carte-paris > * { animation: none; }
+/* Complètes : Paris recule en apparaissant, puis les couches de lecture, puis les outils glissent depuis les bords. */
+:root[data-animation="complete"] .carte-plan.ouverture .carte-plan-svg { animation: carte-recul 0.7s cubic-bezier(.2,.8,.2,1) 0.2s both; transform-origin: 50% 50%; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-plan-svg :is(.defense, .royaume, .monuments, .reperes, .numeros, .royaume-titre) { animation: carte-apparait 0.4s ease-out 0.65s both; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-haut { animation: carte-depuis-haut 0.35s ease-out 0.5s both; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-legende { animation: carte-depuis-gauche 0.35s ease-out 0.6s both; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-zoom { animation: carte-depuis-droite 0.35s ease-out 0.6s both; }
+/* Légères : un simple fondu de la carte. */
+:root[data-animation="legere"] .carte-plan.ouverture .carte-paris { animation: carte-apparait 0.25s ease 0.2s both; }
+/* La bulle s'ouvre (et change d'élément) avec un léger effet ; repliée ou dépliée, rien. */
+:root[data-animation="complete"] .carte-bulle:not([hidden]) { animation: carte-bulle-ouvre 0.18s ease-out; transform-origin: 50% 0; }
+:root[data-animation="legere"] .carte-bulle:not([hidden]) { animation: carte-apparait 0.15s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .carte-paris, .carte-paris * { animation: none !important; }
+}
+
+/* Raccourci « À trancher » : en haut à droite, sous la barre. */
+.carte-trancher { position: absolute; right: 12px; top: 64px; z-index: 1; max-width: 260px; max-height: 40vh; overflow: auto; padding: 8px 12px; }
+.carte-trancher h3 { margin: 0 0 4px; font: var(--t-sm) var(--police-titre); color: var(--alerte); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.carte-trancher h3 .compte { font-family: var(--police-mono); font-size: var(--t-xs); }
+.carte-trancher h4 { margin: 8px 0 4px; font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; }
+.carte-trancher ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.carte-trancher .lien { background: none; border: 0; padding: 0; color: var(--accent-2); font: inherit; text-decoration: underline; cursor: pointer; }
+.carte-trancher .lien:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-animation="complete"] .carte-plan.ouverture .carte-trancher { animation: carte-depuis-droite 0.35s ease-out 0.6s both; }

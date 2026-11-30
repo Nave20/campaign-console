@@ -99,7 +99,7 @@ const GENRES: Record<Bloc, Genre> = {
       const neuf = id === NOUVEAU;
       const types = Object.entries(TYPES_LIEU).map(([t, [mot]]) => `<option value="${esc(t)}"${t === v("type") ? " selected" : ""}>${esc(mot)}</option>`).join("");
       // arr 0 : hors de tout quartier, pas de lien (aucun arrondissement 0)
-      const arr = l.arr ? `Arrondissement ${lien(`arr:${l.arr}`, String(l.arr))}` : "Hors des quartiers";
+      const arr = l.arr ? `Arrondissement ${lien(`arr:${l.arr}`, String(l.arr))}` : "Hors de Paris";
       const actions = neuf
         ? `<button type="button" data-action="creer">Créer le lieu</button>
         <button type="button" data-action="annuler">Annuler</button>`
@@ -520,6 +520,14 @@ export function panneauElement(el: HTMLElement, cible: Cible, k: Carte, ctx: Con
 /** Affiche le formulaire du lieu `id` dans `el`. */
 export function panneauLieu(el: HTMLElement, id: string, k: Carte, ctx: ContexteEdition): void {
   panneauElement(el, { bloc: "lieux", id }, k, ctx);
+}
+
+/** L'élément `cible` a-t-il un brouillon pas encore enregistré dans le panneau `el` ? (lecture seule, après capture du formulaire affiché) */
+export function aBrouillon(el: HTMLElement, cible: Cible): boolean {
+  const st = etats.get(el);
+  if (!st) return false;
+  capter(st);
+  return st.brouillons.has(cleDe(cible));
 }
 
 /** Le panneau affiche autre chose qu'un élément modifiable : les brouillons sont gardés pour le retour à l'élément. */

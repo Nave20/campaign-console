@@ -152,6 +152,7 @@ export class Orbite {
     this.fermerZone();
     this.actif = id;
     this.racine.classList.add("plan-ouvert");
+    this.racine.classList.toggle("plein-ecran", !!plan.pleinEcran);
     const carteOuverte = this.cartes.get(id)!;
     // Place du résumé avant l'ouverture : il s'y efface au lieu de remonter sur le titre.
     const hautReduit = carteOuverte.querySelector<HTMLElement>(".reduit")?.offsetTop ?? 0;
@@ -175,7 +176,7 @@ export class Orbite {
     if (this.actif === null) return;
     this.fermerZone();
     this.actif = null;
-    this.racine.classList.remove("plan-ouvert");
+    this.racine.classList.remove("plan-ouvert", "plein-ecran");
     for (const carte of this.cartes.values()) carte.classList.remove("actif");
     this.retirerOuverture();
     this.majParis(); // la carte a pu changer pendant l'ouverture d'un plan

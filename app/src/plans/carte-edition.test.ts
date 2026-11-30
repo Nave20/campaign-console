@@ -28,14 +28,16 @@ function monter(ecrire: Ecrire = async () => carteEssai(), depart: () => Carte =
 }
 const attendre = () => new Promise((r) => setTimeout(r, 0));
 const clic = (el: Element | null) => el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-const choisir = (z: HTMLElement, id: string) => clic(z.querySelector(`[data-sel='lieu:${id}']`));
-const champ = (z: HTMLElement, c: string) => z.querySelector<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(`.carte-panneau [data-champ=${c}]`)!;
+/** La bulle s'ouvre en lecture : « Modifier » (s'il est là) passe au formulaire. */
+const modifier = (z: HTMLElement) => { const b = z.querySelector("[data-modifier]"); if (b) clic(b); };
+const choisir = (z: HTMLElement, id: string) => { clic(z.querySelector(`[data-sel='lieu:${id}']`)); modifier(z); };
+const champ = (z: HTMLElement, c: string) => z.querySelector<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(`.carte-bulle [data-champ=${c}]`)!;
 const saisir = (z: HTMLElement, c: string, v: string) => {
   const e = champ(z, c);
   e.value = v;
   e.dispatchEvent(new Event("input", { bubbles: true }));
 };
-const bouton = (z: HTMLElement, t: string) => [...z.querySelectorAll<HTMLButtonElement>(".carte-panneau button")].find((b) => b.textContent === t) ?? null;
+const bouton = (z: HTMLElement, t: string) => [...z.querySelectorAll<HTMLButtonElement>(".carte-bulle button")].find((b) => b.textContent === t) ?? null;
 const statut = (z: HTMLElement) => z.querySelector("[role=status]")!.textContent;
 const alerte = (z: HTMLElement) => z.querySelector("[role=alert]")!.textContent;
 
@@ -103,7 +105,7 @@ describe("plan Carte, édition d'un lieu", () => {
     const { zone } = monter();
     clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
     choisir(zone, "vu");
-    const p = zone.querySelector(".carte-panneau")!;
+    const p = zone.querySelector(".carte-bulle")!;
     expect(p.textContent).toContain("Phare révélé");
     expect(p.querySelectorAll("input, textarea, select, button[data-action]")).toHaveLength(0);
     expect(bouton(zone, "Cacher aux joueurs")).toBeNull();
@@ -146,8 +148,8 @@ describe("plan Carte, édition d'un lieu", () => {
     clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
     fin({ ...carteEssai(), version: 2 });
     await attendre();
-    expect(zone.querySelector(".carte-panneau")!.textContent).not.toContain("Description (MJ)");
-    expect(zone.querySelector(".carte-panneau")!.textContent).not.toContain("secret du MJ");
+    expect(zone.querySelector(".carte-bulle")!.textContent).not.toContain("Description (MJ)");
+    expect(zone.querySelector(".carte-bulle")!.textContent).not.toContain("secret du MJ");
   });
 
   it("brouillon_garde_jusqu_a_l_enregistrement_et_champs_non_modifies_frais", () => {
@@ -174,8 +176,8 @@ describe("plan Carte, édition d'un lieu", () => {
     expect(champ(zone, "texte")).not.toBeNull();
     expect(champ(zone, "texte").value).toBe("brouillon");
     // Échap hors champ : la sélection est levée
-    zone.querySelector(".carte-panneau")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(zone.querySelector(".carte-panneau [data-champ=texte]")).toBeNull();
+    zone.querySelector(".carte-bulle")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(zone.querySelector(".carte-bulle [data-champ=texte]")).toBeNull();
   });
 
   it("brouillon_garde_apres_un_detour_par_un_autre_lieu", () => {
@@ -193,7 +195,7 @@ describe("plan Carte, édition d'un lieu", () => {
     choisir(zone, "cache");
     saisir(zone, "nom", "Nom en cours");
     clic(zone.querySelector("[data-sel^='qu:']"));
-    expect(zone.querySelector(".carte-panneau [data-champ=nom]")).toBeNull();
+    expect(zone.querySelector(".carte-bulle [data-champ=nom]")).toBeNull();
     choisir(zone, "cache");
     expect(champ(zone, "nom").value).toBe("Nom en cours");
   });
@@ -204,7 +206,7 @@ describe("plan Carte, édition d'un lieu", () => {
     saisir(zone, "texte", "secret du brouillon");
     const bascule = () => clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
     bascule();
-    const p = zone.querySelector(".carte-panneau")!;
+    const p = zone.querySelector(".carte-bulle")!;
     expect(p.querySelectorAll("input, textarea, select")).toHaveLength(0);
     expect(p.textContent).not.toContain("secret du brouillon");
     expect(p.textContent).not.toContain("Description (MJ)");
@@ -252,6 +254,8 @@ describe("plan Carte, édition d'un lieu", () => {
     fin({ ...carteEssai(), version: 2 });
     await attendre();
     // le brouillon de B a été envoyé puis nettoyé, celui de A aussi ; un nouveau brouillon de B survit à la fin de A
+    // (B enregistré : la bulle est revenue en lecture, « Modifier » rouvre son formulaire)
+    modifier(zone);
     saisir(zone, "texte", "encore B");
     m.appliquerCarte({ ...carteEssai(), version: 3 });
     expect(champ(zone, "texte").value).toBe("encore B");
@@ -295,6 +299,7 @@ describe("plan Carte, édition d'un lieu", () => {
     serveur(m, "cache", { nom: "Nom enregistré" }, 2);
     n.blur();
     serveur(m, "cache", { nom: "Nom de Claude" }, 3);
+    modifier(zone); // enregistré : la bulle est revenue en lecture
     expect(champ(zone, "nom").value).toBe("Nom de Claude");
     clic(bouton(zone, "Enregistrer"));
     await attendre();
@@ -334,14 +339,14 @@ const carteZones = (): Carte => ({
 
 describe("plan Carte, édition des arrondissements et des quartiers", () => {
   const monterZones = (ecrire: Ecrire = async () => carteZones()) => monter(ecrire, carteZones);
-  const zone_ = (z: HTMLElement, sel: string) => clic(z.querySelector(`[data-sel='${sel}']`));
+  const zone_ = (z: HTMLElement, sel: string) => { clic(z.querySelector(`[data-sel='${sel}']`)); modifier(z); };
 
   it("enregistrer_arrondissement", async () => {
     const { m, zone, ecrireElementCarte } = monterZones();
     const avant = m.carte!.arrondissements["3"];
     zone_(zone, "arr:3");
-    expect(zone.querySelector(".carte-panneau h3")!.innerHTML).toBe("Paris 3<sup>e</sup>");
-    expect(zone.querySelector(".carte-panneau")!.textContent).toContain(GEO.arr["3"].nom);
+    expect(zone.querySelector(".carte-bulle h3")!.innerHTML).toBe("Paris 3<sup>e</sup>");
+    expect(zone.querySelector(".carte-bulle")!.textContent).toContain(GEO.arr["3"].nom);
     const options = [...champ(zone, "controle").options].map((o) => o.textContent);
     expect(options).toEqual(["À définir", "Ligue d'essai", "Cercle d'essai"]);
     champ(zone, "controle").value = "ligue";
@@ -367,7 +372,7 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
       expect([...s.options].map((o) => [o.value, o.textContent])).toEqual([["", "À trancher"], ["Bleus", "Bleus"], ["Rouges", "Rouges"]]);
       expect(s.value).toBe("");
       expect(s.closest("label")!.textContent).toContain("Camp (égalité)");
-      expect(zone.querySelector(".carte-panneau")!.textContent).toContain("Bleus et Rouges à égalité");
+      expect(zone.querySelector(".carte-bulle")!.textContent).toContain("Bleus et Rouges à égalité");
     });
 
     it("égalité déjà tranchée : le camp choisi est sélectionné", () => {
@@ -380,11 +385,11 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
       const sans = (): Carte => ({ ...carteZones(), camps: { 3: { camp: "Rouges", egalite: [], tranche: false } } });
       const { zone } = monter(async () => sans(), sans);
       zone_(zone, "arr:3");
-      expect(zone.querySelector(".carte-panneau [data-champ=camp]")).toBeNull();
-      expect(zone.querySelector(".carte-panneau")!.textContent).toContain("Camp : Rouges");
+      expect(zone.querySelector(".carte-bulle [data-champ=camp]")).toBeNull();
+      expect(zone.querySelector(".carte-bulle")!.textContent).toContain("Camp : Rouges");
       zone_(zone, "arr:4");
-      expect(zone.querySelector(".carte-panneau [data-champ=camp]")).toBeNull();
-      expect(zone.querySelector(".carte-panneau")!.textContent).toContain("Camp : aucun");
+      expect(zone.querySelector(".carte-bulle [data-champ=camp]")).toBeNull();
+      expect(zone.querySelector(".carte-bulle")!.textContent).toContain("Camp : aucun");
     });
 
     it("enregistrer envoie le camp choisi", async () => {
@@ -438,7 +443,7 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
     const avant = m.carte!.quartiers["10"];
     zone_(zone, "qu:10");
     expect(champ(zone, "controle").options[0].textContent).toBe("Comme l'arrondissement (Cercle d'essai)");
-    expect(zone.querySelector(".carte-panneau h3")!.textContent).toBe("Titre de quartier");
+    expect(zone.querySelector(".carte-bulle h3")!.textContent).toBe("Titre de quartier");
     saisir(zone, "notes", "notes du quartier");
     clic(bouton(zone, "Enregistrer"));
     await attendre();
@@ -460,9 +465,9 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
   it("titre_premier_arrondissement", () => {
     const { zone } = monterZones();
     zone_(zone, "arr:1");
-    expect(zone.querySelector(".carte-panneau h3")!.innerHTML).toBe("Paris 1<sup>er</sup>");
+    expect(zone.querySelector(".carte-bulle h3")!.innerHTML).toBe("Paris 1<sup>er</sup>");
     zone_(zone, "arr:3");
-    expect(zone.querySelector(".carte-panneau h3")!.innerHTML).toBe("Paris 3<sup>e</sup>");
+    expect(zone.querySelector(".carte-bulle h3")!.innerHTML).toBe("Paris 3<sup>e</sup>");
   });
 
   it("libelle_titre_quartier", () => {
@@ -525,8 +530,8 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
     const { zone } = monterZones();
     for (const sel of ["arr:3", "qu:10", "qu:12"]) {
       zone_(zone, sel);
-      expect(zone.querySelector(".carte-panneau [data-champ=statut]")).not.toBeNull();
-      const textes = [...zone.querySelectorAll(".carte-panneau button")].map((b) => b.textContent ?? "");
+      expect(zone.querySelector(".carte-bulle [data-champ=statut]")).not.toBeNull();
+      const textes = [...zone.querySelectorAll(".carte-bulle button")].map((b) => b.textContent ?? "");
       expect(textes.some((t) => t.includes("Révéler"))).toBe(false);
     }
   });
@@ -536,7 +541,7 @@ describe("plan Carte, édition des arrondissements et des quartiers", () => {
     zone_(zone, "arr:3");
     saisir(zone, "notes", "brouillon secret");
     clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
-    const p = zone.querySelector(".carte-panneau")!;
+    const p = zone.querySelector(".carte-bulle")!;
     expect(p.querySelectorAll("input, textarea, select")).toHaveLength(0);
     expect(p.textContent).not.toContain("notes d'essai");
     expect(p.textContent).not.toContain("brouillon secret");
@@ -568,6 +573,7 @@ describe("plan Carte, supprimer un lieu", () => {
     choisir(zone, "cache");
     saisir(zone, "nom", "Brouillon à oublier");
     expect(bouton(zone, "Confirmer la suppression")).toBeNull();
+    bouton(zone, "Supprimer le lieu")!.focus(); // comme un vrai clic : le champ du nom (focus d'entrée) perd le focus
     clic(bouton(zone, "Supprimer le lieu"));
     expect(supprimerElementCarte).not.toHaveBeenCalled();
     clic(bouton(zone, "Confirmer la suppression"));
@@ -576,7 +582,7 @@ describe("plan Carte, supprimer un lieu", () => {
     expect(appliquer).toHaveBeenCalledWith(sansCache());
     expect(statut(zone)).toBe("Lieu supprimé.");
     expect(zone.querySelector("[data-sel='lieu:cache']")).toBeNull();
-    expect(zone.querySelector(".carte-panneau [data-champ=nom]")).toBeNull();
+    expect(zone.querySelector(".carte-bulle [data-champ=nom]")).toBeNull();
     // brouillon oublié : le lieu revenu (par exemple recréé) ne montre pas l'ancien brouillon
     m.appliquerCarte({ ...carteEssai(), version: 3 });
     choisir(zone, "cache");
@@ -612,7 +618,7 @@ describe("plan Carte, supprimer un lieu", () => {
     await attendre();
     expect(alerte(zone)).toContain("lieu x encore cité par : unité Essai");
     expect(zone.querySelector("[data-sel='lieu:cache']")!.classList.contains("sel")).toBe(true);
-    expect(zone.querySelector(".carte-panneau [data-lieu='cache']")).not.toBeNull();
+    expect(zone.querySelector(".carte-bulle [data-lieu='cache']")).not.toBeNull();
   });
 
   it("longueurs_lieu_alignees_sur_le_serveur", () => {

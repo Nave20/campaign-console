@@ -1,12 +1,12 @@
-import { describe, expect, it, vi, type Mock } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
-import { GEO, quartierEn, versLonLat } from "../domaine/carte";
+import { centreArrondissement, GEO, quartierEn, versLonLat, versXY } from "../domaine/carte";
+import { MONUMENTS } from "../domaine/monuments";
+import { ID_ROYAUME } from "../domaine/royaume";
 import { carte, lieu, quartier } from "../domaine/essai";
 import { Magasin } from "../magasin";
-import type { OptionsRelief, Relief } from "../holo/relief";
-import type { SceneParis } from "../holo/scene";
 import type { Carte } from "../types";
-import { echelle, etatsCarte, ouvrirCarte, pointCarte } from "./carte";
+import { CADRE, echelle, etatsCarte, ouvrirCarte, pointCarte } from "./carte";
 
 const carteEssai = (): Carte => carte({
   factions: { cercle: { nom: "Cercle d'essai", couleur: "#2f5aa8", groupe: "Autres", motif: "", ordre: 1 } },
@@ -30,6 +30,9 @@ function monter(k: Carte = carteEssai(), montrer: () => Promise<unknown> = async
 const attendre = () => new Promise((r) => setTimeout(r, 0));
 const clic = (el: Element | null) => el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 const txt = (z: HTMLElement) => z.textContent!.replace(/\s+/g, " ");
+const apercu = (z: HTMLElement) => clic(z.querySelector("[aria-label='Aperçu joueurs']"));
+
+beforeEach(() => localStorage.clear());
 
 describe("plan Carte", () => {
   it("conteneur_sans_classe_d_orbite", () => {
@@ -129,7 +132,7 @@ describe("plan Carte", () => {
     const w = Number(svg.getAttribute("viewBox")!.split(" ")[2]);
     expect(w).toBeCloseTo(GEO.W / 12, 1);
     clic(zone.querySelector("[data-recentrer]"));
-    expect(svg.getAttribute("viewBox")).toBe(`0 0 ${GEO.W} ${GEO.H}`);
+    expect(svg.getAttribute("viewBox")).toBe(`${CADRE.x} ${+CADRE.y.toFixed(2)} ${CADRE.w} ${+CADRE.h.toFixed(2)}`);
   });
 
   it("notification_met_a_jour_les_couleurs", () => {
@@ -154,6 +157,156 @@ describe("plan Carte", () => {
   });
 });
 
+describe("plan Carte, plein écran", () => {
+  const [lonND, latND] = versLonLat(MONUMENTS[0].x + 1, MONUMENTS[0].y);
+  const masque = (el: Element) => el.hasAttribute("hidden") || (el as SVGElement).style.display === "none";
+
+  it("plein_ecran_structure", () => {
+    const { zone } = monter();
+    for (const s of [".carte-barre", ".carte-legende", ".carte-zoom", ".carte-plan-svg", ".carte-messages"]) expect(zone.querySelector(s), s).not.toBeNull();
+    expect(zone.querySelector(".carte-barre [data-sel=factions]")).not.toBeNull();
+    expect(zone.querySelector(".carte-barre h2")!.textContent).toBe("Carte");
+    expect(zone.querySelector(".carte-barre [data-fermer]")!.getAttribute("aria-label")).toBe("Fermer la carte");
+    expect([...zone.querySelector("svg")!.children].filter((e) => e.tagName === "g").map((g) => g.getAttribute("class")))
+      .toEqual(["qus", "arrs", "defense", "royaume", "monuments", "reperes", "numeros", "royaume-titre"]);
+    expect(zone.querySelectorAll(".numeros text.num")).toHaveLength(20);
+    expect(zone.querySelectorAll(".monuments g[data-pos]")).toHaveLength(MONUMENTS.length);
+    apercu(zone);
+    expect(zone.querySelector("[data-sel=factions]")).toBeNull();
+  });
+
+  it("reperes_masquables", () => {
+    const k = carteEssai();
+    k.lieux.nd = lieu({ nom: "Lieu sur Notre-Dame", type: "node", lon: lonND, lat: latND, pj: true });
+    const { zone, fin } = monter(k);
+    expect(zone.querySelector(".monuments g.lie[data-sel='lieu:nd']")).not.toBeNull();
+    const btn = zone.querySelector("[data-reperes]")!;
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(masque(zone.querySelector(".monuments")!)).toBe(false);
+    clic(btn);
+    expect(masque(zone.querySelector(".monuments")!)).toBe(true);
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    // le lieu fondu dans Notre-Dame redevient une pastille cliquable
+    const pastille = zone.querySelector(".reperes [data-sel='lieu:nd']");
+    expect(pastille).not.toBeNull();
+    clic(pastille);
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "lieu", id: "nd" });
+    fin();
+    const { zone: z2 } = monter(k);
+    expect(z2.querySelector(".reperes [data-sel='lieu:nd']")).not.toBeNull();
+    expect(masque(z2.querySelector(".monuments")!)).toBe(true);
+    expect(z2.querySelector("[data-reperes]")!.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("legende_repli_memorise", () => {
+    const { zone, fin } = monter();
+    const titre = () => zone.querySelector<HTMLElement>(".carte-legende [data-groupe='Autres']")!;
+    expect(titre().getAttribute("aria-expanded")).toBe("true");
+    titre().focus();
+    clic(titre());
+    expect(titre().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(titre());
+    fin();
+    const { zone: z2 } = monter();
+    expect(z2.querySelector(".carte-legende [data-groupe='Autres']")!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("apercu_monument_sans_lieu_cache", () => {
+    const k = carteEssai();
+    k.lieux.nd = lieu({ nom: "Crypte secrète", type: "node", faction: "cercle", lon: lonND, lat: latND, pj: false });
+    const { zone } = monter(k);
+    expect(zone.querySelector(".monuments g.lie[data-sel='lieu:nd']")).not.toBeNull();
+    apercu(zone);
+    expect(zone.querySelector(".monuments g.lie")).toBeNull();
+    expect(zone.querySelector(".monuments [data-sel='lieu:nd']")).toBeNull();
+    expect(zone.innerHTML).not.toContain("Crypte secrète");
+    expect(zone.querySelectorAll(".monuments g[data-pos]")).toHaveLength(MONUMENTS.length);
+  });
+
+  it("apercu_sans_royaume_si_siege_cache", () => {
+    const k = carteEssai();
+    k.lieux[ID_ROYAUME] = lieu({ nom: "Siège secret", type: "siege", lon: 2.34, lat: 48.885, pj: false });
+    k.lieux.p1 = lieu({ nom: "Porte révélée", type: "porte", lon: 2.33, lat: 48.89, pj: true });
+    const { zone } = monter(k);
+    expect(zone.querySelector(".royaume ellipse")).not.toBeNull();
+    apercu(zone);
+    expect(zone.querySelector(".royaume ellipse")).toBeNull();
+    expect(zone.innerHTML).not.toContain("Siège secret");
+    expect(zone.querySelector(".reperes [data-sel='lieu:p1'] path.porte")).not.toBeNull();
+  });
+
+  it("apercu_legende_vue_joueurs", () => {
+    const k = carteEssai();
+    k.factions.ombre = { nom: "Ombre d'essai", couleur: "#654321", groupe: "Vampires", motif: "", ordre: 2 };
+    k.lieux.cache.faction = "ombre";
+    const { zone } = monter(k);
+    expect(zone.querySelector(".carte-legende")!.textContent).toContain("Ombre d'essai");
+    apercu(zone);
+    expect(zone.querySelector(".carte-legende")!.textContent).not.toContain("Ombre d'essai");
+    expect(zone.querySelector(".carte-legende")!.textContent).toContain("Cercle d'essai");
+  });
+
+  it("apercu_motifs_vue_joueurs", () => {
+    const k = carteEssai();
+    k.factions.rayee = { nom: "Rayée d'essai", couleur: "#445566", groupe: "Autres", motif: "hachures", ordre: 3 };
+    k.factions.visible = { nom: "Visible d'essai", couleur: "#665544", groupe: "Autres", motif: "hachures", ordre: 4 };
+    k.quartiers["72"].controle = "visible";
+    k.lieux.cache.faction = "rayee";
+    const { zone } = monter(k);
+    apercu(zone);
+    const defs = zone.querySelector("defs")!;
+    expect(defs.querySelector("#h-rayee")).toBeNull();
+    expect(defs.innerHTML).not.toContain("#445566");
+    expect(defs.querySelector("#h-visible")).not.toBeNull();
+    expect(zone.querySelector("path[data-qu='72']")!.getAttribute("fill")).toBe("url(#h-visible)");
+  });
+
+  it("apercu_sans_selection_factions", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[data-sel=factions]"));
+    apercu(zone);
+    expect(etatsCarte.get(zone)!.selection).toBeNull();
+  });
+
+  it("apercu_garde_la_vue", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    const avant = { ...etatsCarte.get(zone)!.vue };
+    expect(avant.w).toBeLessThan(GEO.W);
+    apercu(zone);
+    apercu(zone);
+    expect(etatsCarte.get(zone)!.vue).toEqual(avant);
+  });
+
+  it("zoome_montre_les_etiquettes", () => {
+    const { zone } = monter();
+    const svg = zone.querySelector("svg")!;
+    expect(svg.classList.contains("zoome")).toBe(false);
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    expect(svg.classList.contains("zoome")).toBe(false); // largeur 444 : au-dessus du seuil GEO.W / 2.5
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    expect(svg.classList.contains("zoome")).toBe(true);
+    clic(zone.querySelector("[data-recentrer]"));
+    expect(svg.classList.contains("zoome")).toBe(false);
+  });
+
+  it("fermer_la_carte", () => {
+    const { zone } = monter();
+    const espion = vi.spyOn(document, "dispatchEvent");
+    try {
+      clic(zone.querySelector("[data-fermer]"));
+      const ev = espion.mock.calls.map((c) => c[0]).find((e) => e instanceof KeyboardEvent);
+      expect(ev).toBeDefined();
+      expect((ev as KeyboardEvent).type).toBe("keydown");
+      expect((ev as KeyboardEvent).key).toBe("Escape");
+    } finally {
+      espion.mockRestore();
+    }
+  });
+});
+
 type Ecrire = (bloc: string, id: string, doc: object) => Promise<Carte>;
 
 describe("plan Carte, poser un lieu", () => {
@@ -167,19 +320,20 @@ describe("plan Carte, poser un lieu", () => {
     document.body.replaceChildren(zone);
     ouvrirCarte(zone, m, api);
     const svg = zone.querySelector("svg")!;
-    svg.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: GEO.W, height: GEO.H, right: GEO.W, bottom: GEO.H, toJSON: () => ({}) });
+    // le SVG mesure exactement le cadre de départ, décalé de son origine : 1 pixel = 1 unité, clientX = x du plan
+    svg.getBoundingClientRect = () => ({ left: CADRE.x, top: CADRE.y, x: CADRE.x, y: CADRE.y, width: CADRE.w, height: CADRE.h, right: CADRE.x + CADRE.w, bottom: CADRE.y + CADRE.h, toJSON: () => ({}) });
     return { m, zone, svg, ecrireElementCarte };
   }
-  const btnPose = (z: HTMLElement) => [...z.querySelectorAll<HTMLButtonElement>(".carte-outils button")].find((b) => b.textContent === "Poser un lieu") ?? null;
+  const btnPose = (z: HTMLElement) => [...z.querySelectorAll<HTMLButtonElement>(".carte-barre button")].find((b) => b.textContent === "Poser un lieu") ?? null;
   const clicEn = (el: Element, x: number, y: number) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
-  const champ = (z: HTMLElement, c: string) => z.querySelector<HTMLInputElement & HTMLSelectElement>(`.carte-panneau [data-champ=${c}]`)!;
+  const champ = (z: HTMLElement, c: string) => z.querySelector<HTMLInputElement & HTMLSelectElement>(`.carte-bulle [data-champ=${c}]`)!;
   const saisir = (z: HTMLElement, c: string, v: string) => {
     const e = champ(z, c);
     e.value = v;
     e.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  const boutonPanneau = (z: HTMLElement, t: string) => [...z.querySelectorAll<HTMLButtonElement>(".carte-panneau button")].find((b) => b.textContent === t) ?? null;
-  const formNouveau = (z: HTMLElement) => z.querySelector(".carte-panneau [data-lieu='__nouveau']");
+  const boutonPanneau = (z: HTMLElement, t: string) => [...z.querySelectorAll<HTMLButtonElement>(".carte-bulle button")].find((b) => b.textContent === t) ?? null;
+  const formNouveau = (z: HTMLElement) => z.querySelector(".carte-bulle [data-lieu='__nouveau']");
   /** Un quartier dont le centre (cx, cy) est bien dans son tracé. */
   const quartierSur = () => Object.entries(GEO.qu).find(([c, g]) => quartierEn(g.cx, g.cy) === c)!;
 
@@ -220,7 +374,7 @@ describe("plan Carte, poser un lieu", () => {
     await attendre();
     expect(doc.nom).toBe("Lieu d'essai");
     expect(zone.querySelector("[role=status]")!.textContent).toBe("Lieu créé (caché aux joueurs).");
-    expect(zone.querySelector(".carte-panneau [data-lieu='lieu-d-essai']")).not.toBeNull();
+    expect(zone.querySelector(".carte-bulle [data-lieu='lieu-d-essai']")).not.toBeNull();
     expect(zone.querySelector("[data-sel='lieu:lieu-d-essai']")!.classList.contains("sel")).toBe(true);
     expect(zone.querySelector(".reperes g.provisoire")).toBeNull();
   });
@@ -276,8 +430,14 @@ describe("plan Carte, poser un lieu", () => {
     expect(champ(zone, "nom").value).toBe("Nom en cours");
   });
 
+  /** SVG de la taille du plan, à l'origine (pour raisonner en pixels = unités sous une vue donnée). */
+  const tailleDuPlan = (svg: SVGSVGElement) => {
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: GEO.W, height: GEO.H, right: GEO.W, bottom: GEO.H, toJSON: () => ({}) });
+  };
+
   it("pose_sous_zoom", () => {
     const { svg } = monterPose();
+    tailleDuPlan(svg);
     expect(pointCarte(svg, { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 }, 0, 0)).toEqual([100, 100]);
     const [x, y] = pointCarte(svg, { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 }, GEO.W, GEO.H);
     expect(x).toBeCloseTo(100 + GEO.W / 2, 6);
@@ -286,6 +446,7 @@ describe("plan Carte, poser un lieu", () => {
 
   it("pose_sous_zoom_au_clic", async () => {
     const { zone, svg, ecrireElementCarte } = monterPose();
+    tailleDuPlan(svg);
     etatsCarte.get(zone)!.vue = { x: 100, y: 100, w: GEO.W / 2, h: GEO.H / 2 };
     clic(btnPose(zone));
     clicEn(svg, 0, 0);
@@ -397,7 +558,7 @@ describe("plan Carte, poser un lieu", () => {
     clic(btnPose(zone));
     clicEn(svg, 2, 2);
     expect(formNouveau(zone)).not.toBeNull();
-    expect(zone.querySelector(".carte-panneau [data-sel='arr:0']")).toBeNull();
+    expect(zone.querySelector(".carte-bulle [data-sel='arr:0']")).toBeNull();
     saisir(zone, "nom", "Lieu du bois");
     clic(boutonPanneau(zone, "Créer le lieu"));
     await attendre();
@@ -511,218 +672,7 @@ describe("plan Carte, poser un lieu", () => {
   });
 });
 
-describe("plan Carte, aperçu 3D", () => {
-  /** Faux relief : enregistre les appels ; `surPerte` reste accessible pour simuler la perte du contexte. */
-  function fauxRelief(renvoieNull = false) {
-    const crees: { boite: HTMLElement; o: OptionsRelief; r: { [K in keyof Relief]: Mock<Relief[K]> } }[] = [];
-    const fabrique = vi.fn((boite: HTMLElement, o: OptionsRelief) => {
-      if (renvoieNull) return null;
-      const r = {
-        maj: vi.fn((s: SceneParis) => { boite.replaceChildren(...s.lieux.map((l) => Object.assign(document.createElement("span"), { className: "nom-lieu", textContent: l.nom }))); }),
-        pause: vi.fn(), zoomer: vi.fn(), recentrer: vi.fn(),
-        detruire: vi.fn(() => boite.replaceChildren()),
-      };
-      crees.push({ boite, o, r });
-      return r;
-    });
-    return { fabrique, crees };
-  }
-  function monter3d(renvoieNull = false) {
-    const m = new Magasin();
-    m.carte = carteEssai();
-    const api = { montrer: vi.fn(async () => ({ seq: 1 })) } as unknown as Api;
-    const zone = document.createElement("div");
-    document.body.replaceChildren(zone);
-    const f = fauxRelief(renvoieNull);
-    const fin = ouvrirCarte(zone, m, api, f.fabrique);
-    const basculer = () => clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
-    return { m, zone, fin, basculer, ...f };
-  }
-  const svgPlan = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-plan-svg")!;
-  const MSG = "Aperçu 3D indisponible : affichage en 2D.";
-
-  it("apercu_3d_remplace_le_plan", () => {
-    const { zone, basculer, fabrique, crees } = monter3d();
-    expect(fabrique).not.toHaveBeenCalled();
-    basculer();
-    expect(fabrique).toHaveBeenCalledTimes(1);
-    const [boite, o] = fabrique.mock.calls[0];
-    expect(boite.classList.contains("carte-apercu-3d")).toBe(true);
-    expect(boite.isConnected).toBe(true);
-    expect(o.mode).toBe("apercu");
-    expect(svgPlan(zone).hidden).toBe(true);
-    const scene = crees[0].r.maj.mock.lastCall![0];
-    expect(scene.lieux.map((l) => l.id).sort()).toEqual(["fic", "vu"]);
-    expect(scene.lieux.map((l) => l.nom)).not.toContain("Cave cachée");
-  });
-
-  it("apercu_suit_la_carte", () => {
-    const { m, basculer, crees } = monter3d();
-    basculer();
-    const avant = crees[0].r.maj.mock.calls.length;
-    const k = carteEssai();
-    m.appliquerCarte({ ...k, version: 2, lieux: { ...k.lieux, neuf: lieu({ nom: "Lieu essai", pj: true }) } });
-    expect(crees[0].r.maj.mock.calls.length).toBe(avant + 1);
-    const scene = crees[0].r.maj.mock.lastCall![0];
-    expect(scene.lieux.map((l) => l.id)).toContain("neuf");
-  });
-
-  it("sortie_apercu_detruit", () => {
-    const { zone, basculer, crees } = monter3d();
-    basculer();
-    basculer();
-    expect(crees[0].r.detruire).toHaveBeenCalledTimes(1);
-    expect(svgPlan(zone).hidden).toBe(false);
-    expect(zone.querySelector(".carte-apercu-3d")).toBeNull();
-  });
-
-  it("apercu_repete_sans_fuite", () => {
-    const { zone, basculer, fabrique, crees } = monter3d();
-    const pleins = () => [...zone.querySelectorAll(".carte-apercu-3d")].filter((b) => b.childNodes.length > 0).length;
-    for (let i = 0; i < 5; i++) {
-      basculer();
-      expect(pleins()).toBeLessThanOrEqual(1);
-      expect(zone.querySelectorAll(".carte-apercu-3d").length).toBeLessThanOrEqual(1);
-      basculer();
-      expect(pleins()).toBe(0);
-    }
-    expect(fabrique).toHaveBeenCalledTimes(5);
-    expect(crees.every((c) => c.r.detruire.mock.calls.length === 1)).toBe(true);
-  });
-
-  it("fermeture_detruit", () => {
-    const { basculer, fin, crees } = monter3d();
-    basculer();
-    fin();
-    expect(crees[0].r.detruire).toHaveBeenCalledTimes(1);
-  });
-
-  it("sans_webgl_reste_2d", () => {
-    const { zone, basculer, fabrique } = monter3d(true);
-    basculer();
-    expect(fabrique).toHaveBeenCalledTimes(1);
-    expect(svgPlan(zone).hidden).toBe(false);
-    expect(zone.querySelector(".carte-apercu-3d")).toBeNull();
-    expect(zone.querySelector("[role=status]")!.textContent).toContain("Aperçu 3D indisponible");
-    expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
-  });
-
-  it("perte_contexte_retour_2d", () => {
-    const { zone, m, basculer, fabrique, crees } = monter3d();
-    basculer();
-    crees[0].o.surPerte!();
-    expect(crees[0].r.detruire).toHaveBeenCalledTimes(1);
-    expect(svgPlan(zone).hidden).toBe(false);
-    expect(zone.querySelector(".carte-apercu-3d")).toBeNull();
-    expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
-    expect(zone.querySelector("[aria-label='Aperçu joueurs']")!.getAttribute("aria-pressed")).toBe("true");
-    // une notification ensuite ne relance pas la 3D
-    m.appliquerCarte({ ...carteEssai(), version: 2 });
-    expect(fabrique).toHaveBeenCalledTimes(1);
-    expect(svgPlan(zone).hidden).toBe(false);
-  });
-
-  it("perte_pendant_la_fabrique", () => {
-    const m = new Magasin();
-    m.carte = carteEssai();
-    const zone = document.createElement("div");
-    document.body.replaceChildren(zone);
-    const detruire = vi.fn();
-    const fabrique = vi.fn((_b: HTMLElement, o: OptionsRelief) => {
-      o.surPerte!();
-      return { maj: vi.fn(), pause: vi.fn(), zoomer: vi.fn(), recentrer: vi.fn(), detruire };
-    });
-    ouvrirCarte(zone, m, { montrer: vi.fn() } as unknown as Api, fabrique);
-    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
-    expect(detruire).toHaveBeenCalled();
-    expect(svgPlan(zone).hidden).toBe(false);
-    expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
-  });
-
-  it("fabrique_qui_leve_reste_2d_sans_reessai", () => {
-    const m = new Magasin();
-    m.carte = carteEssai();
-    const zone = document.createElement("div");
-    document.body.replaceChildren(zone);
-    const fabrique = vi.fn((): Relief | null => { throw new Error("WebGL"); });
-    ouvrirCarte(zone, m, { montrer: vi.fn() } as unknown as Api, fabrique);
-    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
-    expect(svgPlan(zone).hidden).toBe(false);
-    expect(zone.querySelector(".carte-apercu-3d")).toBeNull();
-    expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
-    m.appliquerCarte({ ...carteEssai(), version: 2 });
-    expect(fabrique).toHaveBeenCalledTimes(1);
-    expect(zone.querySelectorAll(".carte-apercu-3d")).toHaveLength(0);
-  });
-
-  it("maj_qui_leve_retour_2d_et_rendu_continue", () => {
-    const m = new Magasin();
-    m.carte = carteEssai();
-    const zone = document.createElement("div");
-    document.body.replaceChildren(zone);
-    const detruire = vi.fn();
-    const fabrique = vi.fn((): Relief => ({ maj: () => { throw new Error("maj"); }, pause: vi.fn(), zoomer: vi.fn(), recentrer: vi.fn(), detruire }));
-    ouvrirCarte(zone, m, { montrer: vi.fn() } as unknown as Api, fabrique);
-    clic(zone.querySelector("[aria-label='Aperçu joueurs']"));
-    expect(detruire).toHaveBeenCalledTimes(1);
-    expect(svgPlan(zone).hidden).toBe(false);
-    expect(zone.querySelector(".carte-apercu-3d")).toBeNull();
-    expect(zone.querySelector("[role=status]")!.textContent).toBe(MSG);
-    m.appliquerCarte({ ...carteEssai(), version: 2 });
-    expect(fabrique).toHaveBeenCalledTimes(1);
-    expect(zone.querySelector("[aria-label='Aperçu joueurs']")!.getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("deux_objets_de_meme_version_une_seule_maj", () => {
-    const { m, basculer, crees } = monter3d();
-    basculer();
-    const avant = crees[0].r.maj.mock.calls.length;
-    m.carte = { ...m.carte! };
-    (m as unknown as { prevenir(): void }).prevenir();
-    expect(crees[0].r.maj.mock.calls.length).toBe(avant);
-  });
-
-  it("zoom_en_apercu", () => {
-    const { zone, basculer, crees } = monter3d();
-    basculer();
-    const vue = { ...etatsCarte.get(zone)!.vue };
-    clic(zone.querySelector("[data-zoom='1']"));
-    clic(zone.querySelector("[data-zoom='-1']"));
-    clic(zone.querySelector("[data-recentrer]"));
-    const r = crees[0].r;
-    expect(r.zoomer.mock.calls).toEqual([[1], [-1]]);
-    expect(r.recentrer).toHaveBeenCalledTimes(1);
-    expect(etatsCarte.get(zone)!.vue).toEqual(vue);
-  });
-
-  it("reperes_redimensionnes_au_retour_2d", () => {
-    const { zone, basculer, crees } = monter3d();
-    const svg = zone.querySelector("svg")!;
-    // le SVG ne mesure rien tant que le plan est caché (comme un vrai navigateur)
-    svg.getBoundingClientRect = () => ({ width: svgPlan(zone).hidden ? 0 : 500, height: 300, left: 0, top: 0, right: 500, bottom: 300, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
-    const echelle = () => zone.querySelector("g[data-pos]")!.getAttribute("transform");
-    const attendu = `scale(${(GEO.W / 500).toFixed(4)})`;
-    basculer();
-    basculer();
-    expect(echelle()).toContain(attendu);
-    basculer();
-    crees[1].o.surPerte!();
-    expect(echelle()).toContain(attendu);
-  });
-
-  it("panneau_fonctionne_en_apercu_3d", () => {
-    const { zone, basculer } = monter3d();
-    basculer();
-    clic(zone.querySelector("[data-sel='factions']"));
-    expect(txt(zone)).toContain("Cercle d'essai");
-    const champ = zone.querySelector<HTMLInputElement>("input[type=search]")!;
-    champ.value = "Phare";
-    champ.dispatchEvent(new Event("input", { bubbles: true }));
-    clic(zone.querySelector("[data-resultat] [data-sel='lieu:vu']"));
-    expect(txt(zone)).toContain("visible des joueurs");
-    expect(txt(zone)).not.toContain("secret du MJ");
-  });
-
+describe("plan Carte, plan plein cadre", () => {
   describe("carte qui remplit son panneau", () => {
     const rect = (w: number, h: number) => () => ({ left: 0, top: 0, x: 0, y: 0, width: w, height: h, right: w, bottom: h, toJSON: () => ({}) }) as DOMRect;
     const monterSvg = () => { const { zone } = monter(); return { zone, svg: zone.querySelector("svg")! }; };
@@ -824,10 +774,696 @@ describe("plan Carte, aperçu 3D", () => {
         svg.getBoundingClientRect = rect(400, 300);
         rappel!();
         expect(transform()).toContain(`scale(${(1 / echelle(svg, etat.vue)).toFixed(4)})`);
-        expect(1 / echelle(svg, etat.vue)).toBeCloseTo(1 / Math.min(400 / GEO.W, 300 / GEO.H), 9);
+        expect(1 / echelle(svg, etat.vue)).toBeCloseTo(1 / Math.min(400 / CADRE.w, 300 / CADRE.h), 9);
       } finally {
         globalThis.ResizeObserver = original;
       }
     });
+  });
+});
+
+describe("plan Carte, bulle", () => {
+  const rect = (l: number, t: number, w: number, h: number) => () => ({ left: l, top: t, x: l, y: t, width: w, height: h, right: l + w, bottom: t + h, toJSON: () => ({}) }) as DOMRect;
+  const bulle = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle")!;
+  const visible = (z: HTMLElement) => !!z.querySelector(".carte-bulle") && !bulle(z).hidden;
+  /** Mesures d'un écran de 1000 × 800 : le SVG et .carte-paris le remplissent. */
+  const mesurer = (z: HTMLElement) => {
+    z.querySelector("svg")!.getBoundingClientRect = rect(0, 0, 1000, 800);
+    z.querySelector<HTMLElement>(".carte-paris")!.getBoundingClientRect = rect(0, 0, 1000, 800);
+  };
+
+  it("clic_ouvre_la_bulle_en_lecture", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("path[data-qu='72']"));
+    expect(visible(zone)).toBe(true);
+    expect(bulle(zone).getAttribute("role")).toBe("dialog");
+    expect(bulle(zone).getAttribute("aria-label")).toBe(bulle(zone).querySelector("h3")!.textContent);
+    expect(bulle(zone).querySelector("[data-champ]")).toBeNull();
+    expect(bulle(zone).querySelector("[data-modifier]")).not.toBeNull();
+    expect(bulle(zone).querySelector("[data-fermer-bulle]")).not.toBeNull();
+  });
+
+  it("lecture_arrondissement_enrichie", () => {
+    const k = carteEssai();
+    k.arrondissements["18"] = { controle: "cercle", pj: false, titre: "La Butte", resume: "Situation tendue", notes: "note MJ", statut: "valide", lieux: "" };
+    const { zone } = monter(k);
+    clic(zone.querySelector("path[data-arr='18']"));
+    const t = txt(bulle(zone));
+    expect(t).toContain("18e arrondissement · Buttes-Montmartre");
+    expect(t).toContain("Situation tendue");
+    expect(t).toContain("Validé");
+    expect(t).toContain("Repères réels");
+    expect(t).toContain("Montmartre, Sacré-Cœur");
+    expect(t).not.toContain("note MJ");
+    expect(bulle(zone).querySelector(".pastille-faction")).not.toBeNull();
+    apercu(zone);
+    clic(zone.querySelector("path[data-arr='18']"));
+    expect(txt(bulle(zone))).not.toContain("Situation tendue");
+    expect(txt(bulle(zone))).not.toContain("Validé");
+  });
+
+  it("modifier_ouvre_le_formulaire", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("path[data-qu='72']"));
+    clic(zone.querySelector("[data-modifier]"));
+    const c = zone.querySelector(".carte-bulle [data-champ=controle]");
+    expect(c).not.toBeNull();
+    expect(document.activeElement).toBe(c);
+    expect(bulle(zone).classList.contains("en-formulaire")).toBe(true);
+    expect(zone.querySelector("[data-modifier]")).toBeNull();
+  });
+
+  it("apercu_sans_modifier", () => {
+    const { zone } = monter();
+    apercu(zone);
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    expect(visible(zone)).toBe(true);
+    expect(zone.querySelector("[data-modifier]")).toBeNull();
+    expect(txt(zone)).not.toContain("secret du MJ");
+    expect(txt(zone)).not.toContain("Cave cachée");
+    expect(zone.innerHTML).not.toContain("Cave cachée");
+  });
+
+  it("echap_ferme_la_bulle_avant_le_plan", () => {
+    const { zone } = monter();
+    const recu = vi.fn();
+    document.addEventListener("keydown", recu);
+    try {
+      clic(zone.querySelector("path[data-qu='72']"));
+      const plan = zone.querySelector<HTMLElement>(".carte-plan-svg")!;
+      plan.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(visible(zone)).toBe(false);
+      expect(recu).not.toHaveBeenCalled();
+      expect(etatsCarte.get(zone)).toMatchObject({ selection: null, edition: false, ancre: null });
+      plan.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(recu).toHaveBeenCalledTimes(1);
+      // en formulaire : Échap dans le champ lui retire le focus, puis Échap (focus sur body) ferme la bulle, pas le plan
+      clic(zone.querySelector("path[data-qu='72']"));
+      clic(zone.querySelector("[data-modifier]"));
+      const titre = zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!;
+      titre.focus();
+      titre.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(visible(zone)).toBe(true);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(visible(zone)).toBe(false);
+      expect(recu).toHaveBeenCalledTimes(1);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(recu).toHaveBeenCalledTimes(2);
+    } finally {
+      document.removeEventListener("keydown", recu);
+    }
+  });
+
+  it("fermer_la_bulle_rend_le_focus_au_plan", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("path[data-qu='72']"));
+    clic(zone.querySelector("[data-fermer-bulle]"));
+    expect(visible(zone)).toBe(false);
+    expect(etatsCarte.get(zone)).toMatchObject({ selection: null, edition: false, ancre: null });
+    expect(document.activeElement).toBe(zone.querySelector(".carte-plan-svg"));
+  });
+
+  it("bulle_suit_le_deplacement_sans_perdre_la_saisie", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    zone.querySelector("path[data-qu='72']")!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 400, clientY: 300 }));
+    clic(zone.querySelector("[data-modifier]"));
+    const titre = zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!;
+    titre.focus();
+    titre.value = "Brouillon";
+    titre.dispatchEvent(new Event("input", { bubbles: true }));
+    const avant = bulle(zone).style.left;
+    expect(avant).not.toBe("");
+    const svg = zone.querySelector("svg")!;
+    svg.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 500, clientY: 400 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 550, clientY: 400 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 550, clientY: 400 }));
+    expect(bulle(zone).style.left).not.toBe(avant);
+    expect(zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")).toBe(titre);
+    expect(titre.value).toBe("Brouillon");
+    expect(document.activeElement).toBe(titre);
+  });
+
+  it("bulle_fermee_quand_le_lieu_disparait", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[data-sel='lieu:cache']"));
+    expect(visible(zone)).toBe(true);
+    apercu(zone);
+    expect(visible(zone)).toBe(false);
+    expect(zone.innerHTML).not.toContain("Cave cachée");
+    expect(document.activeElement).toBe(zone.querySelector(".carte-plan-svg"));
+  });
+
+  it("recherche_recentre_et_ouvre", () => {
+    const { zone } = monter();
+    for (let i = 0; i < 3; i++) clic(zone.querySelector("[aria-label='Zoom avant']"));
+    const etat = etatsCarte.get(zone)!;
+    const w = etat.vue.w;
+    const champ = zone.querySelector<HTMLInputElement>("input[type=search]")!;
+    champ.value = "Phare";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    champ.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const l = carteEssai().lieux.vu;
+    const [x, y] = versXY(l.lon, l.lat);
+    expect(etat.vue.w).toBe(w);
+    expect(etat.vue.x + etat.vue.w / 2).toBeCloseTo(x, 6);
+    expect(etat.vue.y + etat.vue.h / 2).toBeCloseTo(y, 6);
+    expect(etat.selection).toEqual({ type: "lieu", id: "vu" });
+    expect(etat.ancre).toEqual([x, y]);
+    expect(visible(zone)).toBe(true);
+    expect(txt(bulle(zone))).toContain("Phare révélé");
+  });
+
+  it("factions_en_bulle", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[data-sel=factions]"));
+    expect(visible(zone)).toBe(true);
+    expect(bulle(zone).querySelector(".factions-edition")).not.toBeNull();
+    expect(etatsCarte.get(zone)!.ancre).not.toBeNull();
+  });
+
+  it("lieu_pose_ouvre_le_formulaire", () => {
+    const { zone } = monter();
+    zone.querySelector("svg")!.getBoundingClientRect = rect(0, 0, GEO.W, GEO.H);
+    const [code, g] = Object.entries(GEO.qu).find(([c, q]) => quartierEn(q.cx, q.cy) === c)!;
+    clic(zone.querySelector("[data-poser]"));
+    zone.querySelector(`path[data-qu='${code}']`)!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: g.cx, clientY: g.cy }));
+    expect(visible(zone)).toBe(true);
+    expect(bulle(zone).querySelector("[data-lieu='__nouveau']")).not.toBeNull();
+    expect([...bulle(zone).querySelectorAll("button")].some((b) => b.textContent === "Créer le lieu")).toBe(true);
+    expect(etatsCarte.get(zone)!.edition).toBe(true);
+  });
+
+  /** Plan monté avec une écriture d'élément (mock) ; `ecrire` décide de la réponse. */
+  const monterEcriture = (ecrire: () => Promise<Carte> = async () => ({ ...carteEssai(), version: 2 })) => {
+    const m = new Magasin();
+    m.carte = carteEssai();
+    const ecrireElementCarte = vi.fn(ecrire);
+    const api = { montrer: vi.fn(), ecrireElementCarte, supprimerElementCarte: vi.fn() } as unknown as Api;
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    ouvrirCarte(zone, m, api);
+    return { zone, ecrireElementCarte };
+  };
+  const saisirTitre = (z: HTMLElement, v: string) => {
+    const e = z.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!;
+    e.value = v;
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const enregistrer = (z: HTMLElement) => clic([...z.querySelectorAll(".carte-bulle button")].find((b) => b.textContent === "Enregistrer")!);
+
+  it("enregistrer_ramene_en_lecture", async () => {
+    const { zone, ecrireElementCarte } = monterEcriture();
+    clic(zone.querySelector("path[data-qu='72']"));
+    clic(zone.querySelector("[data-modifier]"));
+    saisirTitre(zone, "Titre d'essai");
+    enregistrer(zone);
+    await attendre();
+    expect(ecrireElementCarte).toHaveBeenCalledTimes(1);
+    expect(zone.querySelector(".carte-bulle [data-champ]")).toBeNull();
+    expect(etatsCarte.get(zone)!.edition).toBe(false);
+    expect(document.activeElement).toBe(zone.querySelector("[data-modifier]"));
+  });
+
+  it("brouillon_restant_garde_le_formulaire", async () => {
+    let fin!: (k: Carte) => void;
+    const { zone } = monterEcriture(() => new Promise<Carte>((r) => { fin = r; }));
+    clic(zone.querySelector("path[data-qu='72']"));
+    clic(zone.querySelector("[data-modifier]"));
+    saisirTitre(zone, "Premier titre");
+    enregistrer(zone);
+    saisirTitre(zone, "Second titre"); // tapé pendant l'envoi : pas encore enregistré
+    fin({ ...carteEssai(), version: 2 });
+    await attendre();
+    expect(zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!.value).toBe("Second titre");
+    expect(etatsCarte.get(zone)!.edition).toBe(true);
+  });
+
+  it("retour_sur_un_brouillon_ouvre_le_formulaire", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("path[data-qu='72']"));
+    clic(zone.querySelector("[data-modifier]"));
+    saisirTitre(zone, "Brouillon");
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    expect(zone.querySelector(".carte-bulle [data-champ]")).toBeNull(); // un autre élément : en lecture
+    clic(zone.querySelector("path[data-qu='72']"));
+    expect(zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!.value).toBe("Brouillon");
+    expect(zone.querySelector("[data-modifier]")).toBeNull();
+  });
+});
+
+describe("plan Carte, vague de corrections finale", () => {
+  const rect = (l: number, t: number, w: number, h: number) => () => ({ left: l, top: t, x: l, y: t, width: w, height: h, right: l + w, bottom: t + h, toJSON: () => ({}) }) as DOMRect;
+  const bulle = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle")!;
+  const visible = (z: HTMLElement) => !bulle(z).hidden;
+  const touche = (el: EventTarget, key: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const btnLieu = (z: HTMLElement) => z.querySelector<HTMLButtonElement>(".carte-bulle [data-montrer-lieu]");
+  /** Bulle d'un quartier en formulaire, focus dans le champ titre. */
+  const formulaire = (z: HTMLElement) => {
+    clic(z.querySelector("path[data-qu='72']"));
+    clic(z.querySelector("[data-modifier]"));
+    const titre = z.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!;
+    titre.focus();
+    return titre;
+  };
+
+  // ---------- 1. Montrer un lieu aux joueurs ----------
+
+  it("montrer_lieu_absent_si_cache_ou_en_apercu", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[data-sel='lieu:cache']"));
+    expect(visible(zone)).toBe(true);
+    expect(btnLieu(zone)).toBeNull();
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    expect(btnLieu(zone)!.textContent).toBe("Montrer aux joueurs");
+    apercu(zone);
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    expect(visible(zone)).toBe(true);
+    expect(btnLieu(zone)).toBeNull();
+  });
+
+  it("montrer_lieu_envoie_le_lieu", async () => {
+    const { zone, api, m } = monter();
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    clic(btnLieu(zone));
+    await attendre();
+    expect(api.montrer).toHaveBeenCalledWith({ quoi: "lieu", lieu: "vu" });
+    expect(zone.querySelector("[role=status]")!.textContent).toBe("Lieu montré aux joueurs connectés à Foundry.");
+    expect(btnLieu(zone)!.disabled).toBe(true);
+    // une notification refait la bulle : le bouton reste désactivé, un second clic n'envoie rien
+    m.appliquerCarte({ ...carteEssai(), version: 2 });
+    expect(btnLieu(zone)!.disabled).toBe(true);
+    clic(btnLieu(zone));
+    await attendre();
+    expect(api.montrer).toHaveBeenCalledTimes(1);
+  });
+
+  it("montrer_lieu_reactive_apres_deux_secondes", async () => {
+    vi.useFakeTimers();
+    try {
+      const { zone } = monter();
+      clic(zone.querySelector("[data-sel='lieu:vu']"));
+      clic(btnLieu(zone));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(btnLieu(zone)!.disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(btnLieu(zone)!.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("montrer_lieu_erreur_du_serveur", async () => {
+    const { zone } = monter(carteEssai(), async () => { throw new ErreurServeur(400, "Lieu inconnu ou caché aux joueurs."); });
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    clic(btnLieu(zone));
+    await attendre();
+    expect(zone.querySelector("[role=alert]")!.textContent).toBe("Lieu inconnu ou caché aux joueurs.");
+    expect(zone.querySelector("[role=status]")!.textContent).toBe("");
+  });
+
+  // ---------- 2. Glisser la carte garde le focus du champ ----------
+
+  it("mousedown_sur_la_carte_garde_le_focus_de_la_bulle", () => {
+    const { zone } = monter();
+    const titre = formulaire(zone);
+    const trace = zone.querySelector("path[data-qu='72']")!;
+    const appui = () => {
+      const ev = new MouseEvent("mousedown", { cancelable: true, bubbles: true });
+      trace.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    expect(appui()).toBe(true);
+    titre.blur();
+    expect(appui()).toBe(false);
+  });
+
+  // ---------- 3. Bulle haute : sous le haut flottant, jamais sur l'ancre ----------
+
+  it("bulle_haute_sous_le_haut_flottant", () => {
+    const { zone } = monter();
+    zone.querySelector("svg")!.getBoundingClientRect = rect(0, 0, 1280, 700);
+    zone.querySelector<HTMLElement>(".carte-paris")!.getBoundingClientRect = rect(0, 0, 1280, 700);
+    zone.querySelector<HTMLElement>(".carte-haut")!.getBoundingClientRect = rect(12, 12, 1256, 44);
+    zone.querySelector<HTMLElement>(".carte-barre")!.getBoundingClientRect = rect(12, 12, 1256, 44);
+    zone.querySelector<HTMLElement>(".carte-legende")!.getBoundingClientRect = rect(12, 500, 230, 188);
+    zone.querySelector<HTMLElement>(".carte-zoom")!.getBoundingClientRect = rect(1100, 646, 168, 42);
+    Object.defineProperty(bulle(zone), "offsetWidth", { configurable: true, get: () => 360 });
+    Object.defineProperty(bulle(zone), "offsetHeight", { configurable: true, get: () => 676 });
+    zone.querySelector("path[data-qu='72']")!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 400, clientY: 250 }));
+    clic(zone.querySelector("[data-modifier]"));
+    const b = bulle(zone);
+    expect(b.style.maxHeight).toBe("626px"); // 700 - 12 (marge du bas) - 62 (sous le haut flottant)
+    const top = parseFloat(b.style.top);
+    const left = parseFloat(b.style.left);
+    expect(top).toBeGreaterThanOrEqual(62);
+    expect(["droite", "gauche"]).toContain(b.dataset.cote);
+    expect(left >= 400 || left + 360 <= 400).toBe(true); // la boîte ne couvre pas l'ancre
+  });
+
+  // ---------- 4. Échap après un champ : la bulle, pas le plan ----------
+
+  it("echap_apres_un_champ_ferme_la_bulle_pas_le_plan", () => {
+    const { zone } = monter();
+    const recu = vi.fn();
+    document.addEventListener("keydown", recu);
+    try {
+      const titre = formulaire(zone);
+      titre.value = "Brouillon";
+      titre.dispatchEvent(new Event("input", { bubbles: true }));
+      touche(titre, "Escape"); // le champ perd le focus, la bulle reste
+      expect(document.activeElement).toBe(document.body);
+      expect(visible(zone)).toBe(true);
+      expect(recu).not.toHaveBeenCalled();
+      touche(document.body, "Escape"); // focus sur body : la bulle se ferme, l'orbite ne le voit pas
+      expect(visible(zone)).toBe(false);
+      expect(recu).not.toHaveBeenCalled();
+      touche(document.body, "Escape"); // bulle fermée : il atteint l'orbite
+      expect(recu).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("keydown", recu);
+    }
+  });
+
+  it("echap_sur_body_annule_la_pose", () => {
+    const { zone } = monter();
+    const recu = vi.fn();
+    document.addEventListener("keydown", recu);
+    try {
+      clic(zone.querySelector("[data-poser]"));
+      expect(zone.querySelector("[data-poser]")!.getAttribute("aria-pressed")).toBe("true");
+      touche(document.body, "Escape");
+      expect(zone.querySelector("[data-poser]")!.getAttribute("aria-pressed")).toBe("false");
+      expect(recu).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("keydown", recu);
+    }
+  });
+
+  it("croix_ferme_le_plan_meme_bulle_ouverte", () => {
+    const { zone } = monter();
+    const recu = vi.fn();
+    document.addEventListener("keydown", recu);
+    try {
+      clic(zone.querySelector("path[data-qu='72']"));
+      clic(zone.querySelector("[data-fermer]"));
+      expect(recu).toHaveBeenCalledTimes(1);
+      expect((recu.mock.calls[0][0] as KeyboardEvent).key).toBe("Escape");
+    } finally {
+      document.removeEventListener("keydown", recu);
+    }
+  });
+
+  it("croix_ne_laisse_pas_remonter_le_clic", () => {
+    // l'orbite rouvre le plan sur un clic de sa carte : le clic du ✕ ne doit pas lui parvenir
+    const { zone } = monter();
+    const parent = document.createElement("div");
+    zone.replaceWith(parent);
+    parent.append(zone);
+    const recu = vi.fn();
+    parent.addEventListener("click", recu);
+    clic(zone.querySelector("[data-fermer]"));
+    expect(recu).not.toHaveBeenCalled();
+  });
+
+  it("echap_ignore_apres_le_nettoyage", () => {
+    const { zone, fin } = monter();
+    clic(zone.querySelector("path[data-qu='72']"));
+    fin();
+    const recu = vi.fn();
+    document.addEventListener("keydown", recu);
+    try {
+      touche(document.body, "Escape");
+      expect(recu).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("keydown", recu);
+    }
+  });
+
+  // ---------- 5. Recentrage au clavier ----------
+
+  it("entree_sur_un_lieu_hors_vue_recentre", () => {
+    const { zone } = monter();
+    const etat = etatsCarte.get(zone)!;
+    Object.assign(etat.vue, { x: 0, y: 0, w: GEO.W / 6, h: GEO.H / 6 }); // coin haut gauche : le lieu est hors de la vue
+    const w = etat.vue.w;
+    touche(zone.querySelector("[data-sel='lieu:vu']")!, "Enter");
+    const l = carteEssai().lieux.vu;
+    const [x, y] = versXY(l.lon, l.lat);
+    expect(etat.selection).toEqual({ type: "lieu", id: "vu" });
+    expect(etat.vue.w).toBe(w);
+    expect(etat.vue.x + etat.vue.w / 2).toBeCloseTo(x, 6);
+    expect(etat.vue.y + etat.vue.h / 2).toBeCloseTo(y, 6);
+  });
+
+  it("entree_sur_un_lieu_visible_garde_la_vue", () => {
+    const { zone } = monter();
+    const etat = etatsCarte.get(zone)!;
+    const avant = { ...etat.vue };
+    touche(zone.querySelector("[data-sel='lieu:vu']")!, "Enter");
+    expect(etat.vue).toEqual(avant);
+  });
+
+  it("entree_sur_un_arrondissement_ancre_au_centre", () => {
+    const { zone } = monter();
+    touche(zone.querySelector("path[data-arr='18']")!, "Enter");
+    const etat = etatsCarte.get(zone)!;
+    expect(etat.selection).toEqual({ type: "arr", n: 18 });
+    expect(etat.ancre).toEqual(centreArrondissement("18"));
+  });
+
+  // ---------- 6. Petits défauts ----------
+
+  it("recherche_videe_apres_entree", () => {
+    const { zone, m } = monter();
+    const champ = zone.querySelector<HTMLInputElement>("input[type=search]")!;
+    const res = zone.querySelector<HTMLElement>("[data-resultat]")!;
+    champ.value = "Phare";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(res.hidden).toBe(false);
+    touche(champ, "Enter");
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "lieu", id: "vu" });
+    expect(res.hidden).toBe(true);
+    expect(res.innerHTML).toBe("");
+    m.appliquerCarte({ ...carteEssai(), version: 2 });
+    expect(res.hidden).toBe(true);
+  });
+
+  it("recherche_videe_apres_clic", () => {
+    const { zone } = monter();
+    const champ = zone.querySelector<HTMLInputElement>("input[type=search]")!;
+    const res = zone.querySelector<HTMLElement>("[data-resultat]")!;
+    champ.value = "Phare";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    clic(res.querySelector("[data-sel='lieu:vu']"));
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "lieu", id: "vu" });
+    expect(res.hidden).toBe(true);
+    expect(res.innerHTML).toBe("");
+  });
+
+  it("factions_second_clic_ferme", () => {
+    const { zone } = monter();
+    clic(zone.querySelector("[data-sel=factions]"));
+    expect(visible(zone)).toBe(true);
+    clic(zone.querySelector("[data-sel=factions]"));
+    expect(visible(zone)).toBe(false);
+    expect(etatsCarte.get(zone)!.selection).toBeNull();
+  });
+});
+
+describe("plan Carte, bulle déplaçable et repliable", () => {
+  const rect = (l: number, t: number, w: number, h: number) => () => ({ left: l, top: t, x: l, y: t, width: w, height: h, right: l + w, bottom: t + h, toJSON: () => ({}) }) as DOMRect;
+  const bulle = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle")!;
+  const barre = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle-outils")!;
+  const mesurer = (z: HTMLElement) => {
+    z.querySelector("svg")!.getBoundingClientRect = rect(0, 0, 1000, 800);
+    z.querySelector<HTMLElement>(".carte-paris")!.getBoundingClientRect = rect(0, 0, 1000, 800);
+  };
+  const glisser = (z: HTMLElement, de: [number, number], a: [number, number], cible: Element = barre(z)) => {
+    cible.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: de[0], clientY: de[1] }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: a[0], clientY: a[1] }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: a[0], clientY: a[1] }));
+  };
+  const ouvrir = (z: HTMLElement, code: string, x = 400, y = 300) =>
+    z.querySelector(`path[data-qu='${code}']`)!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+
+  it("glisser_la_barre_deplace_la_bulle_et_retire_la_fleche", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [500, 310]);
+    expect(bulle(zone).style.left).toBe("400px");
+    expect(bulle(zone).style.top).toBe("300px");
+    expect(bulle(zone).dataset.cote).toBeUndefined();
+    expect(bulle(zone).classList.contains("posee")).toBe(true);
+  });
+
+  it("bulle_posee_ne_suit_plus_la_carte_ni_la_selection", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [500, 310]);
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    expect(bulle(zone).style.left).toBe("400px");
+    ouvrir(zone, "1", 100, 100);
+    expect(bulle(zone).style.left).toBe("400px");
+    expect(bulle(zone).style.top).toBe("300px");
+  });
+
+  it("bulle_posee_reste_dans_l_ecran", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [5000, -500]);
+    expect(parseInt(bulle(zone).style.left)).toBeLessThanOrEqual(1000);
+    expect(parseInt(bulle(zone).style.left)).toBeGreaterThanOrEqual(0);
+    expect(parseInt(bulle(zone).style.top)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("glisser_depuis_un_bouton_ne_deplace_pas", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    const avant = bulle(zone).style.left;
+    glisser(zone, [600, 210], [500, 310], zone.querySelector("[data-modifier]")!);
+    expect(bulle(zone).style.left).toBe(avant);
+    expect(bulle(zone).classList.contains("posee")).toBe(false);
+  });
+
+  it("double_clic_replie_puis_deplie", () => {
+    const { zone } = monter();
+    ouvrir(zone, "72");
+    const titre = bulle(zone).querySelector("h3")!.textContent!.trim();
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(bulle(zone).classList.contains("repliee")).toBe(true);
+    expect(zone.querySelector<HTMLElement>(".carte-bulle-corps")!.hidden).toBe(true);
+    expect(zone.querySelector(".carte-bulle-titre")!.textContent).toBe(titre);
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(bulle(zone).classList.contains("repliee")).toBe(false);
+    expect(zone.querySelector<HTMLElement>(".carte-bulle-corps")!.hidden).toBe(false);
+  });
+
+  it("repliee_garde_la_saisie_et_suit_la_selection", () => {
+    const { zone } = monter();
+    ouvrir(zone, "72");
+    clic(zone.querySelector("[data-modifier]"));
+    const champ = zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!;
+    champ.value = "Brouillon";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!.value).toBe("Brouillon");
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    expect(bulle(zone).classList.contains("repliee")).toBe(true);
+    expect(zone.querySelector(".carte-bulle-titre")!.textContent).toBe("Phare révélé");
+  });
+
+  it("fermer_remet_a_zero", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [500, 310]);
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    clic(zone.querySelector("[data-fermer-bulle]"));
+    ouvrir(zone, "72");
+    expect(bulle(zone).classList.contains("posee")).toBe(false);
+    expect(bulle(zone).classList.contains("repliee")).toBe(false);
+    expect(bulle(zone).dataset.cote).toBeDefined();
+  });
+});
+
+describe("plan Carte, numéros cliquables et arrondissements à trancher", () => {
+  const bulle = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle")!;
+  const fenetre = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-trancher")!;
+  const egalite = (): Carte => {
+    const k = carteEssai();
+    k.factions.rival = { nom: "Rivaux", couleur: "#aa3344", groupe: "Vampires", motif: "", ordre: 2 };
+    k.camps = {
+      "9": { camp: null, egalite: ["Autres", "Vampires"], tranche: false },
+      "13": { camp: "Vampires", egalite: ["Autres", "Vampires"], tranche: true },
+    };
+    return k;
+  };
+
+  it("numero_ouvre_l_arrondissement", () => {
+    const { zone } = monter();
+    const num = zone.querySelector(".numeros [data-sel='arr:18']")!;
+    expect(num).not.toBeNull();
+    clic(num);
+    expect(bulle(zone).hidden).toBe(false);
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "arr", n: 18 });
+  });
+
+  it("survol_d_un_numero_souligne_l_arrondissement", () => {
+    const { zone } = monter();
+    zone.querySelector(".numeros [data-sel='arr:18'] text")!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(zone.querySelector("path[data-arr='18']")!.classList.contains("survol")).toBe(true);
+    zone.querySelector(".numeros [data-sel='arr:18'] text")!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+    expect(zone.querySelector("path[data-arr='18']")!.classList.contains("survol")).toBe(false);
+  });
+
+  it("fenetre_a_trancher_absente_sans_egalite", () => {
+    const { zone } = monter();
+    expect(fenetre(zone).hidden).toBe(true);
+  });
+
+  it("fenetre_a_trancher_liste_et_ouvre_le_choix", () => {
+    const { zone } = monter(egalite());
+    expect(fenetre(zone).hidden).toBe(false);
+    const boutons = [...fenetre(zone).querySelectorAll<HTMLButtonElement>("h3 + ul [data-trancher]")];
+    expect(boutons.map((b) => b.dataset.sel)).toEqual(["arr:9"]);
+    expect(fenetre(zone).textContent).toContain("9e");
+    expect(fenetre(zone).textContent).toContain("Autres / Vampires");
+    clic(boutons[0]);
+    expect(etatsCarte.get(zone)!.selection).toEqual({ type: "arr", n: 9 });
+    const choix = zone.querySelector<HTMLSelectElement>(".carte-bulle [data-champ=camp]")!;
+    expect(choix).not.toBeNull();
+    expect(document.activeElement).toBe(choix);
+  });
+
+  it("fenetre_rappelle_les_egalites_deja_tranchees", () => {
+    const { zone } = monter(egalite());
+    const t = fenetre(zone).textContent!;
+    expect(t).toContain("13e");
+    expect(t).toContain("Vampires");
+    expect(fenetre(zone).querySelector("[data-sel='arr:13']")).not.toBeNull();
+  });
+
+  it("fenetre_a_trancher_absente_en_apercu", () => {
+    const { zone } = monter(egalite());
+    apercu(zone);
+    expect(fenetre(zone).hidden).toBe(true);
+    expect(fenetre(zone).innerHTML).toBe("");
+  });
+});
+
+describe("plan Carte, bulle sans collision de classes", () => {
+  it("bulle_en_formulaire_sans_la_classe_globale_edition", () => {
+    // factions.css a une règle globale .edition { flex-wrap: wrap } : la bulle ne doit jamais la porter
+    const { zone } = monter();
+    clic(zone.querySelector("path[data-qu='72']"));
+    clic(zone.querySelector("[data-modifier]"));
+    const b = zone.querySelector<HTMLElement>(".carte-bulle")!;
+    expect(b.classList.contains("en-formulaire")).toBe(true);
+    expect(b.classList.contains("edition")).toBe(false);
+  });
+});
+
+describe("plan Carte, lieu hors de Paris", () => {
+  it("lieu_sans_arrondissement_affiche_hors_de_paris", () => {
+    const k = carteEssai();
+    k.lieux.defense = lieu({ nom: "Grande Arche", type: "siege", lon: 2.236, lat: 48.8925, arr: 0, pj: true });
+    const { zone } = monter(k);
+    clic(zone.querySelector("[data-sel='lieu:defense']"));
+    const t = zone.querySelector(".carte-bulle")!.textContent!;
+    expect(t).toContain("Hors de Paris");
+    expect(zone.querySelector(".carte-bulle [data-sel='arr:0']")).toBeNull();
   });
 });

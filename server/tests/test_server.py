@@ -288,6 +288,22 @@ class TestCarte(unittest.TestCase):
         a = self.m.carte()["arrondissements"]["18"]
         self.assertEqual((a["camp"], a["titre"]), ("Cercles", "Autre titre"))
 
+    def test_nouvelle_egalite_redemande_le_choix(self):
+        q = lambda n, c: {"ar": 18, "nom": f"Q{n}", "controle": c, "pj": False}
+        carte = {**CARTE, "factions": {**CARTE["factions"],
+                 "ombre": {"nom": "Ombre fictive", "couleur": "#333333", "groupe": "Ombres", "motif": "", "ordre": 2}},
+                 "quartiers": {"69": q(69, "ombre"), "70": q(70, "ombre"), "71": q(71, "cercle"), "72": q(72, "cercle")}}
+        self.m.remplacer_carte(carte)
+        self.assertEqual(self.m.carte()["camps"]["18"]["egalite"], ["Cercles", "Ombres"])
+        self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Ombres"))
+        self.assertTrue(self.m.carte()["camps"]["18"]["tranche"])
+        # l'égalité disparaît : le choix est effacé
+        self.m.ecrire_element("quartiers", "70", q(70, "cercle"))
+        self.assertNotIn("camp", self.m.carte()["arrondissements"]["18"])
+        # la même égalité revient : elle est de nouveau à trancher
+        self.m.ecrire_element("quartiers", "70", q(70, "ombre"))
+        self.assertEqual(self.m.carte()["camps"]["18"], {"camp": None, "egalite": ["Cercles", "Ombres"], "tranche": False})
+
     def test_camp_vide_efface_le_choix(self):
         self.m.remplacer_carte(CARTE)
         self.m.ecrire_element("arrondissements", "18", dict(CARTE["arrondissements"]["18"], camp="Cercles"))
