@@ -1168,6 +1168,18 @@ describe("plan Carte, vague de corrections finale", () => {
     }
   });
 
+  it("croix_ne_laisse_pas_remonter_le_clic", () => {
+    // l'orbite rouvre le plan sur un clic de sa carte : le clic du ✕ ne doit pas lui parvenir
+    const { zone } = monter();
+    const parent = document.createElement("div");
+    zone.replaceWith(parent);
+    parent.append(zone);
+    const recu = vi.fn();
+    parent.addEventListener("click", recu);
+    clic(zone.querySelector("[data-fermer]"));
+    expect(recu).not.toHaveBeenCalled();
+  });
+
   it("echap_ignore_apres_le_nettoyage", () => {
     const { zone, fin } = monter();
     clic(zone.querySelector("path[data-qu='72']"));

@@ -127,7 +127,7 @@ Les captures du README qui montrent la carte sont refaites après coup, avec le 
 ## 4. Non-objectifs
 
 - Rien ne change côté serveur, dans le format des données (`Carte`) ou dans les outils MCP.
-- « Montrer aux joueurs » ne change pas. Ce que Foundry affiche est hors de ce chantier : voir le § 7.
+- « Montrer aux joueurs » (la carte entière) ne change pas. Ce que Foundry affiche est hors de ce chantier : voir le § 7. Ajout du 29/11, après fusion de `montrer-lieu` dans `main` : la bulle d'un lieu révélé porte son propre bouton « Montrer aux joueurs » (`api.montrer({ quoi: "lieu", lieu })`).
 - Les autres plans gardent leur disposition. Le rail latéral des plans ouverts (plan 11 de la feuille de route) n'est pas traité ici.
 - Pas de nouveaux types de lieu, de calques personnalisés ni d'impression.
 
@@ -149,7 +149,7 @@ Les captures du README qui montrent la carte sont refaites après coup, avec le 
 
 ## 7. Foundry (hors chantier)
 
-- « Montrer aux joueurs » et son texte restent tels quels.
+- « Montrer aux joueurs » de la barre et son texte restent tels quels ; la bulle d'un lieu révélé a en plus un bouton qui montre ce lieu (voir § 4).
 - Le critère d'acceptation de l'aperçu est le suivant : il montre exactement les données de `vueJoueurs`. Il n'a pas à ressembler à l'hologramme Foundry.
 - Afficher dans Foundry la carte façon Paris Occulte fera l'objet d'un chantier séparé, dans le dépôt du module, avec le skill `foundry-v14-system`.
 

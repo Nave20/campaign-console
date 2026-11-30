@@ -761,6 +761,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     const lieuMontre = t.closest<HTMLElement>("[data-montrer-lieu]")?.dataset.montrerLieu;
     if (lieuMontre) return void montrer({ quoi: "lieu", lieu: lieuMontre }, "Lieu montré aux joueurs connectés à Foundry.");
     if (t.closest("[data-fermer]")) {
+      // le clic ne remonte pas jusqu'à la carte de l'orbite, qui rouvrirait aussitôt le plan
+      e.stopPropagation();
       // l'orbite écoute Échap sur document et ferme le plan ; l'écouteur Échap de la carte (surEchap) laisse passer celui-ci
       echapFermer = new KeyboardEvent("keydown", { key: "Escape" });
       document.dispatchEvent(echapFermer);
