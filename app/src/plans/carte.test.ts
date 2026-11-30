@@ -1264,3 +1264,109 @@ describe("plan Carte, vague de corrections finale", () => {
     expect(etatsCarte.get(zone)!.selection).toBeNull();
   });
 });
+
+describe("plan Carte, bulle déplaçable et repliable", () => {
+  const rect = (l: number, t: number, w: number, h: number) => () => ({ left: l, top: t, x: l, y: t, width: w, height: h, right: l + w, bottom: t + h, toJSON: () => ({}) }) as DOMRect;
+  const bulle = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle")!;
+  const barre = (z: HTMLElement) => z.querySelector<HTMLElement>(".carte-bulle-outils")!;
+  const mesurer = (z: HTMLElement) => {
+    z.querySelector("svg")!.getBoundingClientRect = rect(0, 0, 1000, 800);
+    z.querySelector<HTMLElement>(".carte-paris")!.getBoundingClientRect = rect(0, 0, 1000, 800);
+  };
+  const glisser = (z: HTMLElement, de: [number, number], a: [number, number], cible: Element = barre(z)) => {
+    cible.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: de[0], clientY: de[1] }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: a[0], clientY: a[1] }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: a[0], clientY: a[1] }));
+  };
+  const ouvrir = (z: HTMLElement, code: string, x = 400, y = 300) =>
+    z.querySelector(`path[data-qu='${code}']`)!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+
+  it("glisser_la_barre_deplace_la_bulle_et_retire_la_fleche", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [500, 310]);
+    expect(bulle(zone).style.left).toBe("400px");
+    expect(bulle(zone).style.top).toBe("300px");
+    expect(bulle(zone).dataset.cote).toBeUndefined();
+    expect(bulle(zone).classList.contains("posee")).toBe(true);
+  });
+
+  it("bulle_posee_ne_suit_plus_la_carte_ni_la_selection", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [500, 310]);
+    clic(zone.querySelector("[aria-label='Zoom avant']"));
+    expect(bulle(zone).style.left).toBe("400px");
+    ouvrir(zone, "1", 100, 100);
+    expect(bulle(zone).style.left).toBe("400px");
+    expect(bulle(zone).style.top).toBe("300px");
+  });
+
+  it("bulle_posee_reste_dans_l_ecran", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [5000, -500]);
+    expect(parseInt(bulle(zone).style.left)).toBeLessThanOrEqual(1000);
+    expect(parseInt(bulle(zone).style.left)).toBeGreaterThanOrEqual(0);
+    expect(parseInt(bulle(zone).style.top)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("glisser_depuis_un_bouton_ne_deplace_pas", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    const avant = bulle(zone).style.left;
+    glisser(zone, [600, 210], [500, 310], zone.querySelector("[data-modifier]")!);
+    expect(bulle(zone).style.left).toBe(avant);
+    expect(bulle(zone).classList.contains("posee")).toBe(false);
+  });
+
+  it("double_clic_replie_puis_deplie", () => {
+    const { zone } = monter();
+    ouvrir(zone, "72");
+    const titre = bulle(zone).querySelector("h3")!.textContent!.trim();
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(bulle(zone).classList.contains("repliee")).toBe(true);
+    expect(zone.querySelector<HTMLElement>(".carte-bulle-corps")!.hidden).toBe(true);
+    expect(zone.querySelector(".carte-bulle-titre")!.textContent).toBe(titre);
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(bulle(zone).classList.contains("repliee")).toBe(false);
+    expect(zone.querySelector<HTMLElement>(".carte-bulle-corps")!.hidden).toBe(false);
+  });
+
+  it("repliee_garde_la_saisie_et_suit_la_selection", () => {
+    const { zone } = monter();
+    ouvrir(zone, "72");
+    clic(zone.querySelector("[data-modifier]"));
+    const champ = zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!;
+    champ.value = "Brouillon";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(zone.querySelector<HTMLInputElement>(".carte-bulle [data-champ=titre]")!.value).toBe("Brouillon");
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    clic(zone.querySelector("[data-sel='lieu:vu']"));
+    expect(bulle(zone).classList.contains("repliee")).toBe(true);
+    expect(zone.querySelector(".carte-bulle-titre")!.textContent).toBe("Phare révélé");
+  });
+
+  it("fermer_remet_a_zero", () => {
+    const { zone } = monter();
+    mesurer(zone);
+    ouvrir(zone, "72");
+    bulle(zone).getBoundingClientRect = rect(500, 200, 300, 200);
+    glisser(zone, [600, 210], [500, 310]);
+    barre(zone).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    clic(zone.querySelector("[data-fermer-bulle]"));
+    ouvrir(zone, "72");
+    expect(bulle(zone).classList.contains("posee")).toBe(false);
+    expect(bulle(zone).classList.contains("repliee")).toBe(false);
+    expect(bulle(zone).dataset.cote).toBeDefined();
+  });
+});

@@ -178,7 +178,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
       <button type="button" class="petit" data-recentrer>Recentrer</button>
     </div>
     <div class="carte-bulle" data-panneau role="dialog" hidden>
-      <div class="carte-bulle-outils"><button type="button" class="petit" data-fermer-bulle aria-label="Fermer la fiche">✕</button></div>
+      <div class="carte-bulle-outils" title="Glisser pour déplacer, double-clic pour replier"><span class="carte-bulle-titre"></span><button type="button" class="petit" data-fermer-bulle aria-label="Fermer la fiche">✕</button></div>
       <div class="carte-bulle-corps" aria-live="polite"></div>
     </div>
   </div>`;
@@ -195,6 +195,12 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
   const bulle = q<HTMLElement>("[data-panneau]");
   const outils = q<HTMLElement>(".carte-bulle-outils");
   const panneau = q<HTMLElement>(".carte-bulle-corps"); // le contenu de la bulle : lecture, formulaire ou factions
+  const titreBulle = q<HTMLElement>(".carte-bulle-titre");
+  // Bulle déplacée par le MJ : sa position (repère de .carte-paris), gardée jusqu'à sa fermeture ; elle ne suit plus
+  // ni la carte ni la sélection. Bulle repliée : seule sa barre (titre, Modifier, ✕) reste, le corps est masqué.
+  let posee: [x: number, y: number] | null = null;
+  let repliee = false;
+  let finGlisseBulle: (() => void) | null = null;
   const haut = q<HTMLElement>(".carte-haut");
   const zoomEl = q<HTMLElement>(".carte-zoom");
   const resultats = q<HTMLElement>("[data-resultat]");
@@ -237,19 +243,31 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
    * sans jamais refaire son contenu (une saisie en cours reste intacte). Sans mesure (jsdom), rien à faire.
    */
   const placer = () => {
-    if (bulle.hidden || !etat.ancre) return;
+    if (bulle.hidden || (!etat.ancre && !posee)) return;
     const r = racine.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const v = etat.vue;
-    const rs = svg.getBoundingClientRect();
-    const e = echelle(svg, v);
-    const ax = rs.left - r.left + (rs.width - v.w * e) / 2 + (etat.ancre[0] - v.x) * e;
-    const ay = rs.top - r.top + (rs.height - v.h * e) / 2 + (etat.ancre[1] - v.y) * e;
     // l'écran utile commence sous le haut flottant (barre et messages) : la bulle ne passe jamais dessous
     const bh = boiteDe(haut, r);
     const y0 = bh.l > 0 && bh.h > 0 ? Math.max(MARGE_BULLE, bh.y + bh.h + ECART_HAUT) : MARGE_BULLE;
     const ecran: Boite = { x: MARGE_BULLE, y: y0, l: r.width - 2 * MARGE_BULLE, h: Math.max(0, r.height - MARGE_BULLE - y0) };
     bulle.style.maxHeight = `${Math.round(ecran.h)}px`; // avant la mesure : au-delà, le corps défile
+    if (posee) {
+      // posée à la main : bornée à l'écran utile, sans flèche (elle ne pointe plus vers rien)
+      const b = bulle.getBoundingClientRect();
+      const l = bulle.offsetWidth || b.width, h = bulle.offsetHeight || b.height;
+      const x = Math.max(ecran.x, Math.min(posee[0], ecran.x + ecran.l - l));
+      const y = Math.max(ecran.y, Math.min(posee[1], ecran.y + ecran.h - h));
+      bulle.style.left = `${Math.round(x)}px`;
+      bulle.style.top = `${Math.round(y)}px`;
+      delete bulle.dataset.cote;
+      return;
+    }
+    if (!etat.ancre) return;
+    const v = etat.vue;
+    const rs = svg.getBoundingClientRect();
+    const e = echelle(svg, v);
+    const ax = rs.left - r.left + (rs.width - v.w * e) / 2 + (etat.ancre[0] - v.x) * e;
+    const ay = rs.top - r.top + (rs.height - v.h * e) / 2 + (etat.ancre[1] - v.y) * e;
     const obstacles = [legendeEl, zoomEl].map((o) => boiteDe(o, r)).filter((b) => b.l > 0 && b.h > 0);
     const b = placerBulle([ax, ay], { l: bulle.offsetWidth, h: bulle.offsetHeight }, ecran, obstacles);
     bulle.style.left = `${Math.round(b.x)}px`;
@@ -441,7 +459,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     bulle.classList.toggle("edition", !!c || factions);
     // « Modifier » : en lecture d'un élément modifiable, hors aperçu
     if (!etat.apercu && !c && cibleDe(s, ka)) {
-      if (!btnModifier.isConnected) outils.prepend(btnModifier);
+      if (!btnModifier.isConnected) titreBulle.after(btnModifier);
     } else btnModifier.remove();
     if (!factions) libererFactions(panneau);
     if (c) panneauElement(panneau, c, ka, ctxEdition);
@@ -460,6 +478,8 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     const titre = panneau.querySelector("h3")?.textContent?.trim();
     if (s) bulle.setAttribute("aria-label", titre || "Fiche");
     else bulle.removeAttribute("aria-label");
+    titreBulle.textContent = s ? titre || "Fiche" : "";
+    marquerBulle();
     marquer();
     placer();
   };
@@ -469,11 +489,54 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     etat.selection = null;
     etat.edition = false;
     etat.ancre = null;
+    posee = null; // la prochaine bulle se recolle à l'élément choisi, dépliée
+    repliee = false;
     rendre();
     if (focusPlan) plan.focus();
   };
 
-  const rendreResultats = (k = src()): [string, Lieu][] => {
+  /** Classes de la bulle posée ou repliée ; repliée, le corps est masqué mais gardé (une saisie y reste). */
+  function marquerBulle() {
+    bulle.classList.toggle("posee", !!posee);
+    bulle.classList.toggle("repliee", repliee);
+    panneau.hidden = repliee;
+  }
+
+  // ---------- bulle : glisser par sa barre, double-clic pour replier ----------
+
+  const surBarre = (e: Event) => !(e.target as Element).closest("button");
+  // pas de sélection de texte ni de perte du focus d'un champ de la bulle en attrapant la barre
+  outils.addEventListener("mousedown", (e) => { if (surBarre(e)) e.preventDefault(); });
+  outils.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !surBarre(e)) return;
+    const r = racine.getBoundingClientRect();
+    const b = bulle.getBoundingClientRect();
+    const [ox, oy] = [e.clientX - b.left, e.clientY - b.top];
+    const bouge = (ev: PointerEvent) => {
+      posee = [ev.clientX - r.left - ox, ev.clientY - r.top - oy];
+      marquerBulle();
+      placer();
+    };
+    const fin = () => {
+      window.removeEventListener("pointermove", bouge);
+      window.removeEventListener("pointerup", fin);
+      window.removeEventListener("pointercancel", fin);
+      finGlisseBulle = null;
+    };
+    finGlisseBulle?.();
+    finGlisseBulle = fin;
+    window.addEventListener("pointermove", bouge);
+    window.addEventListener("pointerup", fin);
+    window.addEventListener("pointercancel", fin);
+  });
+  outils.addEventListener("dblclick", (e) => {
+    if (!surBarre(e)) return;
+    repliee = !repliee;
+    marquerBulle();
+    placer();
+  });
+
+  const rendreResultats =(k = src()): [string, Lieu][] => {
     const actif = requete.trim() !== "";
     // la vue des joueurs n'a pas de texte_joueurs : on évite qu'il soit cherché comme « undefined »
     const sure: Carte = { ...k, lieux: Object.fromEntries(Object.entries(k.lieux ?? {}).map(([i, l]) => [i, { ...l, texte: l.texte ?? "", texte_joueurs: l.texte_joueurs ?? "" }])) };
@@ -870,6 +933,7 @@ export function ouvrirCarte(zone: HTMLElement, m: Magasin, api: Api = defautApi)
     desabonner();
     clearTimeout(minuteur);
     finGlisse?.();
+    finGlisseBulle?.();
     window.removeEventListener("resize", surRedim);
     observateur?.disconnect();
     etatsCarte.delete(zone);

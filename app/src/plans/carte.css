@@ -116,7 +116,13 @@
   display: flex; flex-direction: column; width: 300px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
 }
 .carte-bulle.edition { width: 360px; }
-.carte-bulle-outils { display: flex; justify-content: flex-end; gap: 6px; padding: 6px 8px 0; }
+.carte-bulle-outils { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 8px 0; cursor: move; user-select: none; }
+.carte-bulle-outils button { cursor: pointer; }
+/* Titre dans la barre : seulement bulle repliée (dépliée, le titre est celui de la fiche). */
+.carte-bulle-titre { display: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-sm) var(--police-titre); color: var(--accent); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.carte-bulle.repliee .carte-bulle-titre { display: block; }
+.carte-bulle.repliee .carte-bulle-outils { padding-bottom: 6px; }
 .carte-bulle-corps { overflow: auto; min-height: 0; padding: 2px 12px 10px; }
 .carte-bulle::before {
   content: ""; position: absolute; width: 10px; height: 10px; background: var(--flottant);
