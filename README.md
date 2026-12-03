@@ -29,12 +29,17 @@
   </tr>
 </table>
 
+<p align="center">
+  <img src=".github/assets/carte.webp" width="100%" alt="The Carte view in full screen: Paris coloured by side, a legend grouped by side, the « À trancher » list of tied districts, and the reading sheet of a place">
+</p>
+<p align="center"><sub>Carte: the whole screen is the map. Click a place, a district or a quarter to read its sheet, then « Modifier ».</sub></p>
+
 <sub>All screenshots use invented demo data (<code>tools/donnees_demo.py</code>), in the « Carte du ciel » theme.</sub>
 
 ## Features
 
 - **Fronts that heat up.** Each threat carries a gauge from cold to full. It rises as the in-game date moves forward, drops when a decision or a triggered omen answers it, and never fires on its own.
-- **A map that follows the table.** Twenty districts, eighty quarters. The server works out which side holds each district from its quarters; a tie is hatched and waits for the game master to settle it. When a quarter changes hands, the home screen recolours the district live.
+- **A map that follows the table.** Twenty districts, eighty quarters, the Seine, La Défense and 25 real landmarks, on a full-screen map with floating tools and a legend grouped by side. The server works out which side holds each district from its quarters; a tie is hatched, listed under « À trancher », and asked again whenever a new tie appears. A sheet opens next to the click, can be dragged and folded, and the « Aperçu joueurs » mode shows only what the players know.
 - **Nine views, one keystroke each.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces, Coffre. Keys `1` to `9` open a view, `0` or `Esc` goes home.
 - **Your Obsidian vault, searchable.** The Vault view searches campaign notes and renders them next to the result list.
 - **One source of truth.** A single JSON file behind a local server, with a file lock, atomic writes and dated backups. The same data is served over HTTP and as MCP tools.
@@ -100,7 +105,14 @@ It keeps units, the map of Paris and the campaign (fronts, decisions, faction le
 - A side is the `groupe` of a map faction. The group `Autres` and quarters without control count for nobody.
 - The four quarters of a district are counted; a quarter without its own control takes the control of its district.
 - The side with the most quarters holds the district. On a tie, `camp` is `null` and `egalite` lists the tied sides.
-- The game master settles a tie in the district sheet of the Carte view (field `camp`). The choice only applies while that tie lasts. A client that does not send the field never erases it.
+- The game master settles a tie in the district sheet of the Carte view (field `camp`), or from the « À trancher » list in its top-right corner. The choice only covers the tie it settled: as soon as a write changes that district's tie (it ends, appears or involves other sides), the server erases the choice, so any new tie must be settled again. A client that does not send the field never erases it.
+
+### The Carte view
+
+- Full screen, with a search field and the buttons « Poser un lieu », « Aperçu joueurs », « Montrer aux joueurs », « Repères » and « Factions » on a floating bar; legend bottom-left (groups fold), zoom and « Recentrer » bottom-right.
+- Layers taken from the first version of the map: district numbers (clickable), the Seine, 25 real landmarks that can be hidden, Council gates drawn as arches, the ellipse of the Council's realm, and La Défense outside Paris.
+- Clicking a place, district or quarter opens its sheet next to the click, in reading mode; « Modifier » turns it into a form. Drag the sheet by its title bar, double-click the bar to fold it; ✕ or `Esc` closes it.
+- « Aperçu joueurs » redraws the map from the players' view only: hidden places and game master notes are not in the page at all. « Montrer aux joueurs » sends the map, or a revealed place, to Foundry.
 
 ### Migrating older data
 

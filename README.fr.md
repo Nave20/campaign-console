@@ -13,12 +13,17 @@
 > [!NOTE]
 > L'application est faite pour une campagne du Monde des Ténèbres à Paris : la carte et les titres d'actes sont liés à ce cadre. Python 3.10+ doit être installé : l'application lance le serveur elle-même.
 
+<p align="center">
+  <img src=".github/assets/carte.webp" width="100%" alt="Le plan Carte en plein écran : Paris colorié par camp, la légende par camp, la liste « À trancher » et la fiche d'un lieu en lecture">
+</p>
+<p align="center"><sub>Carte : tout l'écran est la carte. Un clic sur un lieu, un arrondissement ou un quartier ouvre sa fiche en lecture, puis « Modifier ».</sub></p>
+
 Les captures utilisent des données de démonstration inventées (`tools/donnees_demo.py`), dans le thème « Carte du ciel ».
 
 ## Ce que fait l'application
 
 - **Des fronts qui chauffent.** Chaque menace porte une jauge, de froid à plein. Elle monte quand la date en jeu avance, baisse quand une décision ou un présage déclenché y répond, et ne déclenche rien toute seule.
-- **Une carte qui suit la table.** Vingt arrondissements, quatre-vingts quartiers. Le serveur calcule le camp qui tient chaque arrondissement à partir de ses quartiers ; une égalité est hachurée et attend que le MJ la tranche. Quand un quartier change de main, l'accueil recolorie l'arrondissement en direct.
+- **Une carte qui suit la table.** Vingt arrondissements, quatre-vingts quartiers, la Seine, La Défense et 25 monuments réels, sur une carte en plein écran aux outils flottants, avec une légende par camp. Le serveur calcule le camp qui tient chaque arrondissement à partir de ses quartiers ; une égalité est hachurée, listée sous « À trancher », et redemandée à chaque nouvelle égalité. La fiche s'ouvre près du clic, se déplace et se replie ; l'« Aperçu joueurs » ne montre que ce que les joueurs savent.
 - **Neuf plans, une touche chacun.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces, Coffre. Les touches `1` à `9` ouvrent un plan, `0` ou `Échap` revient à l'accueil.
 - **La vault Obsidian, en recherche.** Le plan Vault cherche dans les notes de campagne et affiche la note à côté des résultats.
 - **Une seule source.** Un fichier JSON derrière un serveur local, avec verrou de fichier, écriture atomique et sauvegardes datées. Les mêmes données sont servies en HTTP et en outils MCP.
@@ -56,7 +61,14 @@ Le serveur fait foi : il garde dans un seul fichier JSON les unités, la carte d
 - Un camp est le `groupe` d'une faction de la carte. Le groupe `Autres` et les quartiers sans contrôle ne comptent pour personne.
 - On compte les quatre quartiers ; un quartier sans contrôle propre prend celui de son arrondissement.
 - Le camp qui a le plus de quartiers tient l'arrondissement. En cas d'égalité, `camp` vaut `null` et `egalite` liste les camps à égalité.
-- Le MJ tranche dans la fiche de l'arrondissement du plan Carte (champ `camp`). Ce choix ne sert que tant que l'égalité dure. Un client qui n'envoie pas ce champ ne l'efface jamais.
+- Le MJ tranche dans la fiche de l'arrondissement du plan Carte (champ `camp`), ou depuis la liste « À trancher » en haut à droite. Ce choix ne vaut que pour l'égalité tranchée : dès qu'une écriture change l'égalité de l'arrondissement (elle disparaît, apparaît ou change de camps), le serveur efface le choix, et toute nouvelle égalité est à trancher de nouveau. Un client qui n'envoie pas ce champ ne l'efface jamais.
+
+## Le plan Carte
+
+- Plein écran : champ de recherche et boutons « Poser un lieu », « Aperçu joueurs », « Montrer aux joueurs », « Repères » et « Factions » sur une barre flottante ; légende en bas à gauche (groupes repliables), zoom et « Recentrer » en bas à droite.
+- Couches reprises de la première version de la carte : numéros d'arrondissement (cliquables), Seine, 25 monuments réels masquables, portes du Conseil en arches, ellipse du royaume du Conseil, La Défense hors de Paris.
+- Un clic sur un lieu, un arrondissement ou un quartier ouvre sa fiche près du clic, en lecture ; « Modifier » la passe en formulaire. La fiche se déplace par sa barre de titre et se replie d'un double-clic ; ✕ ou `Échap` la ferme.
+- L'« Aperçu joueurs » redessine la carte depuis la vue des joueurs seule : les lieux cachés et les notes du MJ ne sont pas du tout dans la page. « Montrer aux joueurs » envoie la carte, ou un lieu révélé, à Foundry.
 
 ## Migration des artefacts
 
