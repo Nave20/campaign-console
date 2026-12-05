@@ -75,6 +75,9 @@
 .frc-lien:hover { text-decoration-style: solid; }
 .frc-sans { color: var(--texte-doux); font-style: italic; }
 .frc-tag { font-size: var(--t-xs); color: var(--texte-doux); flex: 1; }
+.frc-tag .frc-cabale { all: unset; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.frc-tag .frc-cabale:hover { color: var(--texte); }
+.frc-tag .frc-cabale:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .frc-boutons, .frc-retrait, .frc-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .frc-retrait { margin-top: 5px; }
 .frc-libres { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; margin: 6px 0;
@@ -107,3 +110,11 @@
 :root:not([data-animation="aucune"]) .frc-fenetre { animation: frc-apparait var(--duree) ease-out; }
 :root:not([data-animation="aucune"]) .frc-barre, :root:not([data-animation="aucune"]) .frc-marche { transition: background 0.2s; }
 @keyframes frc-apparait { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Onglets Cabales et Rédempteurs */
+.frc-ensemble h3 { margin: 10px 0 4px; font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
+.frc-cabale .frc-segments { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); }
+
+.frc-mission { margin: 0.5rem 0 0.75rem; padding: 0.5rem 0.75rem; border-left: 3px solid var(--accent); }
+.frc-mission ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.frc-statut-unite { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.04em; }

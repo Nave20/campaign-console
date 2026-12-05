@@ -570,3 +570,350 @@ describe("plan Forces", () => {
     expect(PLANS.findIndex((p) => p.id === "forces")).toBe(7);
   });
 });
+
+// Jeu d'essai des cabales : o2 et o5 en « Mercure » (o5 Rédempteur), o4 en « Porcelaine ».
+const OCCUPANTS_CABALES: Record<string, Occupant> = {
+  ...OCCUPANTS,
+  o2: { ...OCCUPANTS.o2, cabale: "Mercure" },
+  o4: { ...OCCUPANTS.o4, cabale: "Porcelaine" },
+  o5: occupant({ force: "cercle", rang: 3, nom: "Rémi Planète", nature: "redempteur", cabale: "Mercure" }),
+};
+
+function monterCabales(occupants: Record<string, Occupant> = OCCUPANTS_CABALES) {
+  const m = new Magasin();
+  const c: Campagne = campagne({ forces: FORCES, occupants });
+  m.appliquer(c);
+  const api = {
+    ecrireDocument: vi.fn(async () => c),
+    placerOccupant: vi.fn(async () => ({ id: "o9", campagne: c })),
+    retirerOccupant: vi.fn(async () => c),
+    deplacerOccupant: vi.fn(async () => c),
+    modifierPlaces: vi.fn(async () => c),
+  };
+  const zone = document.createElement("div");
+  document.body.replaceChildren(zone);
+  const fin = ouvrirForces(zone, m, api as unknown as Api, appelFactice() as unknown as Appel, vi.fn(async () => {}));
+  return { m, c, api, zone, fin };
+}
+
+const onglet = (zone: HTMLElement, n: string) => zone.querySelector<HTMLButtonElement>(`[data-onglet="${n}"]`)!;
+const choixCabale = (zone: HTMLElement, cle: string) => zone.querySelector<HTMLButtonElement>(`[data-cabale-choix="${cle}"]`)!;
+
+describe("plan Forces : cabales", () => {
+  it("ajoute les onglets Cabales puis Rédempteurs après les groupes", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    const noms = [...zone.querySelectorAll('[role="tab"]')].map((b) => b.textContent);
+    expect(noms).toEqual(["Traditions", "Groupe B", "Cabales", "Rédempteurs"]);
+    onglet(zone, "cabales").click();
+    expect(onglet(zone, "cabales").getAttribute("aria-selected")).toBe("true");
+    expect(bouton(zone, "Traditions").getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("onglet Cabales : intertitres Rédempteurs puis Autres cabales et bandes", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    onglet(zone, "cabales").click();
+    const t = texte(zone.querySelector(".frc-ensemble") as HTMLElement);
+    const [iR, iA] = [t.indexOf("Rédempteurs"), t.indexOf("Autres cabales et bandes")];
+    expect(iR).toBeGreaterThan(-1);
+    expect(iA).toBeGreaterThan(iR);
+    expect(t.indexOf("Mercure")).toBeGreaterThan(iR);
+    expect(t.indexOf("Mercure")).toBeLessThan(iA);
+    expect(t.indexOf("Porcelaine")).toBeGreaterThan(iA);
+    expect(t).toContain("2 membres");
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("Choisis une cabale à gauche.");
+  });
+
+  it("onglet Rédempteurs : seulement Mercure", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(choixCabale(zone, "mercure")).not.toBeNull();
+    expect(choixCabale(zone, "porcelaine")).toBeNull();
+    expect(texte(zone)).not.toContain("Autres cabales et bandes");
+  });
+
+  it("affiche les membres d'une cabale avec leur force, groupe et rang", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    onglet(zone, "cabales").click();
+    choixCabale(zone, "mercure").click();
+    expect(choixCabale(zone, "mercure").getAttribute("aria-pressed")).toBe("true");
+    expect(zone.querySelectorAll(".frc-detail .frc-perso")).toHaveLength(2);
+    const t = texte(zone.querySelector(".frc-detail") as HTMLElement);
+    expect(t).toContain("Mercure · 2 membres");
+    expect(t).toContain("Ordre d'Essai · Aube · Arété 3");
+    expect(t).toContain("Cercle d'Essai · Arété 3");
+  });
+
+  it("le crayon d'un membre ouvre le formulaire de sa force et enregistre via ecrireDocument", async () => {
+    const { zone, api } = monterCabales();
+    await attendre();
+    onglet(zone, "cabales").click();
+    choixCabale(zone, "mercure").click();
+    parLabel(zone, "Modifier Rémi Planète").click();
+    expect(zone.querySelector("form.frc-form")).not.toBeNull();
+    expect(champ(zone, "sous_groupe")).toBeNull(); // le Cercle n'a pas de maisons
+    bouton(zone, "Enregistrer").click();
+    zone.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await attendre();
+    expect(api.ecrireDocument).toHaveBeenCalledWith("occupants", "o5", expect.objectContaining({ nom: "Rémi Planète", cabale: "Mercure" }));
+    expect(api.deplacerOccupant).not.toHaveBeenCalled();
+  });
+
+  it("changer la cabale fait sortir le membre et une cabale vidée sans unité est désélectionnée", async () => {
+    const { zone, api, m, c } = monterCabales();
+    await attendre();
+    onglet(zone, "cabales").click();
+    choixCabale(zone, "porcelaine").click();
+    expect(zone.querySelectorAll(".frc-detail .frc-perso")).toHaveLength(1);
+    api.ecrireDocument.mockResolvedValueOnce({
+      ...c, version: 2, occupants: { ...c.occupants, o4: { ...c.occupants.o4, cabale: "" } },
+    });
+    parLabel(zone, "Modifier Ada Lignée").click();
+    saisir(champ(zone, "cabale"), "");
+    zone.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await attendre();
+    expect(m.campagne!.version).toBe(2);
+    expect(choixCabale(zone, "porcelaine")).toBeNull();
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("Choisis une cabale à gauche.");
+  });
+
+  it("sans cabale du tout : message d'invitation", async () => {
+    const { zone } = monterCabales(OCCUPANTS);
+    await attendre();
+    onglet(zone, "cabales").click();
+    expect(texte(zone)).toContain("Aucune cabale pour l'instant. Renseigne le champ Cabale d'un occupant.");
+  });
+});
+
+const UNITES_CABALES = {
+  version: 1, date_jeu: "2019-04-24",
+  unites: {
+    "r-mercure": { nom: "Rédempteurs de Mercure", groupe: "Rédempteurs", statut: "engage" as const, mission: "Montclar surveillance", retour: "2019-05-08", lieu: "19e arrondissement", membres: 5, arete: "3", ordre: 1 },
+    "r-saturne": { nom: "Rédempteurs de Saturne", groupe: "Rédempteurs", statut: "vide" as const, ordre: 2 },
+  },
+};
+
+describe("plan Forces : mission de l'unité", () => {
+  it("affiche statut, mission, retour, lieu, membres et Arété de l'unité rattachée", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "mercure").click();
+    const mission = zone.querySelector(".frc-detail .frc-mission") as HTMLElement;
+    expect(mission).not.toBeNull();
+    const t = texte(mission);
+    for (const s of ["Engagée", "Montclar surveillance", "2019-05-08", "19e arrondissement", "Membres 5", "Arété 3"]) expect(t).toContain(s);
+  });
+
+  it("bloc mission aussi dans l'onglet Cabales", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "cabales").click();
+    choixCabale(zone, "mercure").click();
+    expect(texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement)).toContain("Montclar surveillance");
+    choixCabale(zone, "porcelaine").click();
+    expect(zone.querySelector(".frc-detail .frc-mission")).toBeNull();
+  });
+
+  it("onglet Rédempteurs : la ligne de gauche d'une cabale rattachée montre le statut de l'unité", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(texte(choixCabale(zone, "mercure"))).toContain("Engagée");
+  });
+
+  it("la liste des cabales accorde « fiche » au singulier", async () => {
+    const { zone } = monterCabales({ ...OCCUPANTS_CABALES, o1: { ...OCCUPANTS.o1, cabale: "Porcelaine" } });
+    await attendre();
+    onglet(zone, "cabales").click();
+    const t = [...zone.querySelectorAll<HTMLElement>("[data-cabale-choix]")].map((b) => texte(b)).join(" | ");
+    expect(t).toMatch(/(^|\D)1 fiche ·/);
+    expect(t).not.toMatch(/(^|\D)1 fiches/);
+  });
+
+  it("unité de Rédempteurs sans membre : cabale vide avec sa mission", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(choixCabale(zone, "saturne")).not.toBeNull();
+    choixCabale(zone, "saturne").click();
+    expect(zone.querySelector(".frc-detail .frc-mission")).not.toBeNull();
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("0 membre");
+    expect(zone.querySelectorAll(".frc-detail .frc-perso")).toHaveLength(0);
+    const t = texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement);
+    expect(t).toContain("Vide");
+    expect(t).not.toContain("Mission");
+    expect(t).not.toContain("Retour");
+    const ajout = bouton(zone.querySelector(".frc-detail") as HTMLElement, "Ajouter un membre");
+    expect(ajout).toBeInstanceOf(HTMLButtonElement);
+    ajout.click();
+    expect(zone.querySelector("form.frc-form")).not.toBeNull();
+  });
+
+  it("une unité engagée dont le retour est passé s'affiche Disponible", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites({ ...UNITES_CABALES, unites: { ...UNITES_CABALES.unites, "r-mercure": { ...UNITES_CABALES.unites["r-mercure"], retour: "2019-04-20" } } });
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(texte(choixCabale(zone, "mercure"))).toContain("Disponible");
+    choixCabale(zone, "mercure").click();
+    expect(texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement)).toContain("Statut Disponible");
+  });
+
+  it("se rafraîchit quand les unités arrivent après l'ouverture", async () => {
+    const { zone, m } = monterCabales();
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "mercure").click();
+    expect(zone.querySelector(".frc-detail .frc-mission")).toBeNull();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    expect(texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement)).toContain("Montclar surveillance");
+  });
+});
+
+describe("plan Forces : étiquette de cabale", () => {
+  it("depuis le détail d'une force, l'étiquette ouvre la cabale dans l'onglet Cabales", async () => {
+    const { zone, m } = monterCabales();
+    await attendre();
+    bouton(zone, "Ordre d'Essai").click();
+    rang(zone, 3).click();
+    expect(rang(zone, 3).getAttribute("aria-expanded")).toBe("true");
+    parLabel(zone, "Voir la cabale Mercure").click();
+    expect(onglet(zone, "cabales").getAttribute("aria-selected")).toBe("true");
+    expect(choixCabale(zone, "mercure").getAttribute("aria-pressed")).toBe("true");
+    expect(zone.querySelectorAll(".frc-detail .frc-perso")).toHaveLength(2);
+    expect(m.campagne).not.toBeNull();
+  });
+
+  it("depuis l'onglet Rédempteurs, l'étiquette d'une cabale de Rédempteurs y reste", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "mercure").click();
+    parLabel(zone, "Voir la cabale Mercure").click();
+    expect(onglet(zone, "redempteurs").getAttribute("aria-selected")).toBe("true");
+    expect(choixCabale(zone, "mercure").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("un nom de cabale avec < et guillemets est échappé et retrouvé", async () => {
+    const nom = 'Les <"Cadets">';
+    const { zone } = monterCabales({ ...OCCUPANTS, o3: { ...OCCUPANTS.o3, cabale: nom } });
+    await attendre();
+    bouton(zone, "Ordre d'Essai").click();
+    rang(zone, 3).click();
+    expect(zone.getElementsByTagName('"cadets"')).toHaveLength(0);
+    expect(zone.innerHTML).not.toContain('<"Cadets">');
+    const b = [...zone.querySelectorAll<HTMLElement>("[data-cabale]")].find((x) => x.getAttribute("aria-label") === `Voir la cabale ${nom}`)!;
+    expect(b).toBeDefined();
+    expect(b.dataset.cabale).toBe("les <\"cadets\">");
+    b.click();
+    expect(onglet(zone, "cabales").getAttribute("aria-selected")).toBe("true");
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain(`${nom} · 1 membre`);
+  });
+});
+
+describe("plan Forces : ajouter un membre à une cabale", () => {
+  const ouvrirAjout = async () => {
+    const r = monterCabales();
+    await attendre();
+    onglet(r.zone, "redempteurs").click();
+    choixCabale(r.zone, "mercure").click();
+    bouton(r.zone, "Ajouter un membre").click();
+    return r;
+  };
+
+  it("le formulaire d'ajout demande la force, puis la maison, puis le rang", async () => {
+    const { zone } = await ouvrirAjout();
+    const force = champ<HTMLSelectElement>(zone, "force");
+    expect(force).not.toBeNull();
+    expect(champ(zone, "nature").value).toBe("redempteur");
+    expect(champ(zone, "cabale").value).toBe("Mercure");
+    expect(champ(zone, "sous_groupe")).toBeNull();
+    expect(champ(zone, "rang")).toBeNull();
+    expect(zone.querySelectorAll("select[data-champ=force] optgroup").length).toBe(2);
+    saisir(force, "ordre");
+    expect(champ(zone, "sous_groupe")).not.toBeNull();
+    expect(champ(zone, "rang").getAttribute("min")).toBe("3");
+    expect(document.activeElement).toBe(champ(zone, "force"));
+    expect(champ<HTMLSelectElement>(zone, "force").value).toBe("ordre");
+  });
+
+  it("dans l'onglet Cabales, la nature par défaut est PNJ", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    onglet(zone, "cabales").click();
+    choixCabale(zone, "porcelaine").click();
+    bouton(zone, "Ajouter un membre").click();
+    expect(champ(zone, "nature").value).toBe("pnj");
+    expect(champ(zone, "cabale").value).toBe("Porcelaine");
+  });
+
+  it("enregistre par placerOccupant dans la force choisie, en promotion", async () => {
+    const { zone, api } = await ouvrirAjout();
+    saisir(champ(zone, "force"), "ordre");
+    saisir(champ(zone, "sous_groupe"), "Aube");
+    saisir(champ(zone, "rang"), "3");
+    saisir(champ(zone, "nom"), "Nouvel Arrivant");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(
+      { force: "ordre", sous_groupe: "Aube", rang: 3, nom: "Nouvel Arrivant", nature: "redempteur", role: "", cabale: "Mercure", note: "" },
+      "promotion",
+    );
+  });
+
+  it("sans force choisie : message, aucun appel", async () => {
+    const { zone, api } = await ouvrirAjout();
+    zone.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await attendre();
+    expect(statut(zone)).toContain("Choisis une force.");
+    expect(api.placerOccupant).not.toHaveBeenCalled();
+  });
+
+  it("la case « place en plus » est toujours proposée à l'ajout, même au rang de base", async () => {
+    const { zone, api } = await ouvrirAjout();
+    saisir(champ(zone, "force"), "cercle");
+    const l = zone.querySelector<HTMLElement>("[data-en-plus]")!;
+    expect(l.hidden).toBe(false);
+    saisir(champ(zone, "rang"), "4");
+    expect(l.hidden).toBe(false);
+    saisir(champ(zone, "rang"), "3");
+    expect(l.hidden).toBe(false);
+    const c = champ<HTMLInputElement>(zone, "en_plus");
+    c.checked = true;
+    c.dispatchEvent(new Event("change", { bubbles: true }));
+    saisir(champ(zone, "nom"), "Surnombre");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "cercle", rang: 3, nom: "Surnombre" }), "en_plus");
+  });
+
+  it("la maison précède le rang dans le formulaire", async () => {
+    const { zone } = await ouvrirAjout();
+    saisir(champ(zone, "force"), "ordre");
+    const ordre = [...zone.querySelectorAll("[data-champ]")].map((e) => (e as HTMLElement).dataset.champ);
+    expect(ordre.indexOf("sous_groupe")).toBeGreaterThan(-1);
+    expect(ordre.indexOf("sous_groupe")).toBeLessThan(ordre.indexOf("rang"));
+  });
+
+  it("dans une cabale vide, le membre reçoit le nom de l'unité comme cabale", async () => {
+    const { zone, m, api } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "saturne").click();
+    bouton(zone, "Ajouter un membre").click();
+    saisir(champ(zone, "force"), "cercle");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "cercle", cabale: "Saturne", nature: "redempteur" }), "promotion");
+  });
+});

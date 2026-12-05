@@ -6,10 +6,12 @@ import { defautApi, ErreurServeur, type Api } from "../api";
 import {
   barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, nomRang, normaliser, placesDe, type Case, type Fiches,
 } from "../domaine/forces";
+import { STATUTS_UNITE, statutEffectif } from "../domaine/reserve";
+import { cabales, pourOnglet, resumeForces, type Cabale } from "../domaine/cabales";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, estChamp, rendreFocus } from "../outils";
 import { creerReport } from "../outils/report";
-import type { Force, NatureOccupant, NoteComplete, Occupant, Personnage } from "../types";
+import type { NatureOccupant, NoteComplete, Occupant, Personnage } from "../types";
 import { htmlNote } from "./note-vault";
 import { appelTauri, type Appel } from "./vault";
 import "./vault.css";
@@ -21,6 +23,8 @@ interface Brouillon {
   /** "o:<id>", "a:<rang>" ou "p:<chemin>" : où le formulaire s'affiche. */
   cle: string;
   id: string;
+  /** La force de l'occupant modifié, ou celle choisie à l'ajout. */
+  force: string;
   nom: string;
   role: string;
   nature: NatureOccupant;
@@ -51,6 +55,8 @@ export function ouvrirForces(
 ): () => void {
   let groupe: string | null = null;
   let forceId: string | null = null;
+  let vue: "cabales" | "redempteurs" | null = null; // null = un groupe de forces
+  let cabaleCle: string | null = null;
   let sg: string | null = null; // maison choisie ; null = toute la force
   let rangOuvert: number | null = null;
   let brouillon: Brouillon | null = null;
@@ -88,7 +94,51 @@ export function ouvrirForces(
 
   const rendreOnglets = (groupes: string[]) => {
     onglets.innerHTML = groupes.map((g) =>
-      `<button type="button" role="tab" data-groupe="${esc(g)}" aria-selected="${g === groupe}">${esc(g)}</button>`).join("");
+      `<button type="button" role="tab" data-groupe="${esc(g)}" aria-selected="${vue === null && g === groupe}">${esc(g)}</button>`).join("")
+      + (["cabales", "redempteurs"] as const).map((v) =>
+        `<button type="button" role="tab" data-onglet="${v}" aria-selected="${vue === v}">${v === "cabales" ? "Cabales" : "Rédempteurs"}</button>`).join("");
+  };
+
+  const lesCabales = (): Cabale[] => (vue && m.campagne ? cabales(m.campagne, m.unites?.unites ?? null) : []);
+  const uniteDe = (k: Cabale) => (k.uniteId ? m.unites?.unites[k.uniteId] : undefined);
+  const statutUnite = (k: Cabale) => {
+    const u = uniteDe(k);
+    return u ? STATUTS_UNITE[statutEffectif(u, m.campagne!.date_jeu)] : "";
+  };
+  const blocMission = (k: Cabale) => {
+    const u = uniteDe(k);
+    if (!u) return "";
+    const ligne = (libelle: string, v: string | number | undefined) =>
+      v === undefined || v === "" ? "" : `<li><span class="doux">${libelle}</span> ${esc(String(v))}</li>`;
+    return `<div class="frc-mission"><ul>
+      ${ligne("Statut", statutUnite(k))}
+      ${ligne("Mission", u.mission)}
+      ${ligne("Retour", u.retour)}
+      ${ligne("Lieu", u.lieu)}
+      ${ligne("Membres", u.membres)}
+      ${ligne("Arété", u.arete)}
+    </ul></div>`;
+  };
+  const nMembres = (n: number) => `${n} ${n > 1 ? "membres" : "membre"}`;
+
+  const rendreEnsembleCabales = () => {
+    const c = m.campagne!;
+    const { redempteurs, autres } = pourOnglet(lesCabales(), vue!);
+    const ligne = (k: Cabale) => {
+      const fichesN = k.membres.filter(([, o]) => o.note).length;
+      const sansNom = k.membres.filter(([, o]) => !o.nom.trim()).length;
+      return `<button type="button" class="frc-barre frc-cabale" data-cabale-choix="${esc(k.cle)}" aria-pressed="${k.cle === cabaleCle}">
+        <span class="frc-nom">${esc(k.nom)}</span>
+        ${vue === "redempteurs" && statutUnite(k) ? `<span class="frc-statut-unite">${esc(statutUnite(k))}</span>` : ""}
+        <span class="frc-segments doux">${esc(resumeForces(k.membres, c.forces))}</span>
+        <span class="frc-chiffres">${nMembres(k.membres.length)}<br><small>${fichesN} ${fichesN > 1 ? "fiches" : "fiche"} · ${sansNom} sans nom</small></span>
+      </button>`;
+    };
+    const titre = vue === "cabales" ? "Cabales" : "Rédempteurs";
+    const section = (intertitre: string, l: Cabale[]) => (l.length ? `<h3>${intertitre}</h3>${l.map(ligne).join("")}` : "");
+    ensemble.innerHTML = `<h2>${titre}</h2>` + (redempteurs.length + autres.length
+      ? (vue === "cabales" ? section("Rédempteurs", redempteurs) + section("Autres cabales et bandes", autres) : redempteurs.map(ligne).join(""))
+      : `<p class="doux">Aucune cabale pour l'instant. Renseigne le champ Cabale d'un occupant.</p>`);
   };
 
   const rendreEnsemble = () => {
@@ -118,13 +168,31 @@ export function ouvrirForces(
       `<option value="${esc(p.chemin)}"${p.chemin === b.note ? " selected" : ""}>${esc(p.titre)}</option>`).join("");
   };
 
-  const formulaire = (b: Brouillon, f: Force) => {
+  const formulaire = (b: Brouillon) => {
+    const f = m.campagne?.forces[b.force];
+    const ajoutMembre = b.cle.startsWith("m:"); // ajout depuis une cabale : la force reste à choisir
+    if (!f && !ajoutMembre) return "";
     const texte = (k: "nom" | "role" | "cabale", l: string) =>
       `<label>${l} <input type="text" data-champ="${k}" value="${esc(b[k])}" maxlength="120"></label>`;
-    const enPlus = Number(b.rang) > f.rang_base;
+    const enPlus = ajoutMembre || (f ? Number(b.rang) > f.rang_base : false);
     // une force qui nomme ses rangs les propose par leur nom, du plus puissant au moins puissant
-    const nommes = Object.keys(f.noms_rangs ?? {}).map(Number).sort((x, y) => y - x);
+    const nommes = Object.keys(f?.noms_rangs ?? {}).map(Number).sort((x, y) => y - x);
+    const choixForce = () => {
+      const groupes = new Map<string, [string, string][]>();
+      for (const [id, x] of Object.entries(m.campagne?.forces ?? {}).sort((p, q) => p[1].ordre - q[1].ordre)) {
+        groupes.set(x.groupe, [...(groupes.get(x.groupe) ?? []), [id, x.nom]]);
+      }
+      return `<label>Force <select data-champ="force"><option value="">— choisir —</option>${[...groupes].map(([g, l]) =>
+        `<optgroup label="${esc(g)}">${l.map(([id, nom]) => `<option value="${esc(id)}"${id === b.force ? " selected" : ""}>${esc(nom)}</option>`).join("")}</optgroup>`).join("")}</select></label>`;
+    };
+    const rangEtMaison = !f ? "" : `${f.sous_groupes.length ? `<label>${mots(f).sousGroupe === "maison" ? "Maison" : "Groupe"} <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
+        `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
+      <label>Rang ${nommes.length
+        ? `<select data-champ="rang">${nommes.map((r) => `<option value="${r}"${String(r) === b.rang ? " selected" : ""}>${esc(nomRang(f, r))}</option>`).join("")}</select>`
+        : `<input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1">`}</label>
+      ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}`;
     return `<form class="frc-form" data-form="${esc(b.cle)}">
+      ${ajoutMembre ? choixForce() : ""}
       ${texte("nom", "Nom")}${texte("role", "Rôle")}
       <label>Nature <select data-champ="nature">${NATURES.map(([v, l]) => `<option value="${v}"${v === b.nature ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       ${texte("cabale", "Cabale")}
@@ -132,22 +200,21 @@ export function ouvrirForces(
         ? `<input type="search" data-champ="recherche" value="${esc(b.recherche)}" placeholder="Filtrer les fiches" aria-label="Filtrer les fiches">
            <select data-champ="note" aria-label="Fiche liée">${optionsFiches(b)}</select>`
         : vaultAbsente()}</label>
-      <label>Rang ${nommes.length
-        ? `<select data-champ="rang">${nommes.map((r) => `<option value="${r}"${String(r) === b.rang ? " selected" : ""}>${esc(nomRang(f, r))}</option>`).join("")}</select>`
-        : `<input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1">`}</label>
-      ${f.sous_groupes.length ? `<label>${mots(f).sousGroupe === "maison" ? "Maison" : "Groupe"} <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
-        `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
-      ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}
+      ${rangEtMaison}
       <div class="frc-actions"><button type="submit">Enregistrer</button><button type="button" data-annuler>Annuler</button></div>
     </form>`;
   };
 
-  const ligneOccupant = (id: string, o: Occupant, f: Force, tout: boolean, fs: Fiches) => {
+  const ligneOccupant = (id: string, o: Occupant, tout: boolean, fs: Fiches, origine = "") => {
     const e = etatPion(o, fs);
     const nom = esc(nomDe(o));
     const marque = o.nature === "pj" ? "PJ" : o.nature === "redempteur" ? "Rédempteur"
       : e === "afaire" ? "fiche à créer" : e === "introuvable" ? "fiche introuvable" : "";
-    const tags = [tout ? o.sous_groupe : "", o.role, o.cabale, marque].filter(Boolean).map(esc).join(" · ");
+    const etiquetteCabale = o.cabale
+      ? `<button type="button" class="frc-cabale" data-cabale="${esc(normaliser(o.cabale))}" aria-label="Voir la cabale ${esc(o.cabale)}">${esc(o.cabale)}</button>`
+      : "";
+    const tags = [origine, tout ? o.sous_groupe : "", o.role].filter(Boolean).map(esc)
+      .concat(etiquetteCabale || [], marque ? esc(marque) : []).join(" · ");
     return `<li class="frc-perso">
       <div class="frc-perso-tete">${o.note && e === "fiche"
         ? `<a href="#" class="frc-lien" data-fiche="${esc(o.note)}" data-oid="${esc(id)}">${nom} ↗</a>`
@@ -155,8 +222,27 @@ export function ouvrirForces(
         <span class="frc-tag">${tags}</span>
         <span class="frc-boutons"><button type="button" class="petit" data-modifier="${esc(id)}" aria-label="Modifier ${nom}">✎</button><button type="button" class="petit" data-retirer="${esc(id)}" aria-label="Retirer ${nom}">Retirer</button></span></div>
       ${retrait === id ? `<div class="frc-retrait"><button type="button" class="petit" data-liberer="${esc(id)}">La place redevient libre</button><button type="button" class="petit" data-supprimer="${esc(id)}">Une place en moins</button><button type="button" class="petit" data-annuler-retrait>Annuler</button></div>` : ""}
-      ${brouillon?.cle === `o:${id}` ? formulaire(brouillon, f) : ""}
+      ${brouillon?.cle === `o:${id}` ? formulaire(brouillon) : ""}
     </li>`;
+  };
+
+  const rendreDetailCabale = () => {
+    const c = m.campagne!;
+    const k = lesCabales().find((x) => x.cle === cabaleCle);
+    if (!k) {
+      detail.innerHTML = `<p class="doux frc-vide">Choisis une cabale à gauche.</p>`;
+      return;
+    }
+    const fs = fiches();
+    const origine = (o: Occupant) => {
+      const f = c.forces[o.force];
+      return [f.nom, o.sous_groupe, nomRang(f, o.rang)].filter(Boolean).join(" · ");
+    };
+    detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(k.nom)} · ${nMembres(k.membres.length)}</h2></div>
+      ${blocMission(k)}
+      <ul class="frc-personnes">${k.membres.map(([id, o]) => ligneOccupant(id, o, false, fs, origine(o))).join("")}</ul>
+      <p><button type="button" class="petit" data-ajouter-membre>Ajouter un membre</button></p>
+      ${brouillon?.cle === `m:${k.cle}` ? formulaire(brouillon) : ""}`;
   };
 
   const rendreDetail = () => {
@@ -230,12 +316,12 @@ export function ouvrirForces(
     if (kOuvert) {
       const libres = pionsDe(kOuvert).libres;
       liste = `<h3>${rangDe(kOuvert.rang)}</h3>
-        <ul class="frc-personnes">${tries(kOuvert).map(([id, o]) => ligneOccupant(id, o, f, tout, fs)).join("")}</ul>
+        <ul class="frc-personnes">${tries(kOuvert).map(([id, o]) => ligneOccupant(id, o, tout, fs)).join("")}</ul>
         ${libres ? `<div class="frc-libres"><span>${libres} ${libres > 1 ? "places libres" : "place libre"}${sg ? ` chez ${esc(sg)}` : ""}</span>
           ${tout ? `<span class="frc-avis">Choisis ${mot.unSousGroupe} pour demander une fiche ou ajouter un nom</span>`
             : `<button type="button" class="petit" data-demande>Demander une fiche à Claude</button>
           <button type="button" class="petit" data-ajouter="${kOuvert.rang}">Ajouter un nom</button>`}</div>` : ""}
-        ${brouillon?.cle === `a:${kOuvert.rang}` ? formulaire(brouillon, f) : ""}`;
+        ${brouillon?.cle === `a:${kOuvert.rang}` ? formulaire(brouillon) : ""}`;
     }
 
     const cands = personnages && vault === "ok" ? candidats(personnages, c, fid) : [];
@@ -244,7 +330,7 @@ export function ouvrirForces(
       ${nonPlaces && vault === "ok" ? (cands.length ? `<ul>${cands.map(({ personnage: p, rapprochement: r }) => `<li class="frc-candidat">
           <span>${esc(p.titre)}</span><span class="doux">${rangDe(r.rang)}${r.sous_groupe ? ` · ${esc(r.sous_groupe)}` : aMaisons ? ` · ${mot.sousGroupe} à choisir` : ""}</span>
           <button type="button" class="petit" data-placer="${esc(p.chemin)}" aria-label="Placer ${esc(p.titre)}">Placer</button>
-          ${brouillon?.cle === `p:${p.chemin}` ? formulaire(brouillon, f) : ""}</li>`).join("")}</ul>`
+          ${brouillon?.cle === `p:${p.chemin}` ? formulaire(brouillon) : ""}</li>`).join("")}</ul>`
         : `<p class="doux">Aucune fiche à placer.</p>`) : ""}</div>`;
 
     detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(f.nom)}${sg ? ` · ${esc(sg)}` : ""}</h2>
@@ -264,7 +350,7 @@ export function ouvrirForces(
 
   const rendre = () => {
     const c = m.campagne;
-    vu = [c?.version ?? null, m.erreur];
+    vu = [c?.version ?? null, m.unites?.version ?? null, m.erreur];
     modifie = false;
     report.oublier();
     if (!c) {
@@ -281,7 +367,11 @@ export function ouvrirForces(
     if (brouillon?.mode === "modifier" && !c.occupants[brouillon.id]) brouillon = null;
     if (retrait && !c.occupants[retrait]) retrait = null;
     rendreOnglets(groupes);
-    if (groupe === null) {
+    if (vue !== null) {
+      if (cabaleCle && !lesCabales().some((k) => k.cle === cabaleCle)) cabaleCle = null;
+      rendreEnsembleCabales();
+      rendreDetailCabale();
+    } else if (groupe === null) {
       ensemble.innerHTML = `<p class="doux">Aucune force pour l'instant.</p>`;
       detail.innerHTML = "";
     } else {
@@ -299,7 +389,7 @@ export function ouvrirForces(
   const report = creerReport(zone, () => rendre(), saisieEnCours);
 
   const surMagasin = () => {
-    const maintenant = [m.campagne?.version ?? null, m.erreur];
+    const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.erreur];
     if (!maintenant.every((v, i) => v === vu[i])) report.demander();
   };
 
@@ -364,9 +454,9 @@ export function ouvrirForces(
 
   const enregistrer = (b: Brouillon) => {
     const c = m.campagne;
-    const f = forceId ? c?.forces[forceId] : undefined;
-    if (!c || !f || !forceId) return;
-    const fid = forceId;
+    const f = c?.forces[b.force];
+    if (!c) return;
+    if (!f) return b.cle.startsWith("m:") ? dire("Choisis une force.") : undefined;
     const rang = Number(b.rang);
     if (b.rang.trim() === "" || !Number.isInteger(rang)) return dire("Rang invalide.");
     const sous_groupe = f.sous_groupes.length ? b.sous_groupe : "";
@@ -379,15 +469,15 @@ export function ouvrirForces(
         m.appliquer(await api.ecrireDocument("occupants", b.id, { ...o, ...champs }));
         if (rang !== o.rang || sous_groupe !== o.sous_groupe) m.appliquer(await api.deplacerOccupant(b.id, rang, sous_groupe));
       } else {
-        const mode = b.en_plus && rang > f.rang_base ? "en_plus" : "promotion";
-        m.appliquer((await api.placerOccupant({ force: fid, sous_groupe, rang, ...champs }, mode)).campagne);
+        const mode = b.en_plus && (b.cle.startsWith("m:") || rang > f.rang_base) ? "en_plus" : "promotion";
+        m.appliquer((await api.placerOccupant({ force: b.force, sous_groupe, rang, ...champs }, mode)).campagne);
       }
       brouillon = null;
     });
   };
 
   const nouveauBrouillon = (mode: Brouillon["mode"], cle: string, champs: Partial<Brouillon>): Brouillon => ({
-    mode, cle, id: "", nom: "", role: "", nature: "pnj", cabale: "", note: "", rang: "", sous_groupe: "", en_plus: false, recherche: "", ...champs,
+    mode, cle, id: "", force: "", nom: "", role: "", nature: "pnj", cabale: "", note: "", rang: "", sous_groupe: "", en_plus: false, recherche: "", ...champs,
   });
 
   // ---------- événements ----------
@@ -414,7 +504,15 @@ export function ouvrirForces(
     const choix = () => { rangOuvert = null; brouillon = null; retrait = null; };
     if (d.relire !== undefined) return void chargerVault();
     if (d.fermer !== undefined) return fermerFiche();
-    if (d.groupe !== undefined) { groupe = d.groupe; forceId = null; sg = null; choix(); }
+    if (d.groupe !== undefined) { vue = null; groupe = d.groupe; forceId = null; sg = null; choix(); }
+    else if (d.onglet !== undefined) { vue = d.onglet as "cabales" | "redempteurs"; cabaleCle = null; choix(); }
+    else if (d.cabaleChoix !== undefined) { cabaleCle = d.cabaleChoix; choix(); }
+    else if (d.cabale !== undefined) {
+      const k = c ? cabales(c, m.unites?.unites ?? null).find((x) => x.cle === d.cabale) : undefined;
+      vue = vue === "redempteurs" && k?.redempteurs ? "redempteurs" : "cabales";
+      cabaleCle = d.cabale;
+      choix();
+    }
     else if (d.force !== undefined) { forceId = d.force; sg = null; choix(); }
     else if (d.tout !== undefined) { sg = null; choix(); }
     else if (d.sg !== undefined) { sg = d.sg; choix(); }
@@ -440,17 +538,21 @@ export function ouvrirForces(
       const o = c?.occupants[d.modifier];
       if (!o) return;
       brouillon = nouveauBrouillon("modifier", `o:${d.modifier}`, {
-        id: d.modifier, nom: o.nom, role: o.role, nature: o.nature, cabale: o.cabale, note: o.note, rang: String(o.rang), sous_groupe: o.sous_groupe,
+        id: d.modifier, force: o.force, nom: o.nom, role: o.role, nature: o.nature, cabale: o.cabale, note: o.note, rang: String(o.rang), sous_groupe: o.sous_groupe,
       });
       retrait = null;
+    } else if (d.ajouterMembre !== undefined) {
+      const k = lesCabales().find((x) => x.cle === cabaleCle);
+      if (!k) return;
+      brouillon = nouveauBrouillon("ajouter", `m:${k.cle}`, { cabale: k.nom, nature: vue === "redempteurs" ? "redempteur" : "pnj" });
     } else if (d.ajouter !== undefined) {
-      brouillon = nouveauBrouillon("ajouter", `a:${d.ajouter}`, { rang: d.ajouter, sous_groupe: sg ?? "" });
+      brouillon = nouveauBrouillon("ajouter", `a:${d.ajouter}`, { force: forceId ?? "", rang: d.ajouter, sous_groupe: sg ?? "" });
     } else if (d.placer !== undefined && c && forceId) {
       const k = candidats(personnages ?? [], c, forceId).find((x) => x.personnage.chemin === d.placer);
       if (!k) return;
       const p = k.personnage;
       brouillon = nouveauBrouillon("placer", `p:${p.chemin}`, {
-        nom: p.titre, role: p.role, cabale: p.cabale, note: p.chemin, rang: String(k.rapprochement.rang), sous_groupe: k.rapprochement.sous_groupe ?? "",
+        force: forceId, nom: p.titre, role: p.role, cabale: p.cabale, note: p.chemin, rang: String(k.rapprochement.rang), sous_groupe: k.rapprochement.sous_groupe ?? "",
       });
     } else return;
     rendre();
@@ -472,8 +574,24 @@ export function ouvrirForces(
     return true;
   };
 
+  /** Choisir une force refait seulement le formulaire (un rendu complet perdrait la saisie), puis rend le focus au choix de force. */
+  const changerForce = (el: HTMLElement) => {
+    const b = brouillon;
+    const forme = el.closest("form.frc-form");
+    if (!b || !forme || el.dataset.champ !== "force" || b.force === (el as HTMLSelectElement).value) return;
+    b.force = (el as HTMLSelectElement).value;
+    b.rang = b.force ? String(m.campagne?.forces[b.force]?.rang_base ?? "") : "";
+    b.sous_groupe = "";
+    b.en_plus = false;
+    const neuf = document.createElement("div");
+    neuf.innerHTML = formulaire(b);
+    forme.replaceWith(...neuf.children);
+    zone.querySelector<HTMLSelectElement>("select[data-champ=force]")?.focus();
+  };
+
   const surSaisie = (e: Event) => {
     const el = e.target as HTMLElement;
+    changerForce(el);
     if (!lireChamp(el)) return;
     modifie = true;
     if (el.dataset.champ === "recherche" && brouillon) {
@@ -482,13 +600,14 @@ export function ouvrirForces(
     }
     if (el.dataset.champ === "rang" && brouillon) {
       // La case « place en plus » suit le rang sans refaire le formulaire (un rendu au blur perdrait le clic sur Enregistrer).
-      const f = forceId ? m.campagne?.forces[forceId] : undefined;
+      const f = m.campagne?.forces[brouillon.force];
       const l = zone.querySelector<HTMLElement>("[data-en-plus]");
-      if (l && f) l.hidden = !(Number(brouillon.rang) > f.rang_base);
+      if (l && f) l.hidden = !(brouillon.cle.startsWith("m:") || Number(brouillon.rang) > f.rang_base);
     }
   };
 
   const surChangement = (e: Event) => {
+    changerForce(e.target as HTMLElement);
     lireChamp(e.target as HTMLElement);
   };
 
