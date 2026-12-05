@@ -40,6 +40,7 @@
 
 - **Fronts that heat up.** Each threat carries a gauge from cold to full. It rises as the in-game date moves forward, drops when a decision or a triggered omen answers it, and never fires on its own.
 - **A map that follows the table.** Twenty districts, eighty quarters, the Seine, La Défense and 25 real landmarks, on a full-screen map with floating tools and a legend grouped by side. The server works out which side holds each district from its quarters; a tie is hatched, listed under « À trancher », and asked again whenever a new tie appears. A sheet opens next to the click, can be dragged and folded, and the « Aperçu joueurs » mode shows only what the players know.
+- **Cabals across forces.** The Forces view has « Cabales » and « Rédempteurs » tabs that group characters by cabal or gang whatever their faction, with each member's origin and rank, the linked unit's mission, and the same editing as the base view. Clicking a cabal tag anywhere opens it.
 - **Nine views, one keystroke each.** Fronts, Décisions, Factions, Réserve, Carte, Vault, Crises, Forces, Coffre. Keys `1` to `9` open a view, `0` or `Esc` goes home.
 - **Your Obsidian vault, searchable.** The Vault view searches campaign notes and renders them next to the result list.
 - **One source of truth.** A single JSON file behind a local server, with a file lock, atomic writes and dated backups. The same data is served over HTTP and as MCP tools.
