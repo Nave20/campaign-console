@@ -107,3 +107,7 @@
 :root:not([data-animation="aucune"]) .frc-fenetre { animation: frc-apparait var(--duree) ease-out; }
 :root:not([data-animation="aucune"]) .frc-barre, :root:not([data-animation="aucune"]) .frc-marche { transition: background 0.2s; }
 @keyframes frc-apparait { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Onglets Cabales et Rédempteurs */
+.frc-ensemble h3 { margin: 10px 0 4px; font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
+.frc-cabale .frc-segments { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); }
