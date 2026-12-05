@@ -728,6 +728,15 @@ describe("plan Forces : mission de l'unité", () => {
     expect(texte(choixCabale(zone, "mercure"))).toContain("Engagée");
   });
 
+  it("la liste des cabales accorde « fiche » au singulier", async () => {
+    const { zone } = monterCabales({ ...OCCUPANTS_CABALES, o1: { ...OCCUPANTS.o1, cabale: "Porcelaine" } });
+    await attendre();
+    onglet(zone, "cabales").click();
+    const t = [...zone.querySelectorAll<HTMLElement>("[data-cabale-choix]")].map((b) => texte(b)).join(" | ");
+    expect(t).toMatch(/(^|\D)1 fiche ·/);
+    expect(t).not.toMatch(/(^|\D)1 fiches/);
+  });
+
   it("unité de Rédempteurs sans membre : cabale vide avec sa mission", async () => {
     const { zone, m } = monterCabales();
     m.appliquerUnites(UNITES_CABALES);
@@ -742,7 +751,10 @@ describe("plan Forces : mission de l'unité", () => {
     expect(t).toContain("Vide");
     expect(t).not.toContain("Mission");
     expect(t).not.toContain("Retour");
-    expect(bouton(zone.querySelector(".frc-detail") as HTMLElement, "Ajouter un membre")).toBeDefined();
+    const ajout = bouton(zone.querySelector(".frc-detail") as HTMLElement, "Ajouter un membre");
+    expect(ajout).toBeInstanceOf(HTMLButtonElement);
+    ajout.click();
+    expect(zone.querySelector("form.frc-form")).not.toBeNull();
   });
 
   it("une unité engagée dont le retour est passé s'affiche Disponible", async () => {
@@ -866,13 +878,30 @@ describe("plan Forces : ajouter un membre à une cabale", () => {
     expect(api.placerOccupant).not.toHaveBeenCalled();
   });
 
-  it("la case « place en plus » suit le rang une fois la force choisie", async () => {
-    const { zone } = await ouvrirAjout();
+  it("la case « place en plus » est toujours proposée à l'ajout, même au rang de base", async () => {
+    const { zone, api } = await ouvrirAjout();
     saisir(champ(zone, "force"), "cercle");
     const l = zone.querySelector<HTMLElement>("[data-en-plus]")!;
-    expect(l.hidden).toBe(true);
+    expect(l.hidden).toBe(false);
     saisir(champ(zone, "rang"), "4");
     expect(l.hidden).toBe(false);
+    saisir(champ(zone, "rang"), "3");
+    expect(l.hidden).toBe(false);
+    const c = champ<HTMLInputElement>(zone, "en_plus");
+    c.checked = true;
+    c.dispatchEvent(new Event("change", { bubbles: true }));
+    saisir(champ(zone, "nom"), "Surnombre");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "cercle", rang: 3, nom: "Surnombre" }), "en_plus");
+  });
+
+  it("la maison précède le rang dans le formulaire", async () => {
+    const { zone } = await ouvrirAjout();
+    saisir(champ(zone, "force"), "ordre");
+    const ordre = [...zone.querySelectorAll("[data-champ]")].map((e) => (e as HTMLElement).dataset.champ);
+    expect(ordre.indexOf("sous_groupe")).toBeGreaterThan(-1);
+    expect(ordre.indexOf("sous_groupe")).toBeLessThan(ordre.indexOf("rang"));
   });
 
   it("dans une cabale vide, le membre reçoit le nom de l'unité comme cabale", async () => {

@@ -103,7 +103,7 @@ export function ouvrirForces(
   const uniteDe = (k: Cabale) => (k.uniteId ? m.unites?.unites[k.uniteId] : undefined);
   const statutUnite = (k: Cabale) => {
     const u = uniteDe(k);
-    return u ? STATUTS_UNITE[statutEffectif(u, m.unites!.date_jeu)] : "";
+    return u ? STATUTS_UNITE[statutEffectif(u, m.campagne!.date_jeu)] : "";
   };
   const blocMission = (k: Cabale) => {
     const u = uniteDe(k);
@@ -131,7 +131,7 @@ export function ouvrirForces(
         <span class="frc-nom">${esc(k.nom)}</span>
         ${vue === "redempteurs" && statutUnite(k) ? `<span class="frc-statut-unite">${esc(statutUnite(k))}</span>` : ""}
         <span class="frc-segments doux">${esc(resumeForces(k.membres, c.forces))}</span>
-        <span class="frc-chiffres">${nMembres(k.membres.length)}<br><small>${fichesN} fiches · ${sansNom} sans nom</small></span>
+        <span class="frc-chiffres">${nMembres(k.membres.length)}<br><small>${fichesN} ${fichesN > 1 ? "fiches" : "fiche"} · ${sansNom} sans nom</small></span>
       </button>`;
     };
     const titre = vue === "cabales" ? "Cabales" : "Rédempteurs";
@@ -174,7 +174,7 @@ export function ouvrirForces(
     if (!f && !ajoutMembre) return "";
     const texte = (k: "nom" | "role" | "cabale", l: string) =>
       `<label>${l} <input type="text" data-champ="${k}" value="${esc(b[k])}" maxlength="120"></label>`;
-    const enPlus = f ? Number(b.rang) > f.rang_base : false;
+    const enPlus = ajoutMembre || (f ? Number(b.rang) > f.rang_base : false);
     // une force qui nomme ses rangs les propose par leur nom, du plus puissant au moins puissant
     const nommes = Object.keys(f?.noms_rangs ?? {}).map(Number).sort((x, y) => y - x);
     const choixForce = () => {
@@ -185,11 +185,11 @@ export function ouvrirForces(
       return `<label>Force <select data-champ="force"><option value="">— choisir —</option>${[...groupes].map(([g, l]) =>
         `<optgroup label="${esc(g)}">${l.map(([id, nom]) => `<option value="${esc(id)}"${id === b.force ? " selected" : ""}>${esc(nom)}</option>`).join("")}</optgroup>`).join("")}</select></label>`;
     };
-    const rangEtMaison = !f ? "" : `<label>Rang ${nommes.length
+    const rangEtMaison = !f ? "" : `${f.sous_groupes.length ? `<label>${mots(f).sousGroupe === "maison" ? "Maison" : "Groupe"} <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
+        `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
+      <label>Rang ${nommes.length
         ? `<select data-champ="rang">${nommes.map((r) => `<option value="${r}"${String(r) === b.rang ? " selected" : ""}>${esc(nomRang(f, r))}</option>`).join("")}</select>`
         : `<input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1">`}</label>
-      ${f.sous_groupes.length ? `<label>${mots(f).sousGroupe === "maison" ? "Maison" : "Groupe"} <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
-        `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
       ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}`;
     return `<form class="frc-form" data-form="${esc(b.cle)}">
       ${ajoutMembre ? choixForce() : ""}
@@ -469,7 +469,7 @@ export function ouvrirForces(
         m.appliquer(await api.ecrireDocument("occupants", b.id, { ...o, ...champs }));
         if (rang !== o.rang || sous_groupe !== o.sous_groupe) m.appliquer(await api.deplacerOccupant(b.id, rang, sous_groupe));
       } else {
-        const mode = b.en_plus && rang > f.rang_base ? "en_plus" : "promotion";
+        const mode = b.en_plus && (b.cle.startsWith("m:") || rang > f.rang_base) ? "en_plus" : "promotion";
         m.appliquer((await api.placerOccupant({ force: b.force, sous_groupe, rang, ...champs }, mode)).campagne);
       }
       brouillon = null;
@@ -602,7 +602,7 @@ export function ouvrirForces(
       // La case « place en plus » suit le rang sans refaire le formulaire (un rendu au blur perdrait le clic sur Enregistrer).
       const f = m.campagne?.forces[brouillon.force];
       const l = zone.querySelector<HTMLElement>("[data-en-plus]");
-      if (l && f) l.hidden = !(Number(brouillon.rang) > f.rang_base);
+      if (l && f) l.hidden = !(brouillon.cle.startsWith("m:") || Number(brouillon.rang) > f.rang_base);
     }
   };
 
