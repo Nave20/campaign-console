@@ -199,7 +199,11 @@ export function ouvrirForces(
     const nom = esc(nomDe(o));
     const marque = o.nature === "pj" ? "PJ" : o.nature === "redempteur" ? "Rédempteur"
       : e === "afaire" ? "fiche à créer" : e === "introuvable" ? "fiche introuvable" : "";
-    const tags = [origine, tout ? o.sous_groupe : "", o.role, o.cabale, marque].filter(Boolean).map(esc).join(" · ");
+    const etiquetteCabale = o.cabale
+      ? `<button type="button" class="frc-cabale" data-cabale="${esc(normaliser(o.cabale))}" aria-label="Voir la cabale ${esc(o.cabale)}">${esc(o.cabale)}</button>`
+      : "";
+    const tags = [origine, tout ? o.sous_groupe : "", o.role].filter(Boolean).map(esc)
+      .concat(etiquetteCabale || [], marque ? esc(marque) : []).join(" · ");
     return `<li class="frc-perso">
       <div class="frc-perso-tete">${o.note && e === "fiche"
         ? `<a href="#" class="frc-lien" data-fiche="${esc(o.note)}" data-oid="${esc(id)}">${nom} ↗</a>`
@@ -489,6 +493,12 @@ export function ouvrirForces(
     if (d.groupe !== undefined) { vue = null; groupe = d.groupe; forceId = null; sg = null; choix(); }
     else if (d.onglet !== undefined) { vue = d.onglet as "cabales" | "redempteurs"; cabaleCle = null; choix(); }
     else if (d.cabaleChoix !== undefined) { cabaleCle = d.cabaleChoix; choix(); }
+    else if (d.cabale !== undefined) {
+      const k = c ? cabales(c, m.unites?.unites ?? null).find((x) => x.cle === d.cabale) : undefined;
+      vue = vue === "redempteurs" && k?.redempteurs ? "redempteurs" : "cabales";
+      cabaleCle = d.cabale;
+      choix();
+    }
     else if (d.force !== undefined) { forceId = d.force; sg = null; choix(); }
     else if (d.tout !== undefined) { sg = null; choix(); }
     else if (d.sg !== undefined) { sg = d.sg; choix(); }

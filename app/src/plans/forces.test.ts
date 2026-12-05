@@ -765,3 +765,44 @@ describe("plan Forces : mission de l'unité", () => {
     expect(texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement)).toContain("Montclar surveillance");
   });
 });
+
+describe("plan Forces : étiquette de cabale", () => {
+  it("depuis le détail d'une force, l'étiquette ouvre la cabale dans l'onglet Cabales", async () => {
+    const { zone, m } = monterCabales();
+    await attendre();
+    bouton(zone, "Ordre d'Essai").click();
+    rang(zone, 3).click();
+    expect(rang(zone, 3).getAttribute("aria-expanded")).toBe("true");
+    parLabel(zone, "Voir la cabale Mercure").click();
+    expect(onglet(zone, "cabales").getAttribute("aria-selected")).toBe("true");
+    expect(choixCabale(zone, "mercure").getAttribute("aria-pressed")).toBe("true");
+    expect(zone.querySelectorAll(".frc-detail .frc-perso")).toHaveLength(2);
+    expect(m.campagne).not.toBeNull();
+  });
+
+  it("depuis l'onglet Rédempteurs, l'étiquette d'une cabale de Rédempteurs y reste", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "mercure").click();
+    parLabel(zone, "Voir la cabale Mercure").click();
+    expect(onglet(zone, "redempteurs").getAttribute("aria-selected")).toBe("true");
+    expect(choixCabale(zone, "mercure").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("un nom de cabale avec < et guillemets est échappé et retrouvé", async () => {
+    const nom = 'Les <"Cadets">';
+    const { zone } = monterCabales({ ...OCCUPANTS, o3: { ...OCCUPANTS.o3, cabale: nom } });
+    await attendre();
+    bouton(zone, "Ordre d'Essai").click();
+    rang(zone, 3).click();
+    expect(zone.getElementsByTagName('"cadets"')).toHaveLength(0);
+    expect(zone.innerHTML).not.toContain('<"Cadets">');
+    const b = [...zone.querySelectorAll<HTMLElement>("[data-cabale]")].find((x) => x.getAttribute("aria-label") === `Voir la cabale ${nom}`)!;
+    expect(b).toBeDefined();
+    expect(b.dataset.cabale).toBe("les <\"cadets\">");
+    b.click();
+    expect(onglet(zone, "cabales").getAttribute("aria-selected")).toBe("true");
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain(`${nom} · 1 membre`);
+  });
+});

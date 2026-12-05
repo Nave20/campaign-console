@@ -75,6 +75,9 @@
 .frc-lien:hover { text-decoration-style: solid; }
 .frc-sans { color: var(--texte-doux); font-style: italic; }
 .frc-tag { font-size: var(--t-xs); color: var(--texte-doux); flex: 1; }
+.frc-tag .frc-cabale { all: unset; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.frc-tag .frc-cabale:hover { color: var(--texte); }
+.frc-tag .frc-cabale:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .frc-boutons, .frc-retrait, .frc-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .frc-retrait { margin-top: 5px; }
 .frc-libres { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; margin: 6px 0;
