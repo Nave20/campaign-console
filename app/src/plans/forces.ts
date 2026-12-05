@@ -170,13 +170,29 @@ export function ouvrirForces(
 
   const formulaire = (b: Brouillon) => {
     const f = m.campagne?.forces[b.force];
-    if (!f) return "";
+    const ajoutMembre = b.cle.startsWith("m:"); // ajout depuis une cabale : la force reste à choisir
+    if (!f && !ajoutMembre) return "";
     const texte = (k: "nom" | "role" | "cabale", l: string) =>
       `<label>${l} <input type="text" data-champ="${k}" value="${esc(b[k])}" maxlength="120"></label>`;
-    const enPlus = Number(b.rang) > f.rang_base;
+    const enPlus = f ? Number(b.rang) > f.rang_base : false;
     // une force qui nomme ses rangs les propose par leur nom, du plus puissant au moins puissant
-    const nommes = Object.keys(f.noms_rangs ?? {}).map(Number).sort((x, y) => y - x);
+    const nommes = Object.keys(f?.noms_rangs ?? {}).map(Number).sort((x, y) => y - x);
+    const choixForce = () => {
+      const groupes = new Map<string, [string, string][]>();
+      for (const [id, x] of Object.entries(m.campagne?.forces ?? {}).sort((p, q) => p[1].ordre - q[1].ordre)) {
+        groupes.set(x.groupe, [...(groupes.get(x.groupe) ?? []), [id, x.nom]]);
+      }
+      return `<label>Force <select data-champ="force"><option value="">— choisir —</option>${[...groupes].map(([g, l]) =>
+        `<optgroup label="${esc(g)}">${l.map(([id, nom]) => `<option value="${esc(id)}"${id === b.force ? " selected" : ""}>${esc(nom)}</option>`).join("")}</optgroup>`).join("")}</select></label>`;
+    };
+    const rangEtMaison = !f ? "" : `<label>Rang ${nommes.length
+        ? `<select data-champ="rang">${nommes.map((r) => `<option value="${r}"${String(r) === b.rang ? " selected" : ""}>${esc(nomRang(f, r))}</option>`).join("")}</select>`
+        : `<input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1">`}</label>
+      ${f.sous_groupes.length ? `<label>${mots(f).sousGroupe === "maison" ? "Maison" : "Groupe"} <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
+        `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
+      ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}`;
     return `<form class="frc-form" data-form="${esc(b.cle)}">
+      ${ajoutMembre ? choixForce() : ""}
       ${texte("nom", "Nom")}${texte("role", "Rôle")}
       <label>Nature <select data-champ="nature">${NATURES.map(([v, l]) => `<option value="${v}"${v === b.nature ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       ${texte("cabale", "Cabale")}
@@ -184,12 +200,7 @@ export function ouvrirForces(
         ? `<input type="search" data-champ="recherche" value="${esc(b.recherche)}" placeholder="Filtrer les fiches" aria-label="Filtrer les fiches">
            <select data-champ="note" aria-label="Fiche liée">${optionsFiches(b)}</select>`
         : vaultAbsente()}</label>
-      <label>Rang ${nommes.length
-        ? `<select data-champ="rang">${nommes.map((r) => `<option value="${r}"${String(r) === b.rang ? " selected" : ""}>${esc(nomRang(f, r))}</option>`).join("")}</select>`
-        : `<input type="number" data-champ="rang" value="${esc(b.rang)}" min="${f.rang_base}" max="13" step="1">`}</label>
-      ${f.sous_groupes.length ? `<label>${mots(f).sousGroupe === "maison" ? "Maison" : "Groupe"} <select data-champ="sous_groupe"><option value="">— choisir —</option>${f.sous_groupes.map((s) =>
-        `<option value="${esc(s)}"${s === b.sous_groupe ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
-      ${b.mode !== "modifier" ? `<label class="frc-large" data-en-plus${enPlus ? "" : " hidden"}><input type="checkbox" data-champ="en_plus"${b.en_plus ? " checked" : ""}> place en plus (nouvel arrivant)</label>` : ""}
+      ${rangEtMaison}
       <div class="frc-actions"><button type="submit">Enregistrer</button><button type="button" data-annuler>Annuler</button></div>
     </form>`;
   };
@@ -229,7 +240,9 @@ export function ouvrirForces(
     };
     detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(k.nom)} · ${nMembres(k.membres.length)}</h2></div>
       ${blocMission(k)}
-      <ul class="frc-personnes">${k.membres.map(([id, o]) => ligneOccupant(id, o, false, fs, origine(o))).join("")}</ul>`;
+      <ul class="frc-personnes">${k.membres.map(([id, o]) => ligneOccupant(id, o, false, fs, origine(o))).join("")}</ul>
+      <p><button type="button" class="petit" data-ajouter-membre>Ajouter un membre</button></p>
+      ${brouillon?.cle === `m:${k.cle}` ? formulaire(brouillon) : ""}`;
   };
 
   const rendreDetail = () => {
@@ -442,7 +455,8 @@ export function ouvrirForces(
   const enregistrer = (b: Brouillon) => {
     const c = m.campagne;
     const f = c?.forces[b.force];
-    if (!c || !f) return;
+    if (!c) return;
+    if (!f) return b.cle.startsWith("m:") ? dire("Choisis une force.") : undefined;
     const rang = Number(b.rang);
     if (b.rang.trim() === "" || !Number.isInteger(rang)) return dire("Rang invalide.");
     const sous_groupe = f.sous_groupes.length ? b.sous_groupe : "";
@@ -527,6 +541,10 @@ export function ouvrirForces(
         id: d.modifier, force: o.force, nom: o.nom, role: o.role, nature: o.nature, cabale: o.cabale, note: o.note, rang: String(o.rang), sous_groupe: o.sous_groupe,
       });
       retrait = null;
+    } else if (d.ajouterMembre !== undefined) {
+      const k = lesCabales().find((x) => x.cle === cabaleCle);
+      if (!k) return;
+      brouillon = nouveauBrouillon("ajouter", `m:${k.cle}`, { cabale: k.nom, nature: vue === "redempteurs" ? "redempteur" : "pnj" });
     } else if (d.ajouter !== undefined) {
       brouillon = nouveauBrouillon("ajouter", `a:${d.ajouter}`, { force: forceId ?? "", rang: d.ajouter, sous_groupe: sg ?? "" });
     } else if (d.placer !== undefined && c && forceId) {
@@ -556,8 +574,24 @@ export function ouvrirForces(
     return true;
   };
 
+  /** Choisir une force refait seulement le formulaire (un rendu complet perdrait la saisie), puis rend le focus au choix de force. */
+  const changerForce = (el: HTMLElement) => {
+    const b = brouillon;
+    const forme = el.closest("form.frc-form");
+    if (!b || !forme || el.dataset.champ !== "force" || b.force === (el as HTMLSelectElement).value) return;
+    b.force = (el as HTMLSelectElement).value;
+    b.rang = b.force ? String(m.campagne?.forces[b.force]?.rang_base ?? "") : "";
+    b.sous_groupe = "";
+    b.en_plus = false;
+    const neuf = document.createElement("div");
+    neuf.innerHTML = formulaire(b);
+    forme.replaceWith(...neuf.children);
+    zone.querySelector<HTMLSelectElement>("select[data-champ=force]")?.focus();
+  };
+
   const surSaisie = (e: Event) => {
     const el = e.target as HTMLElement;
+    changerForce(el);
     if (!lireChamp(el)) return;
     modifie = true;
     if (el.dataset.champ === "recherche" && brouillon) {
@@ -573,6 +607,7 @@ export function ouvrirForces(
   };
 
   const surChangement = (e: Event) => {
+    changerForce(e.target as HTMLElement);
     lireChamp(e.target as HTMLElement);
   };
 

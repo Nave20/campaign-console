@@ -742,6 +742,7 @@ describe("plan Forces : mission de l'unité", () => {
     expect(t).toContain("Vide");
     expect(t).not.toContain("Mission");
     expect(t).not.toContain("Retour");
+    expect(bouton(zone.querySelector(".frc-detail") as HTMLElement, "Ajouter un membre")).toBeDefined();
   });
 
   it("une unité engagée dont le retour est passé s'affiche Disponible", async () => {
@@ -804,5 +805,86 @@ describe("plan Forces : étiquette de cabale", () => {
     b.click();
     expect(onglet(zone, "cabales").getAttribute("aria-selected")).toBe("true");
     expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain(`${nom} · 1 membre`);
+  });
+});
+
+describe("plan Forces : ajouter un membre à une cabale", () => {
+  const ouvrirAjout = async () => {
+    const r = monterCabales();
+    await attendre();
+    onglet(r.zone, "redempteurs").click();
+    choixCabale(r.zone, "mercure").click();
+    bouton(r.zone, "Ajouter un membre").click();
+    return r;
+  };
+
+  it("le formulaire d'ajout demande la force, puis la maison, puis le rang", async () => {
+    const { zone } = await ouvrirAjout();
+    const force = champ<HTMLSelectElement>(zone, "force");
+    expect(force).not.toBeNull();
+    expect(champ(zone, "nature").value).toBe("redempteur");
+    expect(champ(zone, "cabale").value).toBe("Mercure");
+    expect(champ(zone, "sous_groupe")).toBeNull();
+    expect(champ(zone, "rang")).toBeNull();
+    expect(zone.querySelectorAll("select[data-champ=force] optgroup").length).toBe(2);
+    saisir(force, "ordre");
+    expect(champ(zone, "sous_groupe")).not.toBeNull();
+    expect(champ(zone, "rang").getAttribute("min")).toBe("3");
+    expect(document.activeElement).toBe(champ(zone, "force"));
+    expect(champ<HTMLSelectElement>(zone, "force").value).toBe("ordre");
+  });
+
+  it("dans l'onglet Cabales, la nature par défaut est PNJ", async () => {
+    const { zone } = monterCabales();
+    await attendre();
+    onglet(zone, "cabales").click();
+    choixCabale(zone, "porcelaine").click();
+    bouton(zone, "Ajouter un membre").click();
+    expect(champ(zone, "nature").value).toBe("pnj");
+    expect(champ(zone, "cabale").value).toBe("Porcelaine");
+  });
+
+  it("enregistre par placerOccupant dans la force choisie, en promotion", async () => {
+    const { zone, api } = await ouvrirAjout();
+    saisir(champ(zone, "force"), "ordre");
+    saisir(champ(zone, "sous_groupe"), "Aube");
+    saisir(champ(zone, "rang"), "3");
+    saisir(champ(zone, "nom"), "Nouvel Arrivant");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(
+      { force: "ordre", sous_groupe: "Aube", rang: 3, nom: "Nouvel Arrivant", nature: "redempteur", role: "", cabale: "Mercure", note: "" },
+      "promotion",
+    );
+  });
+
+  it("sans force choisie : message, aucun appel", async () => {
+    const { zone, api } = await ouvrirAjout();
+    zone.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await attendre();
+    expect(statut(zone)).toContain("Choisis une force.");
+    expect(api.placerOccupant).not.toHaveBeenCalled();
+  });
+
+  it("la case « place en plus » suit le rang une fois la force choisie", async () => {
+    const { zone } = await ouvrirAjout();
+    saisir(champ(zone, "force"), "cercle");
+    const l = zone.querySelector<HTMLElement>("[data-en-plus]")!;
+    expect(l.hidden).toBe(true);
+    saisir(champ(zone, "rang"), "4");
+    expect(l.hidden).toBe(false);
+  });
+
+  it("dans une cabale vide, le membre reçoit le nom de l'unité comme cabale", async () => {
+    const { zone, m, api } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "saturne").click();
+    bouton(zone, "Ajouter un membre").click();
+    saisir(champ(zone, "force"), "cercle");
+    bouton(zone, "Enregistrer").click();
+    await attendre();
+    expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "cercle", cabale: "Saturne", nature: "redempteur" }), "promotion");
   });
 });
