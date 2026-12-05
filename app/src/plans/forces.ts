@@ -6,6 +6,7 @@ import { defautApi, ErreurServeur, type Api } from "../api";
 import {
   barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, nomRang, normaliser, placesDe, type Case, type Fiches,
 } from "../domaine/forces";
+import { STATUTS_UNITE, statutEffectif } from "../domaine/reserve";
 import { cabales, pourOnglet, resumeForces, type Cabale } from "../domaine/cabales";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, estChamp, rendreFocus } from "../outils";
@@ -99,18 +100,18 @@ export function ouvrirForces(
   };
 
   const lesCabales = (): Cabale[] => (vue && m.campagne ? cabales(m.campagne, m.unites?.unites ?? null) : []);
-  const STATUT_UNITE: Record<string, string> = { engage: "engagée", disponible: "disponible", absent: "absente", vide: "vide" };
+  const uniteDe = (k: Cabale) => (k.uniteId ? m.unites?.unites[k.uniteId] : undefined);
   const statutUnite = (k: Cabale) => {
-    const u = k.uniteId ? m.unites?.unites[k.uniteId] : undefined;
-    return u ? (STATUT_UNITE[u.statut] ?? u.statut) : "";
+    const u = uniteDe(k);
+    return u ? STATUTS_UNITE[statutEffectif(u, m.unites!.date_jeu)] : "";
   };
   const blocMission = (k: Cabale) => {
-    const u = k.uniteId ? m.unites?.unites[k.uniteId] : undefined;
+    const u = uniteDe(k);
     if (!u) return "";
     const ligne = (libelle: string, v: string | number | undefined) =>
       v === undefined || v === "" ? "" : `<li><span class="doux">${libelle}</span> ${esc(String(v))}</li>`;
     return `<div class="frc-mission"><ul>
-      ${ligne("Statut", STATUT_UNITE[u.statut] ?? u.statut)}
+      ${ligne("Statut", statutUnite(k))}
       ${ligne("Mission", u.mission)}
       ${ligne("Retour", u.retour)}
       ${ligne("Lieu", u.lieu)}

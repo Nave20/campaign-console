@@ -706,7 +706,7 @@ describe("plan Forces : mission de l'unité", () => {
     const mission = zone.querySelector(".frc-detail .frc-mission") as HTMLElement;
     expect(mission).not.toBeNull();
     const t = texte(mission);
-    for (const s of ["engagée", "Montclar surveillance", "2019-05-08", "19e arrondissement", "Membres 5", "Arété 3"]) expect(t).toContain(s);
+    for (const s of ["Engagée", "Montclar surveillance", "2019-05-08", "19e arrondissement", "Membres 5", "Arété 3"]) expect(t).toContain(s);
   });
 
   it("bloc mission aussi dans l'onglet Cabales", async () => {
@@ -725,7 +725,7 @@ describe("plan Forces : mission de l'unité", () => {
     m.appliquerUnites(UNITES_CABALES);
     await attendre();
     onglet(zone, "redempteurs").click();
-    expect(texte(choixCabale(zone, "mercure"))).toContain("engagée");
+    expect(texte(choixCabale(zone, "mercure"))).toContain("Engagée");
   });
 
   it("unité de Rédempteurs sans membre : cabale vide avec sa mission", async () => {
@@ -738,6 +738,20 @@ describe("plan Forces : mission de l'unité", () => {
     expect(zone.querySelector(".frc-detail .frc-mission")).not.toBeNull();
     expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("0 membre");
     expect(zone.querySelectorAll(".frc-detail .frc-perso")).toHaveLength(0);
+    const t = texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement);
+    expect(t).toContain("Vide");
+    expect(t).not.toContain("Mission");
+    expect(t).not.toContain("Retour");
+  });
+
+  it("une unité engagée dont le retour est passé s'affiche Disponible", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites({ ...UNITES_CABALES, unites: { ...UNITES_CABALES.unites, "r-mercure": { ...UNITES_CABALES.unites["r-mercure"], retour: "2019-04-20" } } });
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(texte(choixCabale(zone, "mercure"))).toContain("Disponible");
+    choixCabale(zone, "mercure").click();
+    expect(texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement)).toContain("Statut Disponible");
   });
 
   it("se rafraîchit quand les unités arrivent après l'ouverture", async () => {
