@@ -687,3 +687,67 @@ describe("plan Forces : cabales", () => {
     expect(texte(zone)).toContain("Aucune cabale pour l'instant. Renseigne le champ Cabale d'un occupant.");
   });
 });
+
+const UNITES_CABALES = {
+  version: 1, date_jeu: "2019-04-24",
+  unites: {
+    "r-mercure": { nom: "Rédempteurs de Mercure", groupe: "Rédempteurs", statut: "engage" as const, mission: "Montclar surveillance", retour: "2019-05-08", lieu: "19e arrondissement", membres: 5, arete: "3", ordre: 1 },
+    "r-saturne": { nom: "Rédempteurs de Saturne", groupe: "Rédempteurs", statut: "vide" as const, ordre: 2 },
+  },
+};
+
+describe("plan Forces : mission de l'unité", () => {
+  it("affiche statut, mission, retour, lieu, membres et Arété de l'unité rattachée", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "mercure").click();
+    const mission = zone.querySelector(".frc-detail .frc-mission") as HTMLElement;
+    expect(mission).not.toBeNull();
+    const t = texte(mission);
+    for (const s of ["engagée", "Montclar surveillance", "2019-05-08", "19e arrondissement", "Membres 5", "Arété 3"]) expect(t).toContain(s);
+  });
+
+  it("bloc mission aussi dans l'onglet Cabales", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "cabales").click();
+    choixCabale(zone, "mercure").click();
+    expect(texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement)).toContain("Montclar surveillance");
+    choixCabale(zone, "porcelaine").click();
+    expect(zone.querySelector(".frc-detail .frc-mission")).toBeNull();
+  });
+
+  it("onglet Rédempteurs : la ligne de gauche d'une cabale rattachée montre le statut de l'unité", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(texte(choixCabale(zone, "mercure"))).toContain("engagée");
+  });
+
+  it("unité de Rédempteurs sans membre : cabale vide avec sa mission", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(choixCabale(zone, "saturne")).not.toBeNull();
+    choixCabale(zone, "saturne").click();
+    expect(zone.querySelector(".frc-detail .frc-mission")).not.toBeNull();
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("0 membre");
+    expect(zone.querySelectorAll(".frc-detail .frc-perso")).toHaveLength(0);
+  });
+
+  it("se rafraîchit quand les unités arrivent après l'ouverture", async () => {
+    const { zone, m } = monterCabales();
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    choixCabale(zone, "mercure").click();
+    expect(zone.querySelector(".frc-detail .frc-mission")).toBeNull();
+    m.appliquerUnites(UNITES_CABALES);
+    await attendre();
+    expect(texte(zone.querySelector(".frc-detail .frc-mission") as HTMLElement)).toContain("Montclar surveillance");
+  });
+});

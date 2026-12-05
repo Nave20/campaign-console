@@ -99,6 +99,25 @@ export function ouvrirForces(
   };
 
   const lesCabales = (): Cabale[] => (vue && m.campagne ? cabales(m.campagne, m.unites?.unites ?? null) : []);
+  const STATUT_UNITE: Record<string, string> = { engage: "engagée", disponible: "disponible", absent: "absente", vide: "vide" };
+  const statutUnite = (k: Cabale) => {
+    const u = k.uniteId ? m.unites?.unites[k.uniteId] : undefined;
+    return u ? (STATUT_UNITE[u.statut] ?? u.statut) : "";
+  };
+  const blocMission = (k: Cabale) => {
+    const u = k.uniteId ? m.unites?.unites[k.uniteId] : undefined;
+    if (!u) return "";
+    const ligne = (libelle: string, v: string | number | undefined) =>
+      v === undefined || v === "" ? "" : `<li><span class="doux">${libelle}</span> ${esc(String(v))}</li>`;
+    return `<div class="frc-mission"><ul>
+      ${ligne("Statut", STATUT_UNITE[u.statut] ?? u.statut)}
+      ${ligne("Mission", u.mission)}
+      ${ligne("Retour", u.retour)}
+      ${ligne("Lieu", u.lieu)}
+      ${ligne("Membres", u.membres)}
+      ${ligne("Arété", u.arete)}
+    </ul></div>`;
+  };
   const nMembres = (n: number) => `${n} ${n > 1 ? "membres" : "membre"}`;
 
   const rendreEnsembleCabales = () => {
@@ -109,6 +128,7 @@ export function ouvrirForces(
       const sansNom = k.membres.filter(([, o]) => !o.nom.trim()).length;
       return `<button type="button" class="frc-barre frc-cabale" data-cabale-choix="${esc(k.cle)}" aria-pressed="${k.cle === cabaleCle}">
         <span class="frc-nom">${esc(k.nom)}</span>
+        ${vue === "redempteurs" && statutUnite(k) ? `<span class="frc-statut-unite">${esc(statutUnite(k))}</span>` : ""}
         <span class="frc-segments doux">${esc(resumeForces(k.membres, c.forces))}</span>
         <span class="frc-chiffres">${nMembres(k.membres.length)}<br><small>${fichesN} fiches · ${sansNom} sans nom</small></span>
       </button>`;
@@ -203,6 +223,7 @@ export function ouvrirForces(
       return [f.nom, o.sous_groupe, nomRang(f, o.rang)].filter(Boolean).join(" · ");
     };
     detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(k.nom)} · ${nMembres(k.membres.length)}</h2></div>
+      ${blocMission(k)}
       <ul class="frc-personnes">${k.membres.map(([id, o]) => ligneOccupant(id, o, false, fs, origine(o))).join("")}</ul>`;
   };
 
@@ -311,7 +332,7 @@ export function ouvrirForces(
 
   const rendre = () => {
     const c = m.campagne;
-    vu = [c?.version ?? null, m.erreur];
+    vu = [c?.version ?? null, m.unites?.version ?? null, m.erreur];
     modifie = false;
     report.oublier();
     if (!c) {
@@ -350,7 +371,7 @@ export function ouvrirForces(
   const report = creerReport(zone, () => rendre(), saisieEnCours);
 
   const surMagasin = () => {
-    const maintenant = [m.campagne?.version ?? null, m.erreur];
+    const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.erreur];
     if (!maintenant.every((v, i) => v === vu[i])) report.demander();
   };
 

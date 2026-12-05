@@ -111,3 +111,7 @@
 /* Onglets Cabales et Rédempteurs */
 .frc-ensemble h3 { margin: 10px 0 4px; font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
 .frc-cabale .frc-segments { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); }
+
+.frc-mission { margin: 0.5rem 0 0.75rem; padding: 0.5rem 0.75rem; border-left: 3px solid var(--accent, currentColor); }
+.frc-mission ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.frc-statut-unite { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.04em; }
