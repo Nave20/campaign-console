@@ -126,3 +126,13 @@ body.glisse-en-cours, body.glisse-en-cours * { cursor: grabbing !important; user
 .historique-missions > summary, .mission-finie > summary { cursor: pointer; color: var(--texte-doux); }
 .mission-finie { margin: 4px 0 0 14px; }
 .mission-finie > .jets-mission { margin: 4px 0 6px; }
+
+/* Membres d'une unité, lus dans Forces. */
+.bloc-membres { font-size: var(--t-xs); }
+.barre-membres { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.liste-membres { list-style: none; margin: 6px 0 0; padding: 0; }
+.liste-membres li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 3px 0; border-bottom: 1px solid var(--trait); }
+.liste-membres .nom-membre { color: var(--texte); }
+.liste-membres .role-membre { padding: 0 6px; border-radius: var(--rayon); background: var(--surface-3); color: var(--texte-doux); }
+.liste-membres .lien-fiche, .barre-membres .lien-forces { margin-left: auto; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.barre-membres .lien-forces { margin-left: 0; }

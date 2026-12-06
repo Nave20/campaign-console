@@ -4,7 +4,7 @@ import { campagne, carte, crise, lieu, unite } from "../domaine/essai";
 import { deplacer, groupeDe } from "../domaine/reserve";
 import { Magasin } from "../magasin";
 import { Orbite } from "../orbite/orbite";
-import type { Campagne, Carte, MissionSuivie, Missions, Unite, Unites } from "../types";
+import type { Campagne, Carte, MissionSuivie, Missions, Occupant, Unite, Unites } from "../types";
 import { ouvrirReserve } from "./reserve";
 
 const DEUX_GROUPES = (): Record<string, Unite> => ({
@@ -842,6 +842,86 @@ describe("glisser-déposer", () => {
     expect(document.querySelector(".fantome")).toBeNull();
     evt("pointerup", 40, 40);
     expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+});
+
+describe("membres d'une unité", () => {
+  const R = "r-mercure";
+  const hermes = { nom: "Ordre d'Hermès", groupe: "Traditions", rang_nom: "Arété", rang_base: 3, sous_groupes: ["Bonisagus"], places: { "": { "3": 2 } }, alias: [], a_part: [], ordre: 0 };
+  const occ = (o: Partial<Occupant>): Occupant => ({ force: "hermes", sous_groupe: "Bonisagus", rang: 3, nom: "", nature: "redempteur", role: "", cabale: "Mercure", note: "", ...o });
+  const camp = (occupants: Record<string, Occupant>) => campagne({ date_jeu: "2019-04-20", forces: { hermes }, occupants });
+  const cinq = () => camp({
+    a: occ({ nom: "Orenzio Frazzini", role: "Meneur", note: "PNJ/Orenzio.md" }),
+    ...Object.fromEntries(["b", "c", "d", "e"].map((k) => [k, occ({})])),
+  });
+  const monterMembres = (c: Campagne, unites: Record<string, Unite>) => {
+    const m = new Magasin();
+    m.appliquer(c);
+    m.appliquerUnites(lot(unites));
+    m.appliquerCarte(carte());
+    const nav = { aller: vi.fn() };
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    const fin = ouvrirReserve(zone, m, {} as unknown as Api, () => null, nav);
+    deplier(zone, R);
+    return { zone, nav, fin, m };
+  };
+  const mercure = () => ({ [R]: unite({ nom: "Rédempteurs de Mercure", groupe: "Rédempteurs" }) });
+
+  it("membres de Mercure", () => {
+    const { zone, fin } = monterMembres(cinq(), mercure());
+    expect(zone.querySelector(".liste-membres")).toBeNull();
+    const b = [...zone.querySelectorAll("button")].find((x) => x.textContent?.startsWith("Membres"))!;
+    expect(b.textContent).toBe("Membres (5)");
+    b.click();
+    const t = texte(zone.querySelector(".liste-membres")!);
+    expect(t).toContain("Orenzio Frazzini");
+    expect(t).toContain("Meneur");
+    expect(t).toContain("Ordre d'Hermès · Bonisagus");
+    expect(t).toContain("Arété 3");
+    expect(t).toContain("fiche ↗");
+    expect(t.match(/sans nom/g)).toHaveLength(4);
+    // l'état survit à un rendu
+    expect(zone.querySelector(".liste-membres")).not.toBeNull();
+    fin();
+  });
+
+  it("pas de bouton sans correspondance", () => {
+    const { zone, fin } = monterMembres(cinq(), { [R]: unite({ nom: "Les rats de Madame DeFarge" }) });
+    expect(zone.querySelector(".bloc-membres")).toBeNull();
+    expect(zone.textContent).not.toContain("Membres (");
+    fin();
+  });
+
+  it("ouvrir dans Forces", () => {
+    const { zone, nav, fin } = monterMembres(cinq(), mercure());
+    bouton(zone, "Ouvrir dans Forces").click();
+    expect(nav.aller).toHaveBeenCalledWith("forces", { cabale: "Mercure" });
+    fin();
+  });
+
+  it("fiche ↗ ouvre aussi Forces", () => {
+    const { zone, nav, fin } = monterMembres(cinq(), mercure());
+    bouton(zone, "Membres (5)").click();
+    bouton(zone, "fiche ↗").click();
+    expect(nav.aller).toHaveBeenCalledWith("forces", { cabale: "Mercure" });
+    fin();
+  });
+
+  it("nom de membre échappé", () => {
+    const { zone, fin } = monterMembres(camp({ a: occ({ nom: "<b>Gras</b>" }) }), mercure());
+    bouton(zone, "Membres (1)").click();
+    expect(zone.querySelector(".liste-membres b")).toBeNull();
+    expect(zone.querySelector(".nom-membre")!.textContent).toBe("<b>Gras</b>");
+    fin();
+  });
+
+  it("état déplié gardé après mise à jour du magasin", () => {
+    const { zone, m, fin } = monterMembres(cinq(), mercure());
+    bouton(zone, "Membres (5)").click();
+    m.appliquerUnites(lot(mercure(), 2));
+    expect(zone.querySelector(".liste-membres")).not.toBeNull();
+    fin();
   });
 });
 

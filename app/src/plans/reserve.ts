@@ -4,12 +4,15 @@
 // Le formulaire est construit une seule fois ; seuls les blocs de contenu sont refaits à chaque mise à jour.
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { DATE_MAX, DATE_MIN, dateLongue, pluriel } from "../domaine/dates";
+import { nomRang } from "../domaine/forces";
 import { nouvelId } from "../domaine/ids";
+import { membresUnite } from "../domaine/membres";
 import { enCours, facesDepuisTexte, objectifAtteint, reussitesDe, total } from "../domaine/missions";
 import {
   deployable, deplacer, groupeDe, groupes, patchStatut, SANS_GROUPE, statutEffectif, STATUTS_UNITE, unitesTriees,
 } from "../domaine/reserve";
 import type { Magasin } from "../magasin";
+import type { Navigation } from "../plans";
 import { cleFocus, esc, rendreFocus, ronds } from "../outils";
 import { creerReport } from "../outils/report";
 import type { Carte, JetMission, MissionSuivie, Missions, StatutUnite, Unite } from "../types";
@@ -74,6 +77,7 @@ interface Glisse {
 export function ouvrirReserve(
   zone: HTMLElement, m: Magasin, api: Api = defautApi,
   sous: (x: number, y: number) => Element | null = (x, y) => document.elementFromPoint(x, y),
+  nav?: Navigation,
 ): () => void {
   let aConfirmer: string | null = null;
   let editee: string | null = null;
@@ -91,6 +95,7 @@ export function ouvrirReserve(
   let finAConfirmer: string | null = null; // « Terminer la mission » cliqué, en attente de confirmation
   let jetAConfirmer: { uid: string; jid: string } | null = null; // ✕ cliqué sur un jet
   const jetsEdites = new Map<string, string>(); // unité → jet chargé dans la ligne de saisie (✎)
+  const membresOuverts = new Set<string>(); // listes de membres dépliées, par unité
   const histOuverts = new Set<string>(); // <details> d'historique dépliés
 
   zone.innerHTML = `<div class="reserve">
@@ -274,13 +279,33 @@ export function ouvrirReserve(
     }).join("")}</details>`;
   };
 
+  /** Membres de l'unité lus dans Forces : bouton « Membres (n) », liste repliée par défaut, et passage à Forces. */
+  const blocMembres = (id: string, u: Unite) => {
+    const c = m.campagne;
+    const r = c ? membresUnite(c, u) : null;
+    if (!c || !r) return "";
+    const ouvert = membresOuverts.has(id);
+    const lignes = r.membres.map(([oid, o]) => {
+      const f = c.forces[o.force];
+      const appart = [f?.nom ?? "", o.sous_groupe].filter(Boolean).join(" · ");
+      const nom = o.nom ? esc(o.nom) : `<span class="doux">sans nom</span>`;
+      const role = o.role ? `<span class="role-membre">${esc(o.role)}</span>` : "";
+      const fiche = o.note ? `<button type="button" class="lien-fiche" data-fiche="${esc(id)}" aria-label="Fiche de ${esc(o.nom || "membre sans nom")} dans Forces">fiche ↗</button>` : "";
+      return `<li data-membre="${esc(oid)}"><span class="nom-membre">${nom}</span>${role}<span class="doux">${esc(appart)}</span><span class="doux">${f ? esc(nomRang(f, o.rang)) : ""}</span>${fiche}</li>`;
+    }).join("");
+    return `<section class="bloc-membres"><div class="barre-membres">
+      <button type="button" data-membres="${esc(id)}" aria-expanded="${ouvert}">Membres (${r.membres.length})</button>
+      ${nav ? `<button type="button" class="lien-forces" data-forces="${esc(id)}">Ouvrir dans Forces</button>` : ""}
+    </div>${ouvert ? `<ul class="liste-membres">${lignes}</ul>` : ""}</section>`;
+  };
+
   const ligne = (id: string, u: Unite, rang: number, taille: number, groupe: string, tous: string[], d: string) => {
     const s = suiviDe(id);
     const eff = statutEffectif(u, d, s !== null);
     const classes = ["uligne", eff === "perdu" || eff === "vide" ? "perdue" : "", s && objectifAtteint(s) ? "objectif-atteint" : "", ouvertes.has(id) ? "ouverte" : ""];
     // Blocs de la ligne dépliée, dans cet ordre : infos, mission, membres, commandes, historique.
     const blocs = ouvertes.has(id)
-      ? [infos(id, u, eff, s, d), blocMission(id, u, eff, s, d), commandes(id, u, rang, taille, groupe, tous), blocHistorique(id)].filter(Boolean) : [];
+      ? [infos(id, u, eff, s, d), blocMission(id, u, eff, s, d), blocMembres(id, u), commandes(id, u, rang, taille, groupe, tous), blocHistorique(id)].filter(Boolean) : [];
     return `<article class="${classes.filter(Boolean).join(" ")}" data-uid="${esc(id)}">${tete(id, u, eff, s, d)}${blocs.length ? `<div class="detail-unite">${blocs.join("")}</div>` : ""}</article>`;
   };
 
@@ -308,6 +333,7 @@ export function ouvrirReserve(
     }
     if (aConfirmer && !unites[aConfirmer]) aConfirmer = null;
     for (const id of ouvertes) if (!unites[id]) ouvertes.delete(id);
+    for (const id of membresOuverts) if (!unites[id]) membresOuverts.delete(id);
     // États du suivi de mission : oubliés si la ligne est fermée, le suivi fini ou le jet disparu.
     const avecSuivi = (id: string | null) => !!id && ouvertes.has(id) && suiviDe(id) !== null;
     const aLeJet = (uid: string, jid: string) => avecSuivi(uid) && suiviDe(uid)!.jets.some((j) => j.id === jid);
@@ -717,6 +743,16 @@ export function ouvrirReserve(
       if (ignorerClic) return void (ignorerClic = false);
       if (!ouvertes.delete(d.deplier)) ouvertes.add(d.deplier);
       return rendre();
+    }
+    if (d.membres !== undefined) {
+      if (!membresOuverts.delete(d.membres)) membresOuverts.add(d.membres);
+      return rendre();
+    }
+    if (d.forces !== undefined || d.fiche !== undefined) {
+      const u = m.unites?.unites[(d.forces ?? d.fiche)!];
+      const r = u && m.campagne ? membresUnite(m.campagne, u) : null;
+      if (r) nav?.aller("forces", r.cible);
+      return;
     }
     if (d.bouger && d.uid) return decaler(d.uid, Number(d.bouger));
     if (d.rappeler) {
