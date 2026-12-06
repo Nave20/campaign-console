@@ -71,8 +71,8 @@
 
 /* Largeur de la zone du plan (requêtes de conteneur : la fenêtre peut être étroite sans que l'écran le soit).
    Le nom garde toujours une largeur minimale ; ce qui manque de place disparaît dans cet ordre : Arété, puis le statut
-   passe sous le nom. Plus de 760 px : toutes les colonnes. 560 à 760 px : sans l'Arété. 460 à 560 px : sans l'Arété,
-   statut resserré. Moins de 460 px : statut, mages sous le nom. */
+   passe sous le nom. Plus de 760 px : toutes les colonnes. 560 à 760 px : sans l'Arété. 460 à 560 px : sans l'Arété ni
+   les mages, statut resserré. Moins de 460 px : statut et mages sous le nom. */
 @container reserve (max-width: 760px) {
   .tete-ligne { grid-template-columns: 14px 34px minmax(160px, 1fr) 170px 64px 52px; }
   .tete-ligne .arete { display: none; }
@@ -110,6 +110,8 @@ body.glisse-en-cours, body.glisse-en-cours * { cursor: grabbing !important; user
 .jauge-mission { flex: 1 1 160px; height: 10px; border-radius: var(--rayon); overflow: hidden; background: var(--surface-3); }
 .jauge-mission > i { display: block; height: 100%; background: var(--accent); }
 .objectif-atteint .jauge-mission > i { background: var(--ok); }
+.objectif-atteint .bloc-mission { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--surface-2)); box-shadow: inset 3px 0 0 var(--ok); }
+.objectif-atteint .score-mission { color: var(--ok); }
 .score-mission { font-family: var(--police-mono); color: var(--texte); white-space: nowrap; }
 .suivre-mission { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: var(--t-xs); color: var(--texte-doux); }
 .suivre-mission .titre-suivi { flex: 1 1 260px; }

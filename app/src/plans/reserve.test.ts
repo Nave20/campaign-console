@@ -363,7 +363,7 @@ describe("onglet Unités", () => {
 
   it("visibilite_annoncee", () => {
     const { zone } = monter({ a: unite({ nom: "A" }) });
-    expect(texte(zone)).toContain("Les joueurs voient ces fiches dans Foundry, notes et mission comprises.");
+    expect(texte(zone)).toContain("Les joueurs voient ces fiches dans Foundry, notes et mission comprises ; le suivi des jets reste au MJ.");
   });
 });
 
@@ -552,6 +552,23 @@ describe("bloc mission", () => {
     bouton(zone, "Confirmer la suppression du jet").click();
     await attendre();
     expect(api.supprimerJet).toHaveBeenCalledWith(R, "j2");
+  });
+
+  it("un double clic sur la confirmation ne supprime le jet qu'une fois", async () => {
+    const { zone, api } = ouvrir(suivi({ jets: jetsDeux() }));
+    parLabel<HTMLButtonElement>(zone, "Supprimer le jet du 24 avril").click();
+    const confirmer = bouton(zone, "Confirmer la suppression du jet");
+    confirmer.click();
+    confirmer.click();
+    await attendre();
+    expect(api.supprimerJet).toHaveBeenCalledTimes(1);
+    expect(zone.querySelector(".erreur")!.textContent).toBe("");
+  });
+
+  it("les nombres venus du serveur sont échappés", () => {
+    const piege = `7"><i id="inj">` as unknown as number;
+    const { zone } = ouvrir(suivi({ difficulte: piege, objectif: piege, jets: [{ ...jet(1), reussites: piege }] }));
+    expect(zone.querySelector("#inj")).toBeNull();
   });
 
   it("modifier un jet", async () => {
@@ -920,7 +937,7 @@ describe("membres d'une unité", () => {
   const mercure = () => ({ [R]: unite({ nom: "Rédempteurs de Mercure", groupe: "Rédempteurs" }) });
 
   it("membres de Mercure", () => {
-    const { zone, fin } = monterMembres(cinq(), mercure());
+    const { zone, fin, m } = monterMembres(cinq(), mercure());
     expect(zone.querySelector(".liste-membres")).toBeNull();
     const b = [...zone.querySelectorAll("button")].find((x) => x.textContent?.startsWith("Membres"))!;
     expect(b.textContent).toBe("Membres (5)");
@@ -932,7 +949,8 @@ describe("membres d'une unité", () => {
     expect(t).toContain("Arété 3");
     expect(t).toContain("fiche ↗");
     expect(t.match(/sans nom/g)).toHaveLength(4);
-    // l'état survit à un rendu
+    // l'état survit à un rendu : une nouvelle version des unités relance le rendu
+    m.appliquerUnites(lot(mercure(), 2));
     expect(zone.querySelector(".liste-membres")).not.toBeNull();
     fin();
   });

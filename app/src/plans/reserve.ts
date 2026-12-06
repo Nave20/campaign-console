@@ -101,7 +101,7 @@ export function ouvrirReserve(
   zone.innerHTML = `<div class="reserve">
     <div role="alert" class="erreur"></div>
     <p id="res-compteurs" class="compteurs"></p>
-    <p class="doux visibilite">Les joueurs voient ces fiches dans Foundry, notes et mission comprises.</p>
+    <p class="doux visibilite">Les joueurs voient ces fiches dans Foundry, notes et mission comprises ; le suivi des jets reste au MJ.</p>
     <details class="formulaire"><summary>+ Unité</summary>
       <div class="champs">
         <label>Nom <input type="text" data-champ="nom" maxlength="80" autocomplete="off" aria-label="Nom de l'unité"></label>
@@ -149,7 +149,7 @@ export function ouvrirReserve(
     const mission = s?.titre || u.mission || "";
     const retour = (eff === "engage" || eff === "blesse") && u.retour
       ? ` <span class="retour${u.retour <= d ? " depasse" : ""}">→ ${esc(jourMois(u.retour))}</span>` : "";
-    const avancement = s ? `<span class="avancement"> · ${total(s)}/${s.objectif}${objectifAtteint(s) ? " ✓" : ""}</span>` : "";
+    const avancement = s ? `<span class="avancement"> · ${esc(total(s))}/${esc(s.objectif)}${objectifAtteint(s) ? " ✓" : ""}</span>` : "";
     const arete = u.arete ? texteArete(u.arete) : "";
     return `<button type="button" class="tete-ligne" data-deplier="${esc(id)}" aria-expanded="${ouvertes.has(id)}">
       <span class="poignee" aria-hidden="true">⠿</span>
@@ -211,7 +211,7 @@ export function ouvrirReserve(
           <button type="button" class="petit" data-supprimer-jet="${esc(j.id)}" data-uid="${esc(uid)}" aria-label="Supprimer le jet du ${jour}">✕</button>
           ${jetAConfirmer?.uid === uid && jetAConfirmer.jid === j.id ? `<button type="button" class="petit danger" data-confirmer-jet="${esc(j.id)}" data-uid="${esc(uid)}">Confirmer la suppression du jet</button>` : ""}
         </td>` : "";
-      return `<tr${edite === j.id ? ` class="edite"` : ""}><td>${jour}</td><td>${esc(j.par)}</td><td class="faces">${j.des.length ? esc(j.des.join(" ")) : "—"}</td><td class="${classe}">${signe(j.reussites)}</td><td>${esc(j.note)}</td>${actions}</tr>`;
+      return `<tr${edite === j.id ? ` class="edite"` : ""}><td>${jour}</td><td>${esc(j.par)}</td><td class="faces">${j.des.length ? esc(j.des.join(" ")) : "—"}</td><td class="${classe}">${esc(signe(j.reussites))}</td><td>${esc(j.note)}</td>${actions}</tr>`;
     }).join("");
     return `<table class="jets-mission"><thead><tr><th>Date en jeu</th><th>Lancé par</th><th>Dés</th><th>Réussites</th><th>Note</th>${modifiable ? "<th></th>" : ""}</tr></thead><tbody>${lignes}</tbody></table>`;
   };
@@ -258,10 +258,10 @@ export function ouvrirReserve(
         ${finAConfirmer === id ? `<button type="button" class="petit danger" data-confirmer-fin="${esc(id)}">Confirmer la fin de la mission</button>` : ""}
       </span></div>
       <div class="regle-mission">
-        <label>Difficulté <input type="number" data-regle="difficulte" data-uid="${esc(id)}" value="${s.difficulte}" min="2" max="10" step="1" aria-label="Difficulté"></label>
-        <label>Objectif <input type="number" data-regle="objectif" data-uid="${esc(id)}" value="${s.objectif}" min="1" max="99" step="1" aria-label="Objectif"></label>
-        <div class="jauge-mission" role="progressbar" aria-label="Avancement de la mission" aria-valuemin="0" aria-valuemax="${s.objectif}" aria-valuenow="${Math.max(0, Math.min(t, s.objectif))}"><i style="width:${part}%"></i></div>
-        <b class="score-mission">${t} / ${s.objectif}</b>
+        <label>Difficulté <input type="number" data-regle="difficulte" data-uid="${esc(id)}" value="${esc(s.difficulte)}" min="2" max="10" step="1" aria-label="Difficulté"></label>
+        <label>Objectif <input type="number" data-regle="objectif" data-uid="${esc(id)}" value="${esc(s.objectif)}" min="1" max="99" step="1" aria-label="Objectif"></label>
+        <div class="jauge-mission" role="progressbar" aria-label="Avancement de la mission" aria-valuemin="0" aria-valuemax="${esc(s.objectif)}" aria-valuenow="${esc(Math.max(0, Math.min(t, s.objectif)))}"><i style="width:${esc(part)}%"></i></div>
+        <b class="score-mission">${esc(t)} / ${esc(s.objectif)}</b>
       </div>
       ${tableJets(id, s.jets, true)}
       ${saisieJet(id, d)}
@@ -276,7 +276,7 @@ export function ouvrirReserve(
     const ouvert = (k: string) => (histOuverts.has(k) ? " open" : "");
     return `<details class="historique-missions" data-hist="${esc(cle)}"${ouvert(cle)}><summary>Historique des missions (${h.length})</summary>${h.map((f, i) => {
       const k = `${cle}:${i}`;
-      return `<details class="mission-finie" data-hist="${esc(k)}"${ouvert(k)}><summary>${esc(f.titre)} — ${f.total}/${f.objectif} — terminée le ${esc(jourMois(f.fin))}</summary>${tableJets(id, f.jets, false)}</details>`;
+      return `<details class="mission-finie" data-hist="${esc(k)}"${ouvert(k)}><summary>${esc(f.titre)} — ${esc(f.total)}/${esc(f.objectif)} — terminée le ${esc(jourMois(f.fin))}</summary>${tableJets(id, f.jets, false)}</details>`;
     }).join("")}</details>`;
   };
 
@@ -803,6 +803,9 @@ export function ouvrirReserve(
     }
     if (d.confirmerJet && d.uid) {
       const { uid, confirmerJet: jid } = d;
+      const cle = `supprjet:${uid}:${jid}`;
+      if (enVol.has(cle)) return; // double clic : une seule suppression
+      enVol.add(cle);
       afficherErreur("");
       return void ecrireMission(() => api.supprimerJet(uid, jid), () => {
         jetAConfirmer = null;
@@ -810,7 +813,7 @@ export function ouvrirReserve(
           jetsEdites.delete(uid);
           oublierJet(uid);
         }
-      });
+      }).finally(() => enVol.delete(cle));
     }
     if (d.noterJet) return enregistrerJet(d.noterJet);
     if (d.annulerJet) {
