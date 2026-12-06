@@ -722,6 +722,18 @@ describe("plan Forces : mission de l'unité", () => {
     expect(texte(choixCabale(zone, "mercure"))).toContain("Engagée");
   });
 
+  it("se redessine quand seule la version des missions change", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites({ ...UNITES_CABALES, date_jeu: "2019-06-01", unites: { ...UNITES_CABALES.unites } });
+    m.appliquer(campagne({ forces: FORCES, occupants: OCCUPANTS_CABALES, date_jeu: "2019-06-01", version: 99 }));
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(texte(choixCabale(zone, "mercure"))).not.toContain("Engagée");
+    m.appliquerMissions({ version: 1, missions: { "r-mercure": { en_cours: { titre: "T", difficulte: 7, objectif: 5, debut: "2019-04-10", jets: [] }, historique: [] } } });
+    await attendre();
+    expect(texte(choixCabale(zone, "mercure"))).toContain("Engagée");
+  });
+
   it("bloc mission aussi dans l'onglet Cabales", async () => {
     const { zone, m } = monterCabales();
     m.appliquerUnites(UNITES_CABALES);

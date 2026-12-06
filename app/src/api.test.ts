@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   creerDecision, defautApi, ecrireElementCarte, ErreurServeur, lireCampagne, modifierUnite, montrer,
-  supprimerElementCarte, supprimerUnite,
+  supprimerElementCarte, supprimerUnite, lireMissions, suivreMission, reglerMission, noterJet, modifierJet,
+  supprimerJet, terminerMission,
 } from "./api";
 
 function reponse(statut: number, corps: unknown) {
@@ -58,5 +59,43 @@ describe("api", () => {
     ]);
     for (const k of ["modifierUnite", "supprimerUnite", "ecrireElementCarte", "supprimerElementCarte", "montrer"])
       expect(defautApi).toHaveProperty(k);
+  });
+});
+
+describe("api : missions", () => {
+  const appel = async (f: () => Promise<unknown>) => {
+    const fn = vi.fn((_url: string, _init?: RequestInit) => reponse(200, { version: 1, missions: {} }));
+    vi.stubGlobal("fetch", fn);
+    await f();
+    const [url, init] = fn.mock.calls[0];
+    return { url, methode: init?.method, corps: init?.body === undefined ? undefined : JSON.parse(String(init.body)) };
+  };
+  const B = "http://127.0.0.1:30010";
+
+  it("lireMissions : GET /missions", async () => {
+    expect(await appel(() => lireMissions())).toMatchObject({ url: `${B}/missions`, methode: "GET" });
+  });
+  it("suivreMission : POST avec identifiant encodé", async () => {
+    const champs = { titre: "T", difficulte: 7, objectif: 5 };
+    expect(await appel(() => suivreMission("r/é 1", champs))).toEqual({ url: `${B}/missions/r%2F%C3%A9%201`, methode: "POST", corps: champs });
+  });
+  it("reglerMission : PUT partiel", async () => {
+    expect(await appel(() => reglerMission("a", { objectif: 8 }))).toEqual({ url: `${B}/missions/a`, methode: "PUT", corps: { objectif: 8 } });
+  });
+  it("noterJet : POST /jets", async () => {
+    const jet = { date: "2019-04-20", par: "Moi", des: [3, 10], reussites: 2, note: "" };
+    expect(await appel(() => noterJet("a b", jet))).toEqual({ url: `${B}/missions/a%20b/jets`, methode: "POST", corps: jet });
+  });
+  it("modifierJet : PUT /jets/<jid>", async () => {
+    expect(await appel(() => modifierJet("a", "j/1", { note: "x" }))).toEqual({ url: `${B}/missions/a/jets/j%2F1`, methode: "PUT", corps: { note: "x" } });
+  });
+  it("supprimerJet : DELETE /jets/<jid>", async () => {
+    expect(await appel(() => supprimerJet("a", "j1"))).toEqual({ url: `${B}/missions/a/jets/j1`, methode: "DELETE", corps: undefined });
+  });
+  it("terminerMission : POST /terminer", async () => {
+    expect(await appel(() => terminerMission("a"))).toEqual({ url: `${B}/missions/a/terminer`, methode: "POST", corps: undefined });
+  });
+  it("defautApi expose les six écritures", () => {
+    for (const k of ["suivreMission", "reglerMission", "noterJet", "modifierJet", "supprimerJet", "terminerMission"] as const) expect(typeof defautApi[k]).toBe("function");
   });
 });

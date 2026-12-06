@@ -1,12 +1,12 @@
 // Magasin de l'interface : interroge le serveur, garde la dernière copie et prévient les abonnés quand elle change.
-import { ErreurServeur, lireCampagne, lireCarte, lireUnites } from "./api";
+import { ErreurServeur, lireCampagne, lireCarte, lireMissions, lireUnites } from "./api";
 import type { Campagne, Carte, Missions, Unites } from "./types";
 
 export class Magasin {
   campagne: Campagne | null = null;
   unites: Unites | null = null;
   carte: Carte | null = null;
-  /** Suivi des missions des unités (lu par la tâche suivante). */
+  /** Suivi des missions des unités ; reste null avec un serveur qui ne connaît pas /missions. */
   missions: Missions | null = null;
   derniereSynchro: Date | null = null;
   erreur: string | null = null;
@@ -59,6 +59,15 @@ export class Magasin {
     if (change) this.prevenir();
   }
 
+  /** Applique le suivi des missions renvoyé par une écriture. */
+  appliquerMissions(ms: Missions): void {
+    if (this.missions && ms.version < this.missions.version) return;
+    const change = ms.version !== this.missions?.version;
+    this.missions = ms;
+    this.derniereSynchro = new Date();
+    if (change) this.prevenir();
+  }
+
   /** Applique la carte renvoyée par une écriture. */
   appliquerCarte(k: Carte): void {
     if (this.carte && k.version < this.carte.version) return;
@@ -77,19 +86,21 @@ export class Magasin {
 
   /** Une interrogation du serveur (exposée pour les tests). */
   async interroger(): Promise<void> {
-    const avant = [this.campagne?.version, this.unites?.version, this.carte?.version, this.erreur];
+    const avant = [this.campagne?.version, this.unites?.version, this.carte?.version, this.missions?.version, this.erreur];
     try {
-      const [c, u, k] = await Promise.all([lireCampagne(), lireUnites(), lireCarte()]);
+      // Un serveur ancien répond 404 sur /missions : on s'en passe sans signaler d'erreur.
+      const [c, u, k, ms] = await Promise.all([lireCampagne(), lireUnites(), lireCarte(), lireMissions().catch(() => null)]);
       // Une réponse partie avant une écriture peut revenir après elle : on ne recule jamais de version.
       if (!this.campagne || c.version >= this.campagne.version) this.campagne = c;
       if (!this.unites || u.version >= this.unites.version) this.unites = u;
       if (!this.carte || k.version >= this.carte.version) this.carte = k;
+      if (ms && (!this.missions || ms.version >= this.missions.version)) this.missions = ms;
       this.erreur = null;
       this.derniereSynchro = new Date();
     } catch (e) {
       this.erreur = e instanceof ErreurServeur ? e.message : String(e);
     }
-    const apres = [this.campagne?.version, this.unites?.version, this.carte?.version, this.erreur];
+    const apres = [this.campagne?.version, this.unites?.version, this.carte?.version, this.missions?.version, this.erreur];
     if (avant.some((v, i) => v !== apres[i])) this.prevenir();
   }
 

@@ -29,7 +29,7 @@ export function ouvrirCrises(zone: HTMLElement, m: Magasin, api: Api = defautApi
   const rendre = () => {
     const c = m.campagne;
     const unites = m.unites?.unites;
-    vu = [c?.version ?? null, m.unites?.version ?? null, m.erreur];
+    vu = [c?.version ?? null, m.unites?.version ?? null, m.missions?.version ?? null, m.erreur];
     if (!c || !unites) {
       liste.innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
       return;
@@ -61,7 +61,7 @@ export function ouvrirCrises(zone: HTMLElement, m: Magasin, api: Api = defautApi
   };
 
   const surMagasin = () => {
-    const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.erreur];
+    const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.missions?.version ?? null, m.erreur];
     if (maintenant.every((v, i) => v === vu[i])) return;
     rendre();
   };

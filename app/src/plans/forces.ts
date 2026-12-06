@@ -351,7 +351,7 @@ export function ouvrirForces(
 
   const rendre = () => {
     const c = m.campagne;
-    vu = [c?.version ?? null, m.unites?.version ?? null, m.erreur];
+    vu = [c?.version ?? null, m.unites?.version ?? null, m.missions?.version ?? null, m.erreur];
     modifie = false;
     report.oublier();
     if (!c) {
@@ -390,7 +390,7 @@ export function ouvrirForces(
   const report = creerReport(zone, () => rendre(), saisieEnCours);
 
   const surMagasin = () => {
-    const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.erreur];
+    const maintenant = [m.campagne?.version ?? null, m.unites?.version ?? null, m.missions?.version ?? null, m.erreur];
     if (!maintenant.every((v, i) => v === vu[i])) report.demander();
   };
 
