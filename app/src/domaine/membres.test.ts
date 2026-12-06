@@ -59,4 +59,17 @@ describe("membresUnite", () => {
   it("aucune correspondance : null", () => {
     expect(membresUnite(c, unite({ nom: "Les rats de Madame DeFarge" }))).toBeNull();
   });
+  it("le nom d'une force l'emporte sur le sous-groupe homonyme d'une force antérieure", () => {
+    const k = campagne({
+      forces: { a: force({ nom: "Camarilla", sous_groupes: ["Brujah"] }), b: force({ nom: "Brujah" }) },
+      occupants: { x: occupant({ force: "b" }) },
+    });
+    expect(membresUnite(k, unite({ nom: "Brujah" }))?.cible).toEqual({ force: "b", sousGroupe: null });
+  });
+  it("sous-groupe présent dans deux forces : null", () => {
+    const k = campagne({
+      forces: { a: force({ nom: "Camarilla", sous_groupes: ["Brujah"] }), b: force({ nom: "Anarchs", sous_groupes: ["Brujah"] }) },
+    });
+    expect(membresUnite(k, unite({ nom: "Brujah" }))).toBeNull();
+  });
 });
