@@ -84,6 +84,27 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("un clic dans la zone ouverte d'un plan qui appelle nav.aller ne rouvre pas ce plan", () => {
+    let ouvertures = 0;
+    const o = monter([
+      {
+        id: "a", titre: "A", resume,
+        ouvrir: (zone, _m, nav) => {
+          ouvertures++;
+          zone.innerHTML = '<button id="vers-autre">Aller</button>';
+          zone.querySelector("button")!.addEventListener("click", () => nav.aller("autre"));
+          return () => zone.replaceChildren(); // la zone est vidée : le bouton est détaché avant que le clic remonte
+        },
+      },
+      { id: "autre", titre: "Autre", resume, ouvrir: () => () => {} },
+    ]);
+    o.ouvrir("a");
+    document.getElementById("vers-autre")!.click();
+    expect(o.actif).toBe("autre");
+    expect(ouvertures).toBe(1);
+    o.detruire();
+  });
+
   it("une nouvelle cible rouvre le plan déjà ouvert ; sans cible rien ne change", () => {
     const recus: unknown[] = [];
     let nettoyages = 0;

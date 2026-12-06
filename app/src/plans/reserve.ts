@@ -235,7 +235,8 @@ export function ouvrirReserve(
   /** Bloc mission : proposé si l'unité est engagée ou blessée (statut effectif), affiché tant qu'un suivi existe. */
   const blocMission = (id: string, u: Unite, eff: StatutUnite, s: MissionSuivie | null, d: string) => {
     if (!s) {
-      if (eff !== "engage" && eff !== "blesse") return "";
+      const engage = (x: StatutUnite) => x === "engage" || x === "blesse";
+      if (!engage(eff) && !engage(u.statut)) return ""; // retour passé et sans suivi : le statut enregistré propose encore le suivi
       if (!suivreOuvert.has(id)) return `<section class="bloc-mission"><button type="button" class="petit" data-suivre="${esc(id)}">Suivre cette mission</button></section>`;
       const c = (n: string) => `suivre:${id}:${n}`;
       return `<section class="bloc-mission"><div class="suivre-mission">
@@ -470,21 +471,24 @@ export function ouvrirReserve(
     if (!titre) return afficherErreur("Donne un titre à la mission.");
     if (difficulte === null) return afficherErreur(MSG_DIFFICULTE);
     if (objectif === null) return afficherErreur(MSG_OBJECTIF);
+    const cle = "suivre:" + uid;
+    if (enVol.has(cle)) return;
+    enVol.add(cle);
     afficherErreur("");
     void ecrireMission(() => api.suivreMission(uid, { titre, difficulte, objectif }), () => {
       suivreOuvert.delete(uid);
       for (const n of ["titre", "difficulte", "objectif"]) saisies.delete(c(n));
-    });
+    }).finally(() => enVol.delete(cle));
   };
 
   /** Fin de l'édition du titre (Entrée ou sortie du champ) : une seule écriture, et seulement s'il a changé. */
-  const validerTitre = (uid: string, texte: string, parEntree: boolean) => {
+  const validerTitre = (uid: string, texte: string, parEntree: boolean, sansRendu = false) => {
     if (titreEdite !== uid) return;
     titreEdite = null;
     saisies.delete("titre:" + uid);
     const titre = texte.trim();
     const s = suiviDe(uid);
-    rendre();
+    if (!sansRendu) rendre(); // sinon le focus part vers un bouton du plan : le DOM reste jusqu'à son clic
     if (parEntree) zone.querySelectorAll<HTMLElement>("[data-editer-titre]").forEach((b) => b.dataset.editerTitre === uid && b.focus());
     if (!s || !titre || titre === s.titre) return;
     afficherErreur("");
@@ -782,12 +786,15 @@ export function ouvrirReserve(
     }
     if (d.confirmerFin) {
       const uid = d.confirmerFin;
+      const cle = "fin:" + uid;
+      if (enVol.has(cle)) return;
+      enVol.add(cle);
       afficherErreur("");
       return void ecrireMission(() => api.terminerMission(uid), () => {
         finAConfirmer = null;
         jetsEdites.delete(uid);
         oublierJet(uid);
-      });
+      }).finally(() => enVol.delete(cle));
     }
     if (d.modifierJet && d.uid) return chargerJet(d.uid, d.modifierJet);
     if (d.supprimerJet && d.uid) {
@@ -906,6 +913,10 @@ export function ouvrirReserve(
   const surSortie = (e: FocusEvent) => {
     modifie = false;
     const sorti = e.target;
+    if (sorti instanceof HTMLInputElement && sorti.dataset.titreMission) {
+      const vers = e.relatedTarget;
+      validerTitre(sorti.dataset.titreMission, sorti.value, false, vers instanceof Node && zone.contains(vers));
+    }
     if (sorti instanceof HTMLTextAreaElement && sorti.dataset.mission) {
       const cle = "mission:" + sorti.dataset.mission;
       if (!enVol.has(cle) && !echecs.has(cle)) saisies.delete(cle); // saisie abandonnée : le serveur reprend la main

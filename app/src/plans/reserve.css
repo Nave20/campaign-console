@@ -1,4 +1,4 @@
-.reserve { display: flex; flex-direction: column; gap: 10px; }
+.reserve { display: flex; flex-direction: column; gap: 10px; container: reserve / inline-size; }
 .reserve summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Barre des compteurs : une seule ligne. */
@@ -30,7 +30,7 @@
 .uligne.ouverte { border-color: var(--accent); }
 .uligne.objectif-atteint { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
 .tete-ligne {
-  display: grid; grid-template-columns: 14px 34px minmax(0, 1fr) 200px 64px minmax(0, 120px) 52px; align-items: center; gap: 8px;
+  display: grid; grid-template-columns: 14px 34px minmax(180px, 1fr) 190px 64px minmax(0, 120px) 52px; align-items: center; gap: 8px;
   width: 100%; text-align: left; border: 0; border-radius: var(--rayon); padding: 6px 10px; background: transparent; cursor: pointer;
 }
 .tete-ligne:hover { background: var(--surface-3); }
@@ -40,7 +40,7 @@
 .nom-unite { font-weight: 600; }
 .mission-unite { font-size: var(--t-xs); color: var(--texte-doux); }
 .mission-unite::before { content: "· "; }
-.col-statut { white-space: nowrap; font-family: var(--police-mono); font-size: var(--t-xs); }
+.col-statut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--police-mono); font-size: var(--t-xs); }
 .avancement { color: var(--texte-doux); }
 .objectif-atteint .avancement { color: var(--ok); font-weight: 600; }
 .retour.depasse { color: var(--alerte); }
@@ -69,11 +69,22 @@
 .reserve button.danger { color: var(--declenche); border-color: var(--declenche); }
 .reserve :is(button, select, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Écran étroit : statut, mages, Arété et puissance passent sous le nom. */
-@media (max-width: 720px) {
+/* Largeur de la zone du plan (requêtes de conteneur : la fenêtre peut être étroite sans que l'écran le soit).
+   Le nom garde toujours une largeur minimale ; ce qui manque de place disparaît dans cet ordre : Arété, puis le statut
+   passe sous le nom. Plus de 760 px : toutes les colonnes. 560 à 760 px : sans l'Arété. 460 à 560 px : sans l'Arété,
+   statut resserré. Moins de 460 px : statut, mages sous le nom. */
+@container reserve (max-width: 760px) {
+  .tete-ligne { grid-template-columns: 14px 34px minmax(160px, 1fr) 170px 64px 52px; }
+  .tete-ligne .arete { display: none; }
+}
+@container reserve (max-width: 560px) {
+  .tete-ligne { grid-template-columns: 14px 34px minmax(140px, 1fr) 150px 52px; }
+  .tete-ligne .col-mages { display: none; }
+}
+@container reserve (max-width: 460px) {
   .tete-ligne { grid-template-columns: 14px 34px minmax(0, 1fr) auto; }
   .col-statut { grid-column: 3 / 4; }
-  .col-mages, .arete { grid-column: 3 / 4; }
+  .tete-ligne .col-mages { display: block; grid-column: 3 / 4; }
   .tete-ligne .ronds { grid-row: 1; grid-column: 4; }
 }
 

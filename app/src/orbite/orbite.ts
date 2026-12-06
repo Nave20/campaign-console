@@ -125,7 +125,13 @@ export class Orbite {
       carte.setAttribute("aria-label", p.titre);
       const touche = i < TOUCHES_MAX ? `<span class="touche" aria-hidden="true">${i + 1}</span>` : "";
       carte.innerHTML = `<h2>${esc(p.titre)}${touche}</h2><div class="reduit"></div><div class="ouvert"></div>`;
-      carte.addEventListener("click", () => { if (this.actif !== p.id) this.ouvrir(p.id); });
+      // Un clic venu de la zone ouverte est celui du plan lui-même (qui a pu appeler nav.aller) : il ne rouvre pas ce plan.
+      // Le chemin de l'événement, et non e.target : le bouton peut déjà avoir été retiré du DOM.
+      const zoneOuverte = carte.querySelector(".ouvert")!;
+      carte.addEventListener("click", (e) => {
+        if (e.composedPath().includes(zoneOuverte)) return;
+        if (this.actif !== p.id) this.ouvrir(p.id);
+      });
       carte.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && e.target === carte && this.actif !== p.id) this.ouvrir(p.id);
       });

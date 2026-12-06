@@ -594,6 +594,57 @@ describe("bloc mission", () => {
     expect(api.modifierUnite).not.toHaveBeenCalled();
   });
 
+  it("retour passé, sans suivi : « Suivre cette mission » reste proposé (statut enregistré engagé)", () => {
+    const { zone } = ouvrir(null, { statut: "engage", retour: "2019-04-19" });
+    expect(bouton(zone, "Suivre cette mission")).toBeDefined();
+  });
+
+  it("le titre en édition se valide à la sortie du champ, une seule fois", async () => {
+    const { zone, api } = ouvrir();
+    parLabel<HTMLButtonElement>(zone, "Changer le titre de la mission").click();
+    const t = champ(zone, "Titre de la mission");
+    taper(t, "Montclar, nuit");
+    t.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); // sans « change » : la sortie seule suffit
+    await attendre();
+    expect(api.reglerMission).toHaveBeenCalledTimes(1);
+    expect(api.reglerMission).toHaveBeenCalledWith(R, { titre: "Montclar, nuit" });
+    expect(zone.querySelector("input[data-titre-mission]")).toBeNull();
+  });
+
+  it("sortie du champ titre vers un bouton du plan : le bouton n'est pas remplacé avant son clic", async () => {
+    const { zone, api } = ouvrir();
+    parLabel<HTMLButtonElement>(zone, "Changer le titre de la mission").click();
+    const t = champ(zone, "Titre de la mission");
+    const fin = bouton(zone, "Terminer la mission");
+    t.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: fin }));
+    expect(fin.isConnected).toBe(true);
+    fin.click();
+    await attendre();
+    expect(api.reglerMission).not.toHaveBeenCalled(); // titre inchangé
+    expect(bouton(zone, "Confirmer la fin de la mission")).toBeDefined();
+  });
+
+  it("double clic sur « Commencer le suivi » : une seule requête", async () => {
+    const { zone, api } = ouvrir(null);
+    bouton(zone, "Suivre cette mission").click();
+    taper(champ(zone, "Objectif"), "12");
+    const b = bouton(zone, "Commencer le suivi");
+    b.click();
+    b.click();
+    await attendre();
+    expect(api.suivreMission).toHaveBeenCalledTimes(1);
+  });
+
+  it("double clic sur « Confirmer la fin de la mission » : une seule requête", async () => {
+    const { zone, api } = ouvrir();
+    bouton(zone, "Terminer la mission").click();
+    const b = bouton(zone, "Confirmer la fin de la mission");
+    b.click();
+    b.click();
+    await attendre();
+    expect(api.terminerMission).toHaveBeenCalledTimes(1);
+  });
+
   it("changer la difficulté ne touche pas aux jets", async () => {
     const { zone, api } = ouvrir(suivi({ jets: jetsDeux() }));
     const d = champ(zone, "Difficulté");
