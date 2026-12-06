@@ -4,6 +4,7 @@
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { DATE_MAX, DATE_MIN, dateLongue } from "../domaine/dates";
 import { nouvelId } from "../domaine/ids";
+import { enCours } from "../domaine/missions";
 import {
   deployable, deplacer, groupeDe, groupes, patchStatut, SANS_GROUPE, statutEffectif, STATUTS_UNITE, unitesTriees,
 } from "../domaine/reserve";
@@ -83,8 +84,10 @@ export function ouvrirReserve(
 
   // ---------- rendu ----------
 
+  const suivie = (id: string) => enCours(m.missions ?? null, id) !== null;
+
   const rendreCompteurs = (us: [string, Unite][], d: string) => {
-    const par = (s: StatutUnite) => us.filter(([, u]) => statutEffectif(u, d) === s);
+    const par = (s: StatutUnite) => us.filter(([id, u]) => statutEffectif(u, d, suivie(id)) === s);
     const dispo = par("disponible");
     const kpi: [string, number][] = [
       ["Unités disponibles", dispo.length], ["Mages disponibles", dispo.reduce((n, [, u]) => n + (u.membres ?? 0), 0)],
@@ -95,7 +98,7 @@ export function ouvrirReserve(
   };
 
   const carte = (id: string, u: Unite, rang: number, taille: number, groupe: string, tous: string[], d: string) => {
-    const eff = statutEffectif(u, d);
+    const eff = statutEffectif(u, d, suivie(id));
     const revenu = eff !== u.statut;
     const nom = esc(u.nom);
     const engagee = u.statut === "engage" || u.statut === "blesse";

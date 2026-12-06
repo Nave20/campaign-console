@@ -6,6 +6,7 @@ import { defautApi, ErreurServeur, type Api } from "../api";
 import {
   barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, nomRang, normaliser, placesDe, type Case, type Fiches,
 } from "../domaine/forces";
+import { enCours } from "../domaine/missions";
 import { STATUTS_UNITE, statutEffectif } from "../domaine/reserve";
 import { cabales, pourOnglet, resumeForces, type Cabale } from "../domaine/cabales";
 import type { Magasin } from "../magasin";
@@ -103,7 +104,7 @@ export function ouvrirForces(
   const uniteDe = (k: Cabale) => (k.uniteId ? m.unites?.unites[k.uniteId] : undefined);
   const statutUnite = (k: Cabale) => {
     const u = uniteDe(k);
-    return u ? STATUTS_UNITE[statutEffectif(u, m.campagne!.date_jeu)] : "";
+    return u ? STATUTS_UNITE[statutEffectif(u, m.campagne!.date_jeu, enCours(m.missions ?? null, k.uniteId!) !== null)] : "";
   };
   const blocMission = (k: Cabale) => {
     const u = uniteDe(k);

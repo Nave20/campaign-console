@@ -1,11 +1,13 @@
 // Magasin de l'interface : interroge le serveur, garde la dernière copie et prévient les abonnés quand elle change.
 import { ErreurServeur, lireCampagne, lireCarte, lireUnites } from "./api";
-import type { Campagne, Carte, Unites } from "./types";
+import type { Campagne, Carte, Missions, Unites } from "./types";
 
 export class Magasin {
   campagne: Campagne | null = null;
   unites: Unites | null = null;
   carte: Carte | null = null;
+  /** Suivi des missions des unités (lu par la tâche suivante). */
+  missions: Missions | null = null;
   derniereSynchro: Date | null = null;
   erreur: string | null = null;
   /** Nombre de notes de la vault, connu après une relecture. */

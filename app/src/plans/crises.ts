@@ -2,6 +2,7 @@
 // Code issu du plan Réserve (rendreCrises, engagerSur) ; aucun champ de texte ici, donc rendu direct sans report.
 import { defautApi, ErreurServeur, type Api } from "../api";
 import { DATE_MIN, dateLongue, joursEntre } from "../domaine/dates";
+import { enCours } from "../domaine/missions";
 import { couverture, engager, patchStatut, statutEffectif, unitesTriees } from "../domaine/reserve";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, rendreFocus, ronds } from "../outils";
@@ -35,7 +36,7 @@ export function ouvrirCrises(zone: HTMLElement, m: Magasin, api: Api = defautApi
     }
     const defile = zone.scrollTop;
     const focus = cleFocus(zone);
-    const dispo = unitesTriees(unites).filter(([, u]) => statutEffectif(u, c.date_jeu) === "disponible");
+    const dispo = unitesTriees(unites).filter(([id, u]) => statutEffectif(u, c.date_jeu, enCours(m.missions ?? null, id) !== null) === "disponible");
     const crises = Object.entries(c.crises).sort((a, b) => a[1].date.localeCompare(b[1].date) || a[1].ordre - b[1].ordre);
     liste.innerHTML = crises.map(([cid, cr]) => {
       const dj = joursEntre(c.date_jeu, cr.date);

@@ -709,6 +709,19 @@ describe("plan Forces : mission de l'unité", () => {
     for (const s of ["Engagée", "Montclar surveillance", "2019-05-08", "19e arrondissement", "Membres 5", "Arété 3"]) expect(t).toContain(s);
   });
 
+  it("sous mission suivie, une unité engagée au retour passé reste Engagée", async () => {
+    const { zone, m } = monterCabales();
+    m.appliquerUnites({ ...UNITES_CABALES, date_jeu: "2019-06-01", unites: { ...UNITES_CABALES.unites } });
+    m.appliquer(campagne({ forces: FORCES, occupants: OCCUPANTS_CABALES, date_jeu: "2019-06-01", version: 99 }));
+    await attendre();
+    onglet(zone, "redempteurs").click();
+    expect(texte(choixCabale(zone, "mercure"))).not.toContain("Engagée");
+    m.missions = { version: 1, missions: { "r-mercure": { en_cours: { titre: "T", difficulte: 7, objectif: 5, debut: "2019-04-10", jets: [] }, historique: [] } } };
+    m.appliquer(campagne({ forces: FORCES, occupants: OCCUPANTS_CABALES, date_jeu: "2019-06-01", version: 100 }));
+    await attendre();
+    expect(texte(choixCabale(zone, "mercure"))).toContain("Engagée");
+  });
+
   it("bloc mission aussi dans l'onglet Cabales", async () => {
     const { zone, m } = monterCabales();
     m.appliquerUnites(UNITES_CABALES);

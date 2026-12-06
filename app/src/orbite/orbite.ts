@@ -231,7 +231,7 @@ export class Orbite {
   }
 
   private donnees() {
-    return { c: this.magasin.campagne, u: this.magasin.unites, k: this.magasin.carte, v: this.magasin.notesVault };
+    return { c: this.magasin.campagne, u: this.magasin.unites, k: this.magasin.carte, v: this.magasin.notesVault, ms: this.magasin.missions };
   }
 
   private touche(e: KeyboardEvent) {

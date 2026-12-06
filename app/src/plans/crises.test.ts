@@ -30,6 +30,17 @@ const choisir = (s: HTMLSelectElement, v: string) => {
   s.dispatchEvent(new Event("change", { bubbles: true }));
 };
 
+describe("plan Crises : mission suivie", () => {
+  it("une unité engagée au retour passé, avec suivi, n'est pas proposée", () => {
+    const c = campagne({ date_jeu: "2019-04-20", crises: { c1: crise({ date: "2019-05-01", menaces: [{ t: "Menace d'essai", front: "fa", force: 2 }] }) } });
+    const { zone, m } = monter({ a: unite({ nom: "Unité Alpha", force: 1, statut: "engage", retour: "2019-04-19" }) }, c);
+    expect(zone.querySelector("select")?.textContent ?? "").toContain("Unité Alpha");
+    m.missions = { version: 1, missions: { a: { en_cours: { titre: "T", difficulte: 7, objectif: 5, debut: "2019-04-10", jets: [] }, historique: [] } } };
+    m.appliquer(campagne({ ...c, version: c.version + 1 }));
+    expect(zone.querySelector("select")?.textContent ?? "").not.toContain("Unité Alpha");
+  });
+});
+
 describe("plan Crises", () => {
   it("engager_depuis_crise", async () => {
     const c = campagne({ date_jeu: "2019-04-20", crises: { c1: crise({ date: "2019-05-01", menaces: [{ t: "Menace d'essai", front: "fa", force: 2 }] }) } });

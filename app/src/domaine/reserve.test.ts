@@ -65,7 +65,14 @@ describe("reserve", () => {
   });
   it("statutEffectif_reexporte", () => {
     expect(reexport).toBe(statutEffectif);
-    expect(statutEffectif(unite({ statut: "engage", retour: "2019-04-20" }), "2019-04-20")).toBe("disponible");
+    expect(statutEffectif(unite({ statut: "engage", retour: "2019-04-20" }), "2019-04-20", false)).toBe("disponible");
+  });
+  it("statutEffectif_sous_mission_suivie", () => {
+    const eng = unite({ statut: "engage", retour: "2019-04-19" });
+    expect(statutEffectif(eng, "2019-04-20", false)).toBe("disponible");
+    expect(statutEffectif(eng, "2019-04-20", true)).toBe("engage");
+    expect(statutEffectif(unite({ statut: "blesse", retour: "2019-04-19" }), "2019-04-20", true)).toBe("blesse");
+    expect(statutEffectif(unite({ statut: "disponible" }), "2019-04-20", true)).toBe("disponible");
   });
   it("ids", () => {
     expect(nouvelId("Cercle d'Été", [], "unite")).toBe("cercle-d-ete");
