@@ -1,5 +1,5 @@
 // Client HTTP du serveur control-room (127.0.0.1:30010).
-import type { BlocCarte, Campagne, Carte, Dernier, ReglagesChauffe, Unite, Unites, Vitesse } from "./types";
+import type { BlocCarte, Campagne, Carte, Dernier, JetMission, Missions, ReglagesChauffe, Unite, Unites, Vitesse } from "./types";
 
 export const BASE = "http://127.0.0.1:30010";
 
@@ -39,6 +39,19 @@ async function appeler<T>(methode: string, chemin: string, corps?: unknown): Pro
 export const lireCampagne = () => appeler<Campagne>("GET", "/campagne");
 export const lireUnites = () => appeler<Unites>("GET", "/unites");
 export const lireCarte = () => appeler<Carte>("GET", "/carte");
+export const lireMissions = () => appeler<Missions>("GET", "/missions");
+
+type ChampsMission = { titre: string; difficulte: number; objectif: number };
+const chemMission = (uid: string) => `/missions/${encodeURIComponent(uid)}`;
+
+export const suivreMission = (uid: string, champs: ChampsMission) => appeler<Missions>("POST", chemMission(uid), champs);
+export const reglerMission = (uid: string, champs: Partial<ChampsMission>) => appeler<Missions>("PUT", chemMission(uid), champs);
+export const noterJet = (uid: string, jet: Omit<JetMission, "id">) => appeler<Missions>("POST", `${chemMission(uid)}/jets`, jet);
+export const modifierJet = (uid: string, jid: string, jet: Partial<Omit<JetMission, "id">>) =>
+  appeler<Missions>("PUT", `${chemMission(uid)}/jets/${encodeURIComponent(jid)}`, jet);
+export const supprimerJet = (uid: string, jid: string) =>
+  appeler<Missions>("DELETE", `${chemMission(uid)}/jets/${encodeURIComponent(jid)}`);
+export const terminerMission = (uid: string) => appeler<Missions>("POST", `${chemMission(uid)}/terminer`);
 
 export const ecrireDocument = (col: string, id: string, doc: object) =>
   appeler<Campagne>("PUT", `/campagne/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, doc);
@@ -103,5 +116,6 @@ export const defautApi = {
   modifierUnite, supprimerUnite, ecrireElementCarte, supprimerElementCarte, montrer,
   placerOccupant, retirerOccupant, deplacerOccupant, modifierPlaces, reglerChaleur, reglerChauffe,
   mouvementCoffre, creerTeinte, modifierTeinte, ecrireLigne, supprimerLigne, ecrirePaiement,
+  suivreMission, reglerMission, noterJet, modifierJet, supprimerJet, terminerMission,
 };
 export type Api = typeof defautApi;

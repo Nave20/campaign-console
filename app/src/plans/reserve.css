@@ -1,49 +1,178 @@
-.reserve { display: flex; flex-direction: column; gap: 10px; }
-.reserve .bloc > summary { cursor: pointer; font: var(--t-md) var(--police-titre); color: var(--accent); padding: 4px 0; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
-.reserve summary:focus-visible, .reserve .formulaire > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.reserve .bloc > summary { margin-bottom: 6px; }
+.reserve { display: flex; flex-direction: column; gap: 10px; container: reserve / inline-size; }
+.reserve summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.compteurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-.kpi { border: 1px solid var(--liseré); padding: 6px 10px; display: flex; flex-direction: column; }
-.kpi .l { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.05em; }
-.kpi .v { font-size: var(--t-xl); font-weight: 600; }
+/* Barre des compteurs : une seule ligne. */
+.compteurs { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; color: var(--texte-doux); }
+.compteurs .compteur { white-space: nowrap; }
+.compteurs b { font-size: var(--t-xl); font-weight: 600; color: var(--texte); }
+.compteurs .sep { padding: 0 8px; }
 
 .ronds { letter-spacing: 1px; color: var(--accent); }
 
-.visibilite { margin: 0 0 8px; }
-.formulaire { border: 1px solid var(--liseré); padding: 6px 12px; margin-bottom: 10px; }
-.formulaire > summary { cursor: pointer; color: var(--accent); }
+.visibilite { margin: 0; }
+.formulaire { border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 6px 12px; align-self: stretch; }
+.formulaire:not([open]) { align-self: flex-start; padding: 0; border-color: transparent; }
+.formulaire > summary { cursor: pointer; color: var(--accent); list-style: none; display: inline-block; border: 1px solid var(--accent); border-radius: var(--rayon); padding: 3px 12px; }
+.formulaire > summary::-webkit-details-marker { display: none; }
+.formulaire > summary:hover { background: var(--surface-3); }
+.formulaire[open] > summary { margin-bottom: 4px; }
 .formulaire .champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 8px 0; }
 .formulaire label { display: flex; flex-direction: column; gap: 2px; color: var(--texte-doux); }
 .formulaire .large { grid-column: 1 / -1; }
 .reserve .actions { display: flex; gap: 8px; margin-bottom: 4px; }
 
-.groupe-unites h3 { font: var(--t-sm) var(--police-titre); color: var(--accent-2); margin: 10px 0 6px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
-.cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.ucarte { border: 1px solid var(--liseré); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--panneau); }
-.ucarte.perdue { opacity: 0.6; }
-.tete-carte { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.groupe-unites h3 { font: var(--t-sm) var(--police-titre); color: var(--accent-2); margin: 12px 0 6px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.lignes { display: flex; flex-direction: column; gap: 4px; }
+
+/* Une ligne par unité : la tête (ligne fermée) est un bouton ; ses colonnes s'alignent d'une ligne à l'autre. */
+.uligne { border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--panneau); }
+.uligne.perdue { opacity: 0.6; }
+.uligne.ouverte { border-color: var(--accent); }
+.uligne.objectif-atteint { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
+.tete-ligne {
+  display: grid; grid-template-columns: 14px 34px minmax(180px, 1fr) 190px 64px minmax(0, 120px) 52px; align-items: center; gap: 8px;
+  width: 100%; text-align: left; border: 0; border-radius: var(--rayon); padding: 6px 10px; background: transparent; cursor: pointer;
+}
+.tete-ligne:hover { background: var(--surface-3); }
+.tete-ligne > span { min-width: 0; }
+.insigne { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); }
+.col-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nom-unite { font-weight: 600; }
-.statut { font-family: var(--police-mono); font-size: var(--t-xs); border: 1px solid var(--liseré); padding: 0 6px; }
+.mission-unite { font-size: var(--t-xs); color: var(--texte-doux); }
+.mission-unite::before { content: "· "; }
+.col-statut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--police-mono); font-size: var(--t-xs); }
+.avancement { color: var(--texte-doux); }
+.objectif-atteint .avancement { color: var(--ok); font-weight: 600; }
+.retour.depasse { color: var(--alerte); }
+.col-mages { font-size: var(--t-xs); white-space: nowrap; }
+.arete { font-size: var(--t-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tete-ligne .ronds { justify-self: end; }
+
+.statut { font-family: var(--police-mono); font-size: var(--t-xs); border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 0 6px; }
 .statut.st-disponible { color: var(--ok); border-color: var(--ok); }
-.statut.st-engage { color: var(--accent); }
+.statut.st-engage { color: var(--accent); border-color: var(--accent); }
 .statut.st-blesse { color: var(--alerte); border-color: var(--alerte); }
 .statut.st-perdu, .statut.st-vide { color: var(--bloque); border-color: var(--bloque); }
-.ucarte .infos { font-size: var(--t-xs); color: var(--texte-doux); }
-.ucarte .revenue { color: var(--ok); }
-.ucarte .bloc-champ { display: flex; flex-direction: column; gap: 2px; }
-.ucarte textarea { width: 100%; }
-.commandes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.statut.st-absent { color: var(--texte-doux); }
+
+/* Ligne dépliée : infos, [mission], [membres], commandes, [historique]. */
+.detail-unite { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 10px; border-top: 1px solid var(--liseré); }
+.infos-unite { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: flex-start; font-size: var(--t-xs); color: var(--texte-doux); }
+.infos-unite .notes { flex-basis: 100%; color: var(--texte); }
+.infos-unite .revenue { color: var(--ok); }
+.infos-unite .depasse { color: var(--alerte); }
+.infos-unite .bloc-champ { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; }
+.infos-unite label.info:not(.bloc-champ) { display: flex; flex-direction: column; gap: 2px; }
+.infos-unite textarea { width: 100%; }
+.commandes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 8px; border-top: 1px dashed var(--liseré); }
 .commandes select { max-width: 100%; }
 .reserve button.danger { color: var(--declenche); border-color: var(--declenche); }
 .reserve :is(button, select, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.ucarte { cursor: grab; }
-.ucarte :is(select, input, textarea, button, label) { cursor: auto; }
-.ucarte .poignee { color: var(--texte-doux); touch-action: none; user-select: none; padding-right: 6px; }
-.ucarte.glisse { opacity: 0.4; }
-.ucarte.depot-avant { box-shadow: -4px 0 0 var(--accent); }
-.ucarte.depot-apres { box-shadow: 4px 0 0 var(--accent); }
-.groupe-unites.depot-fin .cartes { outline: 2px dashed var(--accent); outline-offset: 4px; }
-.fantome { position: fixed; z-index: 50; pointer-events: none; margin: 0; opacity: 0.92; cursor: grabbing; box-sizing: border-box; box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 35%, transparent); }
+/* Largeur de la zone du plan (requêtes de conteneur : la fenêtre peut être étroite sans que l'écran le soit).
+   Le nom garde toujours une largeur minimale ; ce qui manque de place disparaît dans cet ordre : Arété, puis le statut
+   passe sous le nom. Plus de 760 px : toutes les colonnes. 560 à 760 px : sans l'Arété. 460 à 560 px : sans l'Arété ni
+   les mages, statut resserré. Moins de 460 px : statut et mages sous le nom. */
+@container reserve (max-width: 760px) {
+  .tete-ligne { grid-template-columns: 14px 34px minmax(160px, 1fr) 170px 64px 52px; }
+  .tete-ligne .arete { display: none; }
+}
+@container reserve (max-width: 560px) {
+  .tete-ligne { grid-template-columns: 14px 34px minmax(140px, 1fr) 150px 52px; }
+  .tete-ligne .col-mages { display: none; }
+}
+@container reserve (max-width: 460px) {
+  .tete-ligne { grid-template-columns: 14px 34px minmax(0, 1fr) auto; }
+  .col-statut { grid-column: 3 / 4; }
+  .tete-ligne .col-mages { display: block; grid-column: 3 / 4; }
+  .tete-ligne .ronds { grid-row: 1; grid-column: 4; }
+}
+
+/* Glisser-déposer, par la tête de la ligne. */
+.tete-ligne .poignee { color: var(--texte-doux); touch-action: none; user-select: none; cursor: grab; }
+.uligne.glisse { opacity: 0.4; }
+.uligne.depot-avant { box-shadow: 0 -3px 0 var(--accent); }
+.uligne.depot-apres { box-shadow: 0 3px 0 var(--accent); }
+.groupe-unites.depot-fin .lignes { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.fantome { position: fixed; z-index: 50; pointer-events: none; margin: 0; opacity: 0.92; cursor: grabbing; box-sizing: border-box; background: var(--panneau); border: 1px solid var(--accent); box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 35%, transparent); }
 body.glisse-en-cours, body.glisse-en-cours * { cursor: grabbing !important; user-select: none !important; }
+
+/* Bloc mission : en-tête, règle (difficulté, objectif, jauge), jets, ligne de saisie. */
+.bloc-mission { border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+.bloc-mission > button { align-self: flex-start; }
+.entete-mission { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
+.titre-mission { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.titre-mission input { font-weight: normal; min-width: 240px; }
+.fin-mission { display: inline-flex; gap: 6px; font-weight: normal; }
+.regle-mission { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: var(--t-xs); color: var(--texte-doux); }
+.regle-mission label, .suivre-mission label { display: inline-flex; align-items: center; gap: 6px; }
+.regle-mission input[type="number"], .suivre-mission input[type="number"] { width: 4.5em; }
+.jauge-mission { flex: 1 1 160px; height: 10px; border-radius: var(--rayon); overflow: hidden; background: var(--surface-3); }
+.jauge-mission > i { display: block; height: 100%; background: var(--accent); }
+.objectif-atteint .jauge-mission > i { background: var(--ok); }
+.objectif-atteint .bloc-mission { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--surface-2)); box-shadow: inset 3px 0 0 var(--ok); }
+.objectif-atteint .score-mission { color: var(--ok); }
+.score-mission { font-family: var(--police-mono); color: var(--texte); white-space: nowrap; }
+.suivre-mission { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: var(--t-xs); color: var(--texte-doux); }
+.suivre-mission .titre-suivi { flex: 1 1 260px; }
+.suivre-mission .titre-suivi input { flex: 1; }
+
+.jets-mission { width: 100%; border-collapse: collapse; font-size: var(--t-xs); }
+.jets-mission th, .jets-mission td { padding: 3px 6px; border-bottom: 1px solid var(--trait); text-align: left; vertical-align: middle; }
+.jets-mission th { font-weight: normal; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
+.jets-mission .faces { font-family: var(--police-mono); color: var(--texte-doux); }
+.jets-mission .plus { color: var(--ok); }
+.jets-mission .moins { color: var(--declenche); }
+.jets-mission tr.edite td { background: var(--surface-3); }
+.jets-mission .actions-jet { white-space: nowrap; text-align: right; }
+.jets-mission .actions-jet button + button { margin-left: 4px; }
+.aucun-jet { margin: 0; font-size: var(--t-xs); }
+
+.saisie-jet { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.saisie-jet .par-jet { width: 9em; }
+.saisie-jet .des-jet { width: 9em; font-family: var(--police-mono); }
+.saisie-jet .reussites-jet { width: 6.5em; border-color: var(--accent); }
+.saisie-jet .note-jet { flex: 1 1 140px; }
+
+/* Historique des missions finies : replié, en lecture seule. */
+.historique-missions { font-size: var(--t-xs); }
+.historique-missions > summary, .mission-finie > summary { cursor: pointer; color: var(--texte-doux); }
+.mission-finie { margin: 4px 0 0 14px; }
+.mission-finie > .jets-mission { margin: 4px 0 6px; }
+
+/* Membres d'une unité, lus dans Forces. */
+.bloc-membres { font-size: var(--t-xs); }
+.barre-membres { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.liste-membres { list-style: none; margin: 6px 0 0; padding: 0; }
+.liste-membres li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 3px 0; border-bottom: 1px solid var(--trait); }
+.liste-membres .nom-membre { color: var(--texte); }
+.liste-membres .role-membre { padding: 0 6px; border-radius: var(--rayon); background: var(--surface-3); color: var(--texte-doux); }
+.liste-membres .lien-fiche, .barre-membres .lien-forces { margin-left: auto; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.barre-membres .lien-forces { margin-left: 0; }
+
+/* ---------- Animations (classes passagères posées par reserve.ts ; niveau lu sur <html data-animation>) ---------- */
+/* Ouverture du plan : les huit premières lignes montent l'une après l'autre (--i posé par reserve.ts). */
+:root[data-animation="complete"] .carte-plan.ouverture .uligne[style*="--i"] {
+  animation: monte 0.32s ease-out both;
+  animation-delay: calc(0.42s + var(--i) * 0.05s);
+}
+/* Ligne dépliée, liste des membres, bloc mission qui arrive. */
+@keyframes u-deplie { from { opacity: 0; transform: translateY(-6px); } }
+:root[data-animation="legere"] :is(.detail-unite, .liste-membres, .bloc-mission).u-apparait { animation: apparait var(--duree) ease-out; }
+:root[data-animation="complete"] :is(.detail-unite, .liste-membres, .bloc-mission).u-apparait { animation: u-deplie var(--duree) ease-out; }
+:root[data-animation="complete"] .detail-unite.u-apparait > * { animation: monte 0.28s ease-out both; }
+:root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(2) { animation-delay: 0.04s; }
+:root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(3) { animation-delay: 0.08s; }
+:root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(n+4) { animation-delay: 0.12s; }
+/* Survol, ligne ouverte, jauge qui avance. */
+:root:not([data-animation="aucune"]) .tete-ligne { transition: background 0.2s; }
+:root:not([data-animation="aucune"]) .uligne { transition: border-color 0.2s, box-shadow 0.2s; }
+:root:not([data-animation="aucune"]) .jauge-mission > i { transition: width var(--duree) ease-out, background 0.3s; }
+:root:not([data-animation="aucune"]) .bloc-mission { transition: border-color 0.3s, background 0.3s, box-shadow 0.3s; }
+/* Jet tout juste noté : il monte, puis un surlignage s'éteint. */
+@keyframes u-surligne { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+:root[data-animation="complete"] .jets-mission tr.u-nouveau { animation: monte 0.32s ease-out, u-surligne 1.4s ease-out; }
+/* Objectif tout juste atteint : deux ondes autour du bloc mission. Statut qui change : trois battements. Puis fixe. */
+@keyframes u-onde { from { box-shadow: inset 3px 0 0 var(--ok), 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } to { box-shadow: inset 3px 0 0 var(--ok), 0 0 0 10px transparent; } }
+:root[data-animation="complete"] .bloc-mission.u-bat { animation: u-onde 1.1s ease-out 2; }
+:root[data-animation="complete"] .statut.u-bat { animation: bat 1.6s ease-in-out 3; }

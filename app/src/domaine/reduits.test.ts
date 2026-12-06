@@ -54,6 +54,12 @@ describe("resumeReserve", () => {
     expect(r.chiffres).toBe("3 unités");
     expect(r.jauge).toBeUndefined();
   });
+  it("une unité engagée au retour passé reste engagée sous mission suivie", () => {
+    const u = { version: 1, date_jeu: "2019-04-20", unites: { a: unite({ statut: "engage", retour: "2019-04-19" }) } };
+    const ms = { version: 1, missions: { a: { en_cours: { titre: "T", difficulte: 7, objectif: 5, debut: "2019-04-10", jets: [] }, historique: [] } } };
+    expect(resumeReserve({ c: campagne({}), u, k: null }).lignes).toEqual(["1 unité disponible", "0 engagée"]);
+    expect(resumeReserve({ c: campagne({}), u, k: null, ms }).lignes).toEqual(["0 unité disponible", "1 engagée"]);
+  });
 });
 
 describe("resumeForces", () => {

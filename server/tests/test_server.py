@@ -807,11 +807,13 @@ class TestMCP(unittest.TestCase):
         self.assertEqual(r["result"]["serverInfo"]["name"], "control-room")
         self.assertIsNone(traiter_mcp(self.m, {"jsonrpc": "2.0", "method": "notifications/initialized"}))
         noms = [o["name"] for o in traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(r["result"]["serverInfo"]["version"], "1.0.0")
+        self.assertEqual(r["result"]["serverInfo"]["version"], "1.1.0")
         self.assertEqual(noms, ["lister_unites", "modifier_unite", "etat_serveur_foundry", "lancer_serveur_foundry",
                                 "lire_carte", "synchroniser_carte", "lire_campagne", "lire_forces", "ecrire_force",
                                 "modifier_places", "placer_occupant", "modifier_occupant", "retirer_occupant",
-                                "deplacer_occupant", "lire_coffre", "ajouter_mouvement_coffre", "ajouter_decision",
+                                "deplacer_occupant", "lire_coffre", "ajouter_mouvement_coffre", "lire_missions",
+                                "suivre_mission", "noter_jet_mission", "modifier_jet_mission", "supprimer_jet_mission",
+                                "terminer_mission", "ajouter_decision",
                                 "regler_chaleur", "modifier_date_jeu"])
         self.assertNotIn("synchroniser_reserve", noms)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",

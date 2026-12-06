@@ -280,3 +280,11 @@ export interface NoteComplete {
   note: NoteVault;
   portrait: string | null;
 }
+
+// ---------- Suivi de mission (GET /missions) ----------
+
+export interface JetMission { id: string; date: string; par: string; des: number[]; reussites: number; note: string }
+export interface MissionSuivie { titre: string; difficulte: number; objectif: number; debut: string; jets: JetMission[] }
+export interface MissionFinie extends MissionSuivie { fin: string; total: number }
+export interface SuiviUnite { en_cours: MissionSuivie | null; historique: MissionFinie[] }
+export interface Missions { version: number; missions: Record<string, SuiviUnite> }

@@ -1,17 +1,18 @@
 // Formes réduites des plans : l'essentiel affiché en permanence sur chaque carte de l'orbite.
-import type { Campagne, Carte, Unites } from "../types";
+import type { Campagne, Carte, Missions, Unites } from "../types";
 import { dateLongue, joursEntre, pluriel } from "./dates";
 import { aTrancher, campDe, ordinal } from "./carte";
 import { barres } from "./forces";
 import { equilibre } from "./factions";
 import { aTraiter, MOTS_PALIER, palier, plusChaud, presageEnAttente } from "./fronts";
+import { enCours } from "./missions";
 import { couverture, statutEffectif } from "./reserve";
 import { nombre, texteAvance } from "./coffre";
 
 export { statutEffectif };
 
-/** `v` : nombre de notes de la vault, une fois la vault relue. */
-export interface Donnees { c: Campagne | null; u: Unites | null; k: Carte | null; v?: number | null }
+/** `v` : nombre de notes de la vault, une fois la vault relue ; `ms` : suivi des missions (absent tant que non lu). */
+export interface Donnees { c: Campagne | null; u: Unites | null; k: Carte | null; v?: number | null; ms?: Missions | null }
 /**
  * Carte de l'accueil : `lignes[0]` est le fait, `lignes[1]` l'appui (une troisième ligne n'est pas affichée).
  * `jauge.part` va de 0 à 1 ; `alerte` met l'appui en évidence (arrondissement à trancher).
@@ -69,10 +70,10 @@ export function resumeFactions({ c }: Donnees): ResumePlan {
   return { lignes: [traditions, pluriel(offensives, "faction à l'offensive", "factions à l'offensive")], chiffres };
 }
 
-export function resumeReserve({ c, u }: Donnees): ResumePlan {
+export function resumeReserve({ c, u, ms }: Donnees): ResumePlan {
   if (!u) return ATTENTE;
   const date = c?.date_jeu || u.date_jeu;
-  const statuts = Object.values(u.unites).map((x) => statutEffectif(x, date));
+  const statuts = Object.entries(u.unites).map(([id, x]) => statutEffectif(x, date, enCours(ms ?? null, id) !== null));
   const n = (s: string) => statuts.filter((x) => x === s).length;
   return {
     lignes: [pluriel(n("disponible"), "unité disponible", "unités disponibles"), pluriel(n("engage"), "engagée", "engagées")],

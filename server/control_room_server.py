@@ -38,10 +38,11 @@ import camps
 import chaleur
 import coffre
 import forces
+import missions
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
-VERSION_SERVEUR = "1.0.0"
+VERSION_SERVEUR = "1.1.0"
 PORT_DEFAUT = 30010
 COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal", "forces", "occupants")
 _INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
@@ -170,6 +171,7 @@ class Magasin:
         for c in COLLECTIONS:
             d.setdefault(c, {})
         d.setdefault("dernier", None)
+        d.setdefault("missions", {})  # hors COLLECTIONS : jamais dans campagne() ni dans /unites
         # Ancienne file d'attente de synchronisation : retirée à la lecture, la première écriture la supprime du fichier
         d.pop("seq", None)
         d.pop("en_attente", None)
@@ -227,6 +229,7 @@ class Magasin:
         with self._verrouille():
             d = self._lire()
             if d["unites"].pop(uid, None) is not None:
+                missions.oublier(d, uid)
                 d["version"] += 1
                 self._ecrire(d)
         return self.public()
@@ -384,6 +387,83 @@ class Magasin:
             d["version"] += 1
             self._ecrire(d)
         return self.campagne()
+
+    def missions(self) -> dict:
+        """Le suivi de mission des unités : { version, missions } (jamais dans campagne() ni dans /unites)."""
+        d = self.lire()
+        return {"version": d["version"], "missions": d["missions"]}
+
+    def _operation_missions(self, operation, *args) -> dict:
+        """Comme _operation, mais renvoie missions()."""
+        with self._verrouille():
+            d = self._lire()
+            operation(d, *args)
+            d["version"] += 1
+            self._ecrire(d)
+            return {"version": d["version"], "missions": d["missions"]}
+
+    def demarrer_mission(self, uid: str, champs: dict) -> dict:
+        return self._operation_missions(missions.demarrer, verifier_id(uid), champs)
+
+    def regler_mission(self, uid: str, champs: dict) -> dict:
+        return self._operation_missions(missions.regler, verifier_id(uid), champs)
+
+    def suivre_mission(self, uid: str, champs: dict) -> dict:
+        """Démarre le suivi de l'unité s'il n'y en a pas, le règle sinon (outil MCP)."""
+        uid = verifier_id(uid)
+        with self._verrouille():
+            d = self._lire()
+            if uid not in d["unites"]:
+                raise ValueError("unité inconnue")
+            if ((d["missions"].get(uid) or {}).get("en_cours")):
+                missions.regler(d, uid, champs)
+            else:
+                champs = dict(champs)
+                if not champs.get("titre"):
+                    champs["titre"] = (d["unites"].get(uid) or {}).get("mission", "")
+                    if not champs["titre"]:
+                        raise ValueError("titre : indique le titre de la mission")
+                missions.demarrer(d, uid, champs)
+            d["version"] += 1
+            self._ecrire(d)
+            return {"version": d["version"], "missions": d["missions"]}
+
+    def ajouter_jet_mission(self, uid: str, champs: dict, calculer: bool = False) -> tuple[str, dict]:
+        """Note un jet ; avec `calculer`, des réussites absentes sont calculées sur la difficulté de la mission.
+        Renvoie (identifiant du jet, missions())."""
+        uid = verifier_id(uid)
+        with self._verrouille():
+            d = self._lire()
+            champs = dict(champs)
+            if calculer and "reussites" not in champs and isinstance(champs.get("des"), list) and champs["des"]:
+                en_cours = ((d["missions"].get(uid) or {}).get("en_cours"))
+                if en_cours:
+                    champs["reussites"] = missions.reussites(missions.des_valides(champs["des"]), en_cours["difficulte"])
+            jid = missions.ajouter_jet(d, uid, champs)
+            d["version"] += 1
+            self._ecrire(d)
+            return jid, {"version": d["version"], "missions": d["missions"]}
+
+    def modifier_jet_mission(self, uid: str, jid: str, champs: dict, calculer: bool = False) -> dict:
+        """Modifie un jet ; avec `calculer`, de nouvelles faces sans réussites sont recomptées sur la difficulté."""
+        uid = verifier_id(uid)
+        with self._verrouille():
+            d = self._lire()
+            champs = dict(champs)
+            if calculer and "reussites" not in champs and isinstance(champs.get("des"), list) and champs["des"]:
+                en_cours = ((d["missions"].get(uid) or {}).get("en_cours"))
+                if en_cours:
+                    champs["reussites"] = missions.reussites(missions.des_valides(champs["des"]), en_cours["difficulte"])
+            missions.modifier_jet(d, uid, jid, champs)
+            d["version"] += 1
+            self._ecrire(d)
+            return {"version": d["version"], "missions": d["missions"]}
+
+    def supprimer_jet_mission(self, uid: str, jid: str) -> dict:
+        return self._operation_missions(missions.supprimer_jet, verifier_id(uid), jid)
+
+    def terminer_mission(self, uid: str) -> dict:
+        return self._operation_missions(missions.terminer, verifier_id(uid))
 
     def supprimer_document(self, collection: str, doc_id: str) -> dict:
         """Supprime un document ; un front encore cité par une décision ou une crise est refusé."""
@@ -814,6 +894,36 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 self._repondre(400, {"erreur": str(e)})
             return True
 
+        def _missions(self, methode: str):
+            """Routes /missions et /missions/<uid>/... ; renvoie False si le chemin n'en est pas une."""
+            m = re.fullmatch(r"/missions(?:/([^/]+)(?:/(jets|terminer)(?:/([^/]+))?)?)?", self.path)
+            if not m:
+                return False
+            uid, ressource, jid = m.groups()
+            if uid is None:
+                action = (lambda corps: (200, magasin.missions())) if methode == "GET" else None
+            elif ressource is None:
+                action = {"POST": lambda corps: (201, magasin.demarrer_mission(uid, corps)),
+                          "PUT": lambda corps: (200, magasin.regler_mission(uid, corps))}.get(methode)
+            elif ressource == "terminer":
+                action = (lambda corps: (200, magasin.terminer_mission(uid))) \
+                    if methode == "POST" and jid is None else None
+            elif jid is None:
+                action = (lambda corps: (201, magasin.ajouter_jet_mission(uid, corps)[1])) if methode == "POST" else None
+            else:
+                action = {"PUT": lambda corps: (200, magasin.modifier_jet_mission(uid, jid, corps)),
+                          "DELETE": lambda corps: (200, magasin.supprimer_jet_mission(uid, jid))}.get(methode)
+            if action is None:
+                return False
+            try:
+                corps = self._corps_objet() if methode in ("POST", "PUT") else {}
+                self._repondre(*action(corps))
+            except CorpsTropGrand as e:
+                self._repondre(413, {"erreur": str(e)})
+            except ValueError as e:
+                self._repondre(400, {"erreur": str(e)})
+            return True
+
         def _carte_element(self, methode: str):
             """Routes /carte/<bloc>/<id> ; renvoie False si le chemin n'en est pas une."""
             m = re.fullmatch(r"/carte/([^/]+)/([^/]+)", self.path)
@@ -873,6 +983,8 @@ def fabriquer_gestionnaire(magasin: Magasin):
         def do_GET(self):
             if self._origine_refusee():
                 return
+            if self._missions("GET"):
+                return
             if self.path == "/campagne":
                 return self._repondre(200, magasin.campagne())
             if self.path == "/sante":
@@ -890,7 +1002,7 @@ def fabriquer_gestionnaire(magasin: Magasin):
         def do_PUT(self):
             if self._origine_refusee():
                 return
-            if self._campagne("PUT"):
+            if self._missions("PUT") or self._campagne("PUT"):
                 return
             if self._carte_element("PUT"):
                 return
@@ -926,14 +1038,14 @@ def fabriquer_gestionnaire(magasin: Magasin):
                 return
             if self.path == "/diffusion":
                 return self._diffuser()
-            if not self._campagne("POST"):
+            if not (self._missions("POST") or self._campagne("POST")):
                 self._repondre(404, {"erreur": "inconnu"})
 
         @gardien
         def do_DELETE(self):
             if self._origine_refusee():
                 return
-            if self._campagne("DELETE") or self._carte_element("DELETE"):
+            if self._missions("DELETE") or self._campagne("DELETE") or self._carte_element("DELETE"):
                 return
             m = re.fullmatch(r"/unites/([^/]+)", self.path)
             if not m:
@@ -984,7 +1096,9 @@ def demarrer_http(port: int = PORT_DEFAUT) -> dict:
 # ---------------------------------------------------------------- MCP (Claude)
 
 OUTILS = [
-    {"name": "lister_unites", "description": "Liste les unités de la salle de contrôle (nom, force, statut) et la version des données.",
+    {"name": "lister_unites", "description": "Liste les unités de la salle de contrôle (nom, force, statut) et la version des données. "
+                                        "La clé missions donne, par unité, le suivi en cours au complet et un résumé de l'historique. "
+                                        "Le statut renvoyé est celui qui est enregistré : une unité engagée ou blessée dont un suivi est en cours reste engagée ou blessée même si sa date de retour est passée.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lister les unités"}},
     {"name": "modifier_unite", "description": "Crée ou modifie une unité : nom, force (puissance 0 à 4), statut (disponible, engage, blesse, perdu, absent, vide), groupe, membres, arete, notes, mission, retour (AAAA-MM-JJ).",
@@ -1082,6 +1196,45 @@ OUTILS = [
          "objet": {"type": "string", "description": "Objet concerné, pour la réserve artefacts"},
          "confie": {"type": "string", "description": "À qui l'objet est confié, pour la réserve artefacts"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Ajouter un mouvement au coffre"}},
+    {"name": "lire_missions", "description": "Lit le suivi de mission d'une unité : la mission en cours (titre, difficulté, objectif, début, jets) et l'historique des missions terminées. Ce suivi est réservé au MJ : rien n'est montré aux joueurs.",
+     "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"}}},
+     "annotations": {"readOnlyHint": True, "title": "Lire le suivi de mission"}},
+    {"name": "suivre_mission", "description": "Démarre le suivi d'une mission pour une unité si rien n'est suivi, sinon règle la mission en cours. Au démarrage, `difficulte` (2 à 10) et `objectif` (1 à 99) sont requis ; sans `titre`, on prend le champ `mission` de l'unité. Ne change jamais le statut de l'unité. Rien n'est montré aux joueurs.",
+     "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"},
+         "titre": {"type": "string", "description": "Titre de la mission (300 caractères au plus)"},
+         "difficulte": {"type": "integer", "minimum": 2, "maximum": 10},
+         "objectif": {"type": "integer", "minimum": 1, "maximum": 99, "description": "Réussites à atteindre"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Suivre une mission"}},
+    {"name": "noter_jet_mission", "description": "Note un jet sur la mission en cours d'une unité : `des` (0 à 30 faces de 1 à 10) et `reussites` (-30 à 60). Sans `reussites`, elles sont calculées sur la difficulté de la mission (1 : -1 ; 10 : +2 ; face >= difficulté : +1). La date vaut par défaut la date en jeu. Rien n'est montré aux joueurs. Renvoie l'identifiant du jet et la mission en cours.",
+     "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"},
+         "date": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ) ; par défaut la date en jeu"},
+         "par": {"type": "string", "description": "Qui a lancé les dés (40 caractères au plus)"},
+         "des": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 10}, "maxItems": 30},
+         "reussites": {"type": "integer", "minimum": -30, "maximum": 60},
+         "note": {"type": "string", "description": "200 caractères au plus"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Noter un jet de mission"}},
+    {"name": "modifier_jet_mission", "description": "Corrige un jet déjà noté sur la mission en cours d'une unité : seuls les champs donnés changent (`date`, `par`, `des`, `reussites`, `note`). Avec de nouvelles faces `des` sans `reussites`, les réussites sont recalculées sur la difficulté de la mission. Rien n'est montré aux joueurs. Renvoie la mission en cours.",
+     "inputSchema": {"type": "object", "required": ["id", "jet"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"},
+         "jet": {"type": "string", "description": "Identifiant du jet (j-…), lu avec lire_missions"},
+         "date": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ)"},
+         "par": {"type": "string", "description": "Qui a lancé les dés (40 caractères au plus)"},
+         "des": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 10}, "maxItems": 30},
+         "reussites": {"type": "integer", "minimum": -30, "maximum": 60},
+         "note": {"type": "string", "description": "200 caractères au plus"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Corriger un jet de mission"}},
+    {"name": "supprimer_jet_mission", "description": "Supprime un jet noté sur la mission en cours d'une unité. Rien n'est montré aux joueurs. Renvoie la mission en cours.",
+     "inputSchema": {"type": "object", "required": ["id", "jet"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"},
+         "jet": {"type": "string", "description": "Identifiant du jet (j-…), lu avec lire_missions"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": True, "title": "Supprimer un jet de mission"}},
+    {"name": "terminer_mission", "description": "Termine la mission suivie d'une unité : elle passe dans l'historique avec son total de réussites. Ne change pas le statut de l'unité. Rien n'est montré aux joueurs.",
+     "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Terminer une mission"}},
     {"name": "ajouter_decision", "description": "Ajoute une décision au journal de la campagne. La date (AAAA-MM-JJ) vaut par défaut la date en jeu. Chaque front cité baisse de `baisse_decision`. Renvoie l'identifiant et la décision enregistrée.",
      "inputSchema": {"type": "object", "required": ["titre"], "additionalProperties": False, "properties": {
          "titre": {"type": "string"}, "detail": {"type": "string"},
@@ -1132,7 +1285,9 @@ def traiter_mcp(magasin: Magasin, message: dict):
         elif methode == "tools/call":
             nom, args = params.get("name"), dict(params.get("arguments") or {})
             if nom == "lister_unites":
-                donnees = magasin.public()
+                d = magasin.lire()  # une seule lecture : version, unités et suivi vont ensemble
+                donnees = {"version": d["version"], "unites": d["unites"], "date_jeu": d.get("date_jeu", ""),
+                           "missions": missions.resume_pour_mcp(d)}
             elif nom == "modifier_unite":
                 donnees = magasin.modifier(args.pop("id", ""), args)
             elif nom == "etat_serveur_foundry":
@@ -1176,6 +1331,31 @@ def traiter_mcp(magasin: Magasin, message: dict):
                 c = magasin.campagne()["coffre"]
                 donnees = {"id": mid, "mouvement": next(m for m in c["mouvements"] if m["id"] == mid),
                            "coffre": _coffre_pour_mcp(c)}
+            elif nom == "lire_missions":
+                c = champs_connus("lire_missions", args, {"id"})
+                uid = verifier_id(c.get("id", ""))
+                d = magasin.lire()
+                if uid not in d["unites"]:
+                    raise ValueError("unité inconnue")
+                donnees = (d["missions"].get(uid)) or {"en_cours": None, "historique": []}
+            elif nom == "suivre_mission":
+                uid = args.pop("id", "")
+                donnees = magasin.suivre_mission(uid, args)["missions"][uid]
+            elif nom == "noter_jet_mission":
+                uid = args.pop("id", "")
+                jid, vue = magasin.ajouter_jet_mission(uid, args, calculer=True)
+                donnees = {"id": jid, "en_cours": vue["missions"][uid]["en_cours"]}
+            elif nom == "modifier_jet_mission":
+                c = champs_connus("modifier_jet_mission", args, {"id", "jet", "date", "par", "des", "reussites", "note"})
+                uid, jid = c.pop("id", ""), c.pop("jet", "")
+                donnees = {"en_cours": magasin.modifier_jet_mission(uid, jid, c, calculer=True)["missions"][uid]["en_cours"]}
+            elif nom == "supprimer_jet_mission":
+                c = champs_connus("supprimer_jet_mission", args, {"id", "jet"})
+                uid = c.get("id", "")
+                donnees = {"en_cours": magasin.supprimer_jet_mission(uid, c.get("jet", ""))["missions"][uid]["en_cours"]}
+            elif nom == "terminer_mission":
+                c = champs_connus("terminer_mission", args, {"id"})
+                donnees = magasin.terminer_mission(c.get("id", ""))["missions"][c["id"]]
             elif nom == "ajouter_decision":
                 if not args.get("date"):
                     args["date"] = magasin.campagne()["date_jeu"]

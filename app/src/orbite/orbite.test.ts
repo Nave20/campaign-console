@@ -57,6 +57,67 @@ describe("Orbite", () => {
     o.detruire();
   });
 
+  it("ouvrir avec une cible la transmet au plan, et aller() ouvre un autre plan", () => {
+    const recus: unknown[] = [];
+    const o = monter([
+      { id: "a", titre: "A", resume, ouvrir: (_z, _m, nav) => { recus.push(["a", nav.cible]); return () => {}; } },
+      { id: "forces", titre: "Forces", resume, ouvrir: (_z, _m, nav) => { recus.push(["forces", nav.cible]); return () => {}; } },
+    ]);
+    o.ouvrir("a");
+    o.ouvrir("forces", { cabale: "Mercure" });
+    expect(o.actif).toBe("forces");
+    expect(recus).toEqual([["a", undefined], ["forces", { cabale: "Mercure" }]]);
+    o.detruire();
+  });
+
+  it("le plan peut demander à aller ailleurs par nav.aller", () => {
+    let aller: ((id: string, c?: { cabale: string }) => void) | null = null;
+    const recus: unknown[] = [];
+    const o = monter([
+      { id: "a", titre: "A", resume, ouvrir: (_z, _m, nav) => { aller = nav.aller; return () => {}; } },
+      { id: "forces", titre: "Forces", resume, ouvrir: (_z, _m, nav) => { recus.push(nav.cible); return () => {}; } },
+    ]);
+    o.ouvrir("a");
+    aller!("forces", { cabale: "Mercure" });
+    expect(o.actif).toBe("forces");
+    expect(recus).toEqual([{ cabale: "Mercure" }]);
+    o.detruire();
+  });
+
+  it("un clic dans la zone ouverte d'un plan qui appelle nav.aller ne rouvre pas ce plan", () => {
+    let ouvertures = 0;
+    const o = monter([
+      {
+        id: "a", titre: "A", resume,
+        ouvrir: (zone, _m, nav) => {
+          ouvertures++;
+          zone.innerHTML = '<button id="vers-autre">Aller</button>';
+          zone.querySelector("button")!.addEventListener("click", () => nav.aller("autre"));
+          return () => zone.replaceChildren(); // la zone est vidée : le bouton est détaché avant que le clic remonte
+        },
+      },
+      { id: "autre", titre: "Autre", resume, ouvrir: () => () => {} },
+    ]);
+    o.ouvrir("a");
+    document.getElementById("vers-autre")!.click();
+    expect(o.actif).toBe("autre");
+    expect(ouvertures).toBe(1);
+    o.detruire();
+  });
+
+  it("une nouvelle cible rouvre le plan déjà ouvert ; sans cible rien ne change", () => {
+    const recus: unknown[] = [];
+    let nettoyages = 0;
+    const o = monter([{ id: "forces", titre: "Forces", resume, ouvrir: (_z, _m, nav) => { recus.push(nav.cible); return () => { nettoyages++; }; } }]);
+    o.ouvrir("forces");
+    o.ouvrir("forces");
+    expect(recus).toHaveLength(1);
+    o.ouvrir("forces", { cabale: "Mercure" });
+    expect(recus).toEqual([undefined, { cabale: "Mercure" }]);
+    expect(nettoyages).toBe(1);
+    o.detruire();
+  });
+
   it("plein_ecran_pose_et_retire_la_classe", () => {
     const o = monter([
       { id: "carte", titre: "Carte", resume, pleinEcran: true, ouvrir: () => () => {} },

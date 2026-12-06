@@ -26,7 +26,7 @@ export function nomDepuisUnite(nomUnite: string): string | null {
 
 const parNom = (a: string, b: string) => a.localeCompare(b, "fr");
 
-function comparerMembres([, a]: [string, Occupant], [, b]: [string, Occupant]): number {
+export function comparerMembres([, a]: [string, Occupant], [, b]: [string, Occupant]): number {
   if (a.rang !== b.rang) return b.rang - a.rang;
   const sa = !a.nom.trim(), sb = !b.nom.trim();
   if (sa !== sb) return sa ? 1 : -1;

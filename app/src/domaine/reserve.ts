@@ -8,9 +8,9 @@ export const STATUTS_UNITE: Record<StatutUnite, string> = {
 
 export const SANS_GROUPE = "Sans groupe";
 
-/** Une unité engagée ou blessée redevient disponible à sa date de retour. */
-export function statutEffectif(u: Unite, date: string): StatutUnite {
-  if ((u.statut === "engage" || u.statut === "blesse") && u.retour && u.retour <= date) return "disponible";
+/** Une unité engagée ou blessée redevient disponible à sa date de retour, sauf tant qu'une mission est suivie (`suivie`). */
+export function statutEffectif(u: Unite, date: string, suivie: boolean): StatutUnite {
+  if (!suivie && (u.statut === "engage" || u.statut === "blesse") && u.retour && u.retour <= date) return "disponible";
   return u.statut;
 }
 
