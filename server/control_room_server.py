@@ -413,6 +413,8 @@ class Magasin:
         uid = verifier_id(uid)
         with self._verrouille():
             d = self._lire()
+            if uid not in d["unites"]:
+                raise ValueError("unité inconnue")
             if ((d["missions"].get(uid) or {}).get("en_cours")):
                 missions.regler(d, uid, champs)
             else:
@@ -433,10 +435,10 @@ class Magasin:
         with self._verrouille():
             d = self._lire()
             champs = dict(champs)
-            if calculer and "reussites" not in champs and "des" in champs:
+            if calculer and "reussites" not in champs and isinstance(champs.get("des"), list) and champs["des"]:
                 en_cours = ((d["missions"].get(uid) or {}).get("en_cours"))
                 if en_cours:
-                    champs["reussites"] = missions.reussites(missions._des(champs["des"]), en_cours["difficulte"])
+                    champs["reussites"] = missions.reussites(missions.des_valides(champs["des"]), en_cours["difficulte"])
             jid = missions.ajouter_jet(d, uid, champs)
             d["version"] += 1
             self._ecrire(d)
@@ -1082,7 +1084,9 @@ def demarrer_http(port: int = PORT_DEFAUT) -> dict:
 # ---------------------------------------------------------------- MCP (Claude)
 
 OUTILS = [
-    {"name": "lister_unites", "description": "Liste les unités de la salle de contrôle (nom, force, statut) et la version des données.",
+    {"name": "lister_unites", "description": "Liste les unités de la salle de contrôle (nom, force, statut) et la version des données. "
+                                        "La clé missions donne, par unité, le suivi en cours au complet et un résumé de l'historique. "
+                                        "Le statut renvoyé est celui qui est enregistré : une unité engagée ou blessée dont un suivi est en cours reste engagée ou blessée même si sa date de retour est passée.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
      "annotations": {"readOnlyHint": True, "title": "Lister les unités"}},
     {"name": "modifier_unite", "description": "Crée ou modifie une unité : nom, force (puissance 0 à 4), statut (disponible, engage, blesse, perdu, absent, vide), groupe, membres, arete, notes, mission, retour (AAAA-MM-JJ).",
@@ -1254,7 +1258,9 @@ def traiter_mcp(magasin: Magasin, message: dict):
         elif methode == "tools/call":
             nom, args = params.get("name"), dict(params.get("arguments") or {})
             if nom == "lister_unites":
-                donnees = {**magasin.public(), "missions": missions.resume_pour_mcp(magasin.lire())}
+                d = magasin.lire()  # une seule lecture : version, unités et suivi vont ensemble
+                donnees = {"version": d["version"], "unites": d["unites"], "date_jeu": d.get("date_jeu", ""),
+                           "missions": missions.resume_pour_mcp(d)}
             elif nom == "modifier_unite":
                 donnees = magasin.modifier(args.pop("id", ""), args)
             elif nom == "etat_serveur_foundry":
@@ -1300,7 +1306,11 @@ def traiter_mcp(magasin: Magasin, message: dict):
                            "coffre": _coffre_pour_mcp(c)}
             elif nom == "lire_missions":
                 c = champs_connus("lire_missions", args, {"id"})
-                donnees = magasin.missions()["missions"].get(c.get("id")) or {"en_cours": None, "historique": []}
+                uid = verifier_id(c.get("id", ""))
+                d = magasin.lire()
+                if uid not in d["unites"]:
+                    raise ValueError("unité inconnue")
+                donnees = (d["missions"].get(uid)) or {"en_cours": None, "historique": []}
             elif nom == "suivre_mission":
                 uid = args.pop("id", "")
                 donnees = magasin.suivre_mission(uid, args)["missions"][uid]

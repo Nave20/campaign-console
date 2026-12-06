@@ -39,9 +39,9 @@ def _en_cours(d: dict, uid: str) -> dict:
     return m["en_cours"]
 
 
-def _date_courante(d: dict) -> str:
+def _date_courante(d: dict, cas: str = "du jet") -> str:
     if not d.get("date_jeu"):
-        raise ValueError("date : indique la date du jet ou fixe d'abord la date en jeu")
+        raise ValueError(f"date : indique la date {cas} ou fixe d'abord la date en jeu")
     return d["date_jeu"]
 
 
@@ -61,7 +61,7 @@ def _champs_mission(champs: dict, requis: bool) -> dict:
     return out
 
 
-def _des(v) -> list:
+def des_valides(v) -> list:
     if not isinstance(v, list) or len(v) > MAX_DES:
         raise ValueError(f"des : liste de {MAX_DES} faces au plus")
     return [entier("des", f, 1, 10) for f in v]
@@ -79,7 +79,7 @@ def _champs_jet(d: dict, champs: dict, complet: bool) -> dict:
     elif complet:
         out["par"] = ""
     if "des" in champs:
-        out["des"] = _des(champs["des"])
+        out["des"] = des_valides(champs["des"])
     elif complet:
         out["des"] = []
     if "reussites" in champs:
@@ -100,7 +100,7 @@ def demarrer(d: dict, uid: str, champs: dict) -> None:
     if m and m.get("en_cours"):
         raise ValueError("mission : une mission est déjà suivie pour cette unité")
     valeurs = _champs_mission(champs, requis=True)
-    debut = valider_date_jeu(_date_courante(d))
+    debut = valider_date_jeu(_date_courante(d, "de début de la mission"))
     entree = {"titre": valeurs["titre"], "difficulte": valeurs["difficulte"], "objectif": valeurs["objectif"],
               "debut": debut, "jets": []}
     m = d.setdefault("missions", {}).setdefault(uid, {"en_cours": None, "historique": []})
@@ -142,7 +142,7 @@ def supprimer_jet(d: dict, uid: str, jid: str) -> None:
 
 def terminer(d: dict, uid: str) -> None:
     en_cours = _en_cours(d, uid)
-    fin = valider_date_jeu(_date_courante(d))
+    fin = valider_date_jeu(_date_courante(d, "de fin de la mission"))
     total = sum(j["reussites"] for j in en_cours["jets"])
     m = d["missions"][uid]
     m["historique"].append({**en_cours, "fin": fin, "total": total})

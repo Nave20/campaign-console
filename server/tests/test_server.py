@@ -812,7 +812,7 @@ class TestMCP(unittest.TestCase):
                                 "lire_carte", "synchroniser_carte", "lire_campagne", "lire_forces", "ecrire_force",
                                 "modifier_places", "placer_occupant", "modifier_occupant", "retirer_occupant",
                                 "deplacer_occupant", "lire_coffre", "ajouter_mouvement_coffre", "lire_missions",
-                            "suivre_mission", "noter_jet_mission", "terminer_mission", "ajouter_decision",
+                                "suivre_mission", "noter_jet_mission", "terminer_mission", "ajouter_decision",
                                 "regler_chaleur", "modifier_date_jeu"])
         self.assertNotIn("synchroniser_reserve", noms)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",

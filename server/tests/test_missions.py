@@ -47,6 +47,17 @@ class TestMissions(unittest.TestCase):
                                          "debut": "2019-04-24", "jets": []})
         self.assertEqual(m["historique"], [])
 
+    def test_date_en_jeu_vide(self):
+        for nom, depart, appel in (("demarrer", neuf, lambda d: missions.demarrer(d, "r-mercure", dict(MISSION))),
+                                   ("terminer", en_cours, lambda d: missions.terminer(d, "r-mercure"))):
+            with self.subTest(nom):
+                d = depart()
+                d["date_jeu"] = ""
+                with self.assertRaises(ValueError) as e:
+                    appel(d)
+                self.assertIn("date en jeu", str(e.exception))
+                self.assertNotIn("du jet", str(e.exception))
+
     def test_demarrer_refuse(self):
         cas = [("autre", "x-inconnu", {}, "unité inconnue"),
                ("diff1", "r-mercure", {"difficulte": 1}, "difficulte"),
@@ -322,8 +333,34 @@ class TestMissionsServeur(unittest.TestCase):
         r = self.mcp("terminer_mission", id="r-mercure")
         self.assertEqual(r["structuredContent"]["historique"][0]["total"], 2)
         self.assertTrue(self.mcp("terminer_mission", id="r-mercure")["isError"])
-        self.assertEqual(self.mcp("lire_missions", id="x-inconnu")["structuredContent"],
-                         {"en_cours": None, "historique": []})
+        self.assertEqual(self.mcp("lire_missions", id="r-mercure")["structuredContent"]["en_cours"], None)
+
+    def test_mcp_jet_sans_faces_refuse(self):
+        self.mcp("suivre_mission", id="r-mercure", **MISSION)
+        r = self.mcp("noter_jet_mission", id="r-mercure", des=[])
+        self.assertTrue(r["isError"])
+        self.assertIn("reussites", r["content"][0]["text"])
+        self.assertEqual(self.m.lire()["missions"]["r-mercure"]["en_cours"]["jets"], [])
+
+    def test_mcp_unite_inconnue(self):
+        r = self.mcp("lire_missions", id="x-inconnu")
+        self.assertTrue(r["isError"])
+        self.assertIn("unité inconnue", r["content"][0]["text"])
+        r = self.mcp("suivre_mission", id="x-inconnu", difficulte=6, objectif=10)
+        self.assertTrue(r["isError"])
+        self.assertIn("unité inconnue", r["content"][0]["text"])
+
+    def test_lister_unites_decrit_le_suivi(self):
+        desc = {o["name"]: o["description"] for o in OUTILS}["lister_unites"]
+        self.assertIn("missions", desc)
+        self.assertIn("reste engag", desc)
+
+    def test_lister_unites_une_seule_lecture(self):
+        lectures = []
+        vraie = self.m.lire
+        self.m.lire = lambda: (lectures.append(1), vraie())[1]
+        self.mcp("lister_unites")
+        self.assertEqual(len(lectures), 1)
 
 
 if __name__ == "__main__":
