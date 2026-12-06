@@ -1,9 +1,16 @@
 import copy
+import json
 import sys
+import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from control_room_server import Magasin, OUTILS, fabriquer_gestionnaire, traiter_mcp  # noqa: E402
 import missions  # noqa: E402
 
 MISSION = {"titre": "Montclar surveillance", "difficulte": 7, "objectif": 12}
@@ -181,6 +188,142 @@ class TestMissions(unittest.TestCase):
                          [{"titre": "Montclar surveillance", "total": 2, "objectif": 12, "fin": "2019-04-24"}])
         self.assertEqual(r["r-mercure"]["en_cours"]["titre"], "Suite")
         self.assertEqual(missions.resume_pour_mcp({}), {})
+
+
+class TestMissionsServeur(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.m = Magasin(Path(self.tmp.name) / "data.json")
+        self.m.modifier_etat(date_jeu="2019-04-24")
+        self.m.modifier("r-mercure", {"nom": "Rédempteurs de Mercure", "statut": "engage",
+                                      "mission": "Garde du refuge"})
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), fabriquer_gestionnaire(self.m))
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        self.n = 0
+
+    def appel(self, methode, chemin, corps=None, origine="http://localhost:30000"):
+        req = urllib.request.Request(self.url + chemin, method=methode,
+                                     data=json.dumps(corps).encode() if corps is not None else None,
+                                     headers={"Content-Type": "application/json", **({"Origin": origine} if origine else {})})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.loads(e.read() or b"{}")
+
+    def mcp(self, outil, /, **args):
+        self.n += 1
+        return traiter_mcp(self.m, {"jsonrpc": "2.0", "id": self.n, "method": "tools/call",
+                                    "params": {"name": outil, "arguments": args}})["result"]
+
+    def test_get_missions_vide(self):
+        code, corps = self.appel("GET", "/missions")
+        self.assertEqual(code, 200)
+        self.assertEqual(corps, {"version": self.m.lire()["version"], "missions": {}})
+
+    def test_cycle_http(self):
+        code, corps = self.appel("POST", "/missions/r-mercure", dict(MISSION))
+        self.assertEqual(code, 201)
+        self.assertEqual(corps["missions"]["r-mercure"]["en_cours"]["titre"], "Montclar surveillance")
+        code, corps = self.appel("PUT", "/missions/r-mercure", {"objectif": 15})
+        self.assertEqual((code, corps["missions"]["r-mercure"]["en_cours"]["objectif"]), (200, 15))
+        code, corps = self.appel("POST", "/missions/r-mercure/jets", jet())
+        self.assertEqual(code, 201)
+        (j,) = corps["missions"]["r-mercure"]["en_cours"]["jets"]
+        code, corps = self.appel("PUT", f"/missions/r-mercure/jets/{j['id']}", {"reussites": 3})
+        self.assertEqual((code, corps["missions"]["r-mercure"]["en_cours"]["jets"][0]["reussites"]), (200, 3))
+        code, corps = self.appel("DELETE", f"/missions/r-mercure/jets/{j['id']}")
+        self.assertEqual((code, corps["missions"]["r-mercure"]["en_cours"]["jets"]), (200, []))
+        self.appel("POST", "/missions/r-mercure/jets", jet())
+        code, corps = self.appel("POST", "/missions/r-mercure/terminer", {})
+        self.assertEqual(code, 200)
+        self.assertEqual(len(corps["missions"]["r-mercure"]["historique"]), 1)
+        self.assertIsNone(corps["missions"]["r-mercure"]["en_cours"])
+
+    def test_erreurs_http(self):
+        self.assertEqual(self.appel("POST", "/missions/r-mercure", {"titre": "x"})[0], 400)
+        self.assertEqual(self.appel("POST", "/missions/r-mercure/jets", jet())[0], 400)
+        self.assertEqual(self.appel("POST", "/missions/R%20mercure!", dict(MISSION))[0], 400)
+        self.assertEqual(self.appel("POST", "/missions/r-mercure", dict(MISSION), origine="http://exemple.test")[0], 403)
+        self.assertEqual(self.appel("POST", "/missions/r-mercure", {"titre": "x" * 150_000})[0], 413)
+        self.assertEqual(self.m.lire()["missions"], {})
+
+    def test_unites_et_campagne_sans_missions(self):
+        self.appel("POST", "/missions/r-mercure", dict(MISSION))
+        self.appel("POST", "/missions/r-mercure/jets", jet())
+        for chemin in ("/unites", "/campagne"):
+            code, corps = self.appel("GET", chemin)
+            self.assertEqual(code, 200)
+            self.assertNotIn("missions", corps)
+            self.assertNotIn("Montclar surveillance", json.dumps(corps, ensure_ascii=False))
+
+    def test_supprimer_unite_supprime_son_suivi(self):
+        self.appel("POST", "/missions/r-mercure", dict(MISSION))
+        self.appel("DELETE", "/unites/r-mercure")
+        self.appel("PUT", "/unites/r-mercure", {"nom": "Rédempteurs de Mercure"})
+        self.assertNotIn("r-mercure", self.appel("GET", "/missions")[1]["missions"])
+
+    def test_version_monte(self):
+        etapes = [("POST", "/missions/r-mercure", dict(MISSION)), ("PUT", "/missions/r-mercure", {"objectif": 9}),
+                  ("POST", "/missions/r-mercure/jets", jet())]
+        for methode, chemin, corps in etapes:
+            v = self.m.public()["version"]
+            self.assertIn(self.appel(methode, chemin, corps)[0], (200, 201))
+            self.assertEqual(self.m.public()["version"], v + 1)
+        jid = self.m.lire()["missions"]["r-mercure"]["en_cours"]["jets"][0]["id"]
+        for methode, chemin, corps in [("PUT", f"/missions/r-mercure/jets/{jid}", {"note": "n"}),
+                                       ("DELETE", f"/missions/r-mercure/jets/{jid}", None),
+                                       ("POST", "/missions/r-mercure/terminer", {})]:
+            v = self.m.public()["version"]
+            self.assertEqual(self.appel(methode, chemin, corps)[0], 200)
+            self.assertEqual(self.m.public()["version"], v + 1)
+
+    def test_outils_declares(self):
+        par_nom = {o["name"]: o for o in OUTILS}
+        self.assertTrue(par_nom["lire_missions"]["annotations"]["readOnlyHint"])
+        for nom in ("suivre_mission", "noter_jet_mission", "terminer_mission"):
+            self.assertFalse(par_nom[nom]["annotations"]["readOnlyHint"])
+        for nom in ("lire_missions", "suivre_mission", "noter_jet_mission", "terminer_mission"):
+            self.assertIn("joueurs", par_nom[nom]["description"])
+
+    def test_mcp_noter_jet_calcule(self):
+        r = self.mcp("suivre_mission", id="r-mercure", **MISSION)
+        self.assertNotIn("isError", r)
+        r = self.mcp("noter_jet_mission", id="r-mercure", des=[9, 3, 10, 1])
+        self.assertEqual(r["structuredContent"]["en_cours"]["jets"][0]["reussites"], 2)
+        self.assertTrue(r["structuredContent"]["id"].startswith("j-"))
+        r = self.mcp("noter_jet_mission", id="r-mercure", des=[9], reussites=5)
+        self.assertEqual(r["structuredContent"]["en_cours"]["jets"][1]["reussites"], 5)
+        lu = self.mcp("lister_unites")["structuredContent"]
+        self.assertEqual(len(lu["missions"]["r-mercure"]["en_cours"]["jets"]), 2)
+        self.assertIn("r-mercure", lu["unites"])
+        self.assertEqual(self.mcp("lire_missions", id="r-mercure")["structuredContent"]["en_cours"]["difficulte"], 7)
+
+    def test_mcp_suivre_mission(self):
+        r = self.mcp("suivre_mission", id="r-mercure", difficulte=6, objectif=10)  # titre = champ mission
+        self.assertEqual(self.m.lire()["missions"]["r-mercure"]["en_cours"]["titre"], "Garde du refuge")
+        r = self.mcp("suivre_mission", id="r-mercure", objectif=20)  # règle
+        self.assertEqual(r["structuredContent"]["en_cours"]["objectif"], 20)
+        self.m.modifier("v", {"nom": "Vide"})
+        r = self.mcp("suivre_mission", id="v", difficulte=6, objectif=10)
+        self.assertTrue(r["isError"])
+        self.assertIn("titre : indique le titre de la mission", r["content"][0]["text"])
+        r = self.mcp("suivre_mission", id="v", titre="T")
+        self.assertTrue(r["isError"])
+
+    def test_mcp_terminer_mission(self):
+        self.mcp("suivre_mission", id="r-mercure", **MISSION)
+        self.mcp("noter_jet_mission", id="r-mercure", des=[10])
+        r = self.mcp("terminer_mission", id="r-mercure")
+        self.assertEqual(r["structuredContent"]["historique"][0]["total"], 2)
+        self.assertTrue(self.mcp("terminer_mission", id="r-mercure")["isError"])
+        self.assertEqual(self.mcp("lire_missions", id="x-inconnu")["structuredContent"],
+                         {"en_cours": None, "historique": []})
 
 
 if __name__ == "__main__":
