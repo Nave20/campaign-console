@@ -444,8 +444,20 @@ class Magasin:
             self._ecrire(d)
             return jid, {"version": d["version"], "missions": d["missions"]}
 
-    def modifier_jet_mission(self, uid: str, jid: str, champs: dict) -> dict:
-        return self._operation_missions(missions.modifier_jet, verifier_id(uid), jid, champs)
+    def modifier_jet_mission(self, uid: str, jid: str, champs: dict, calculer: bool = False) -> dict:
+        """Modifie un jet ; avec `calculer`, de nouvelles faces sans réussites sont recomptées sur la difficulté."""
+        uid = verifier_id(uid)
+        with self._verrouille():
+            d = self._lire()
+            champs = dict(champs)
+            if calculer and "reussites" not in champs and isinstance(champs.get("des"), list) and champs["des"]:
+                en_cours = ((d["missions"].get(uid) or {}).get("en_cours"))
+                if en_cours:
+                    champs["reussites"] = missions.reussites(missions.des_valides(champs["des"]), en_cours["difficulte"])
+            missions.modifier_jet(d, uid, jid, champs)
+            d["version"] += 1
+            self._ecrire(d)
+            return {"version": d["version"], "missions": d["missions"]}
 
     def supprimer_jet_mission(self, uid: str, jid: str) -> dict:
         return self._operation_missions(missions.supprimer_jet, verifier_id(uid), jid)
@@ -1204,6 +1216,21 @@ OUTILS = [
          "reussites": {"type": "integer", "minimum": -30, "maximum": 60},
          "note": {"type": "string", "description": "200 caractères au plus"}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Noter un jet de mission"}},
+    {"name": "modifier_jet_mission", "description": "Corrige un jet déjà noté sur la mission en cours d'une unité : seuls les champs donnés changent (`date`, `par`, `des`, `reussites`, `note`). Avec de nouvelles faces `des` sans `reussites`, les réussites sont recalculées sur la difficulté de la mission. Rien n'est montré aux joueurs. Renvoie la mission en cours.",
+     "inputSchema": {"type": "object", "required": ["id", "jet"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"},
+         "jet": {"type": "string", "description": "Identifiant du jet (j-…), lu avec lire_missions"},
+         "date": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ)"},
+         "par": {"type": "string", "description": "Qui a lancé les dés (40 caractères au plus)"},
+         "des": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 10}, "maxItems": 30},
+         "reussites": {"type": "integer", "minimum": -30, "maximum": 60},
+         "note": {"type": "string", "description": "200 caractères au plus"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Corriger un jet de mission"}},
+    {"name": "supprimer_jet_mission", "description": "Supprime un jet noté sur la mission en cours d'une unité. Rien n'est montré aux joueurs. Renvoie la mission en cours.",
+     "inputSchema": {"type": "object", "required": ["id", "jet"], "additionalProperties": False, "properties": {
+         "id": {"type": "string", "description": "Identifiant de l'unité"},
+         "jet": {"type": "string", "description": "Identifiant du jet (j-…), lu avec lire_missions"}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": True, "title": "Supprimer un jet de mission"}},
     {"name": "terminer_mission", "description": "Termine la mission suivie d'une unité : elle passe dans l'historique avec son total de réussites. Ne change pas le statut de l'unité. Rien n'est montré aux joueurs.",
      "inputSchema": {"type": "object", "required": ["id"], "additionalProperties": False, "properties": {
          "id": {"type": "string", "description": "Identifiant de l'unité"}}},
@@ -1318,6 +1345,14 @@ def traiter_mcp(magasin: Magasin, message: dict):
                 uid = args.pop("id", "")
                 jid, vue = magasin.ajouter_jet_mission(uid, args, calculer=True)
                 donnees = {"id": jid, "en_cours": vue["missions"][uid]["en_cours"]}
+            elif nom == "modifier_jet_mission":
+                c = champs_connus("modifier_jet_mission", args, {"id", "jet", "date", "par", "des", "reussites", "note"})
+                uid, jid = c.pop("id", ""), c.pop("jet", "")
+                donnees = {"en_cours": magasin.modifier_jet_mission(uid, jid, c, calculer=True)["missions"][uid]["en_cours"]}
+            elif nom == "supprimer_jet_mission":
+                c = champs_connus("supprimer_jet_mission", args, {"id", "jet"})
+                uid = c.get("id", "")
+                donnees = {"en_cours": magasin.supprimer_jet_mission(uid, c.get("jet", ""))["missions"][uid]["en_cours"]}
             elif nom == "terminer_mission":
                 c = champs_connus("terminer_mission", args, {"id"})
                 donnees = magasin.terminer_mission(c.get("id", ""))["missions"][c["id"]]

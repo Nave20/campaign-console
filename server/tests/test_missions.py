@@ -297,9 +297,9 @@ class TestMissionsServeur(unittest.TestCase):
     def test_outils_declares(self):
         par_nom = {o["name"]: o for o in OUTILS}
         self.assertTrue(par_nom["lire_missions"]["annotations"]["readOnlyHint"])
-        for nom in ("suivre_mission", "noter_jet_mission", "terminer_mission"):
+        for nom in ("suivre_mission", "noter_jet_mission", "modifier_jet_mission", "supprimer_jet_mission", "terminer_mission"):
             self.assertFalse(par_nom[nom]["annotations"]["readOnlyHint"])
-        for nom in ("lire_missions", "suivre_mission", "noter_jet_mission", "terminer_mission"):
+        for nom in ("lire_missions", "suivre_mission", "noter_jet_mission", "modifier_jet_mission", "supprimer_jet_mission", "terminer_mission"):
             self.assertIn("joueurs", par_nom[nom]["description"])
 
     def test_mcp_noter_jet_calcule(self):
@@ -334,6 +334,34 @@ class TestMissionsServeur(unittest.TestCase):
         self.assertEqual(r["structuredContent"]["historique"][0]["total"], 2)
         self.assertTrue(self.mcp("terminer_mission", id="r-mercure")["isError"])
         self.assertEqual(self.mcp("lire_missions", id="r-mercure")["structuredContent"]["en_cours"], None)
+
+    def test_mcp_modifier_jet(self):
+        self.mcp("suivre_mission", id="r-mercure", **MISSION)
+        jid = self.mcp("noter_jet_mission", id="r-mercure", des=[9], par="Will")["structuredContent"]["id"]
+        r = self.mcp("modifier_jet_mission", id="r-mercure", jet=jid, note="relance")
+        self.assertNotIn("isError", r)
+        j = r["structuredContent"]["en_cours"]["jets"][0]
+        self.assertEqual((j["note"], j["par"], j["reussites"]), ("relance", "Will", 1))
+        # Nouvelles faces sans réussites : recalculées sur la difficulté (7).
+        r = self.mcp("modifier_jet_mission", id="r-mercure", jet=jid, des=[10, 1, 8])
+        self.assertEqual(r["structuredContent"]["en_cours"]["jets"][0]["reussites"], 2)
+        # Réussites données : gardées telles quelles.
+        r = self.mcp("modifier_jet_mission", id="r-mercure", jet=jid, des=[3], reussites=4)
+        self.assertEqual(r["structuredContent"]["en_cours"]["jets"][0]["reussites"], 4)
+        r = self.mcp("modifier_jet_mission", id="r-mercure", jet="j-inconnu", note="x")
+        self.assertTrue(r["isError"])
+        r = self.mcp("modifier_jet_mission", id="r-mercure", jet=jid, inconnu=1)
+        self.assertTrue(r["isError"])
+
+    def test_mcp_supprimer_jet(self):
+        self.mcp("suivre_mission", id="r-mercure", **MISSION)
+        jid = self.mcp("noter_jet_mission", id="r-mercure", des=[9])["structuredContent"]["id"]
+        self.mcp("noter_jet_mission", id="r-mercure", des=[10])
+        r = self.mcp("supprimer_jet_mission", id="r-mercure", jet=jid)
+        self.assertNotIn("isError", r)
+        jets = r["structuredContent"]["en_cours"]["jets"]
+        self.assertEqual([j["reussites"] for j in jets], [2])
+        self.assertTrue(self.mcp("supprimer_jet_mission", id="r-mercure", jet=jid)["isError"])
 
     def test_mcp_jet_sans_faces_refuse(self):
         self.mcp("suivre_mission", id="r-mercure", **MISSION)
