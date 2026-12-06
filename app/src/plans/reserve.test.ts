@@ -4,7 +4,7 @@ import { campagne, carte, crise, lieu, unite } from "../domaine/essai";
 import { deplacer, groupeDe } from "../domaine/reserve";
 import { Magasin } from "../magasin";
 import { Orbite } from "../orbite/orbite";
-import type { Campagne, Carte, Unite, Unites } from "../types";
+import type { Campagne, Carte, MissionSuivie, Missions, Unite, Unites } from "../types";
 import { ouvrirReserve } from "./reserve";
 
 const DEUX_GROUPES = (): Record<string, Unite> => ({
@@ -13,6 +13,12 @@ const DEUX_GROUPES = (): Record<string, Unite> => ({
 });
 
 const lot = (unites: Record<string, Unite>, version = 1): Unites => ({ version, unites, date_jeu: "2019-04-20" });
+
+const suivi = (m: Partial<MissionSuivie> = {}): MissionSuivie => ({ titre: "Surveiller Montclar", difficulte: 6, objectif: 12, debut: "2019-04-10", jets: [], ...m });
+const jet = (reussites: number) => ({ id: "j" + reussites, date: "2019-04-15", par: "", des: [], reussites, note: "" });
+const lotMissions = (en: Record<string, MissionSuivie>, version = 1): Missions => ({
+  version, missions: Object.fromEntries(Object.entries(en).map(([id, s]) => [id, { en_cours: s, historique: [] }])),
+});
 
 function monter(unites: Record<string, Unite>, c: Campagne = campagne({ date_jeu: "2019-04-20" }), k: Carte = carte()) {
   const m = new Magasin();
@@ -31,43 +37,150 @@ function monter(unites: Record<string, Unite>, c: Campagne = campagne({ date_jeu
 }
 
 const attendre = () => new Promise((r) => setTimeout(r, 0));
-const texte = (zone: HTMLElement) => zone.textContent!.replace(/\s+/g, " ");
+const texte = (el: Element) => el.textContent!.replace(/\s+/g, " ");
 const bouton = (zone: HTMLElement, t: string) => [...zone.querySelectorAll("button")].find((b) => b.textContent?.trim() === t)!;
 const parLabel = <T extends Element>(zone: HTMLElement, l: string) => zone.querySelector<T>(`[aria-label="${l}"]`)!;
 const choisir = (s: HTMLSelectElement, v: string) => {
   s.value = v;
   s.dispatchEvent(new Event("change", { bubbles: true }));
 };
+const ligne = (zone: HTMLElement, id: string) => zone.querySelector<HTMLElement>(`.uligne[data-uid=${id}]`)!;
+const tete = (zone: HTMLElement, id: string) => ligne(zone, id).querySelector<HTMLButtonElement>(".tete-ligne")!;
+/** Déplie la ligne d'une unité (clic sur sa tête). */
+const deplier = (zone: HTMLElement, id: string) => tete(zone, id).click();
 
-describe("plan Réserve", () => {
-  it("compteurs", () => {
+describe("onglet Unités", () => {
+  it("barre des compteurs", () => {
     const { zone } = monter({
       a: unite({ nom: "A", membres: 3 }), b: unite({ nom: "B", membres: 2 }),
       c: unite({ nom: "C", statut: "engage", retour: "2019-06-01" }), d: unite({ nom: "D", statut: "vide" }),
     });
-    const t = texte(zone);
-    expect(t).toContain("Unités disponibles 2");
-    expect(t).toContain("Mages disponibles 5");
-    expect(t).toContain("Engagées 1");
-    expect(t).toContain("Rangs vides 1");
+    const t = texte(zone.querySelector("#res-compteurs")!).trim();
+    expect(t).toBe("2 disponibles (5 mages) · 1 engagée · 1 vide");
+    expect(t).not.toContain("perdue");
+  });
+
+  it("ligne fermée", () => {
+    const { zone } = monter({
+      p1: unite({ nom: "Rédempteurs de Mercure", insigne: "p1", statut: "engage", retour: "2019-05-08", membres: 5, arete: "3", force: 2, mission: "Montclar" }),
+    });
+    const t = texte(tete(zone, "p1"));
+    expect(t).toContain("Rédempteurs de Mercure");
+    expect(t).toContain("Montclar");
+    expect(t).toContain("Engagée → 8 mai");
+    expect(t).toContain("5 mages");
+    expect(t).toContain("Arété 3");
+    expect(tete(zone, "p1").getAttribute("aria-expanded")).toBe("false");
+    expect(zone.querySelector("#res-unites select")).toBeNull();
+    expect(zone.querySelector(".detail-unite")).toBeNull();
+  });
+
+  it("arete libre tronquée avec infobulle", () => {
+    const { zone } = monter({ a: unite({ nom: "A", arete: "6 (Joseph Aliker), 4 (Ajani)" }) });
+    const el = tete(zone, "a").querySelector<HTMLElement>(".arete")!;
+    expect(el.textContent).toBe("6 (Joseph Aliker), 4 (Ajani)");
+    expect(el.title).toBe("6 (Joseph Aliker), 4 (Ajani)");
+  });
+
+  it("clic sur la ligne : dépliée", () => {
+    const k = carte({ lieux: { l1: lieu({ nom: "Siège du Conseil", pj: true }) } });
+    const { zone } = monter({ a: unite({ nom: "A", residence: "l1" }) }, undefined, k);
+    tete(zone, "a").focus();
+    deplier(zone, "a");
+    expect(tete(zone, "a").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(tete(zone, "a"));
+    expect(texte(ligne(zone, "a"))).toContain("Résidence : Siège du Conseil");
+    expect(parLabel(zone, "Statut de A")).not.toBeNull();
+    expect(bouton(zone, "Modifier")).toBeDefined();
+    deplier(zone, "a");
+    expect(tete(zone, "a").getAttribute("aria-expanded")).toBe("false");
+    expect(zone.querySelector(".detail-unite")).toBeNull();
+  });
+
+  it("deux lignes dépliées survivent à un rendu", () => {
+    const u = { a: unite({ nom: "A", ordre: 1 }), b: unite({ nom: "B", ordre: 2 }) };
+    const { m, zone } = monter(u);
+    deplier(zone, "a");
+    deplier(zone, "b");
+    m.appliquerUnites(lot({ ...u, z: unite({ nom: "Zèbre", ordre: 3 }) }, 2));
+    expect(texte(zone)).toContain("Zèbre");
+    expect(tete(zone, "a").getAttribute("aria-expanded")).toBe("true");
+    expect(tete(zone, "b").getAttribute("aria-expanded")).toBe("true");
+    expect(zone.querySelectorAll(".detail-unite").length).toBe(2);
+  });
+
+  it("avancement et objectif atteint", () => {
+    const { m, zone } = monter({ a: unite({ nom: "A", statut: "engage", retour: "2019-05-08", mission: "ancienne" }) });
+    expect(ligne(zone, "a").classList.contains("objectif-atteint")).toBe(false);
+    m.appliquerMissions(lotMissions({ a: suivi({ jets: [jet(5), jet(7)] }) }));
+    expect(ligne(zone, "a").classList.contains("objectif-atteint")).toBe(true);
+    const t = texte(tete(zone, "a"));
+    expect(t).toContain("12/12 ✓");
+    expect(t).toContain("Surveiller Montclar");
+    expect(t).not.toContain("ancienne");
+  });
+
+  it("avancement en cours", () => {
+    const { m, zone } = monter({ a: unite({ nom: "A", statut: "engage", retour: "2019-05-08" }) });
+    m.appliquerMissions(lotMissions({ a: suivi({ jets: [jet(7)] }) }));
+    expect(texte(tete(zone, "a"))).toContain("Engagée → 8 mai · 7/12");
+    expect(ligne(zone, "a").classList.contains("objectif-atteint")).toBe(false);
+  });
+
+  it("retour dépassé sous suivi", () => {
+    const { m, zone } = monter({ a: unite({ nom: "A", statut: "engage", retour: "2019-04-19" }) });
+    m.appliquerMissions(lotMissions({ a: suivi() }));
+    deplier(zone, "a");
+    const t = texte(ligne(zone, "a"));
+    expect(t).toContain("Engagée");
+    expect(t).toContain("Retour prévu le 19 avril 2019, dépassé");
+    expect(t).not.toContain("Revenue");
   });
 
   it("retour_passe_rend_disponible", () => {
     const { zone } = monter({ a: unite({ nom: "A", statut: "engage", retour: "2019-04-19" }) });
-    const t = texte(zone);
-    expect(t).toContain("Disponible");
-    expect(t).toContain("Revenue le 19 avril 2019");
+    expect(texte(tete(zone, "a"))).toContain("Disponible");
+    deplier(zone, "a");
+    expect(texte(ligne(zone, "a"))).toContain("Revenue le 19 avril 2019");
+  });
+
+  it("infos de la ligne dépliée : seulement celles qui ont une valeur", () => {
+    const { zone } = monter({ a: unite({ nom: "A", lieu: "Montclar", notes: "Intacte" }), b: unite({ nom: "B" }) });
+    deplier(zone, "a");
+    deplier(zone, "b");
+    expect(texte(ligne(zone, "a"))).toContain("Lieu : Montclar");
+    expect(texte(ligne(zone, "a"))).toContain("Intacte");
+    expect(texte(ligne(zone, "b"))).not.toContain("Lieu");
+    expect(texte(ligne(zone, "b"))).not.toContain("Résidence");
+  });
+
+  it("vide : aucune unité", () => {
+    const { zone } = monter({});
+    expect(texte(zone)).toContain("Aucune unité.");
+  });
+
+  it("formulaire derrière le bouton « + Unité »", () => {
+    const { zone } = monter({ a: unite({ nom: "A" }) });
+    const f = zone.querySelector<HTMLDetailsElement>("details.formulaire")!;
+    expect(f.open).toBe(false);
+    expect(f.querySelector("summary")!.textContent).toBe("+ Unité");
+    expect(f.compareDocumentPosition(zone.querySelector("#res-unites")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    deplier(zone, "a");
+    bouton(zone, "Modifier").click();
+    expect(f.open).toBe(true);
   });
 
   it("reserve_sans_nuits_de_crise", () => {
     const c = campagne({ date_jeu: "2019-04-20", crises: { c1: crise({ date: "2019-05-01", menaces: [{ t: "Menace", front: "", force: 2 }] }) } });
     const { zone } = monter({ a: unite({ nom: "A" }) }, c);
+    deplier(zone, "a");
     expect(texte(zone)).not.toContain("Nuits de crise");
     expect(zone.querySelector("select[data-crise]")).toBeNull();
   });
 
   it("statut_vide", async () => {
     const { zone, api } = monter({ a: unite({ nom: "A", membres: 3, force: 2 }) });
+    deplier(zone, "a");
     choisir(parLabel<HTMLSelectElement>(zone, "Statut de A"), "vide");
     await attendre();
     const patch = (api.modifierUnite.mock.calls[0] as unknown as [string, Partial<Unite>])[1];
@@ -76,6 +189,7 @@ describe("plan Réserve", () => {
 
   it("perdue note le dernier événement", async () => {
     const { zone, api } = monter({ a: unite({ nom: "A" }) });
+    deplier(zone, "a");
     choisir(parLabel<HTMLSelectElement>(zone, "Statut de A"), "perdu");
     await attendre();
     expect(api.ecrireEtat).toHaveBeenCalledWith({ dernier: { front: "", texte: "A : unité perdue", date: "2019-04-20" } });
@@ -85,6 +199,7 @@ describe("plan Réserve", () => {
     const { zone, api } = monter({
       a: unite({ nom: "A", groupe: "Groupe A", ordre: 1 }), b: unite({ nom: "B", groupe: "Groupe A", ordre: 2 }), c: unite({ nom: "C", groupe: "Groupe A", ordre: 3 }),
     });
+    deplier(zone, "b");
     parLabel<HTMLButtonElement>(zone, "Avancer B d'une place").click();
     await attendre();
     expect(api.modifierUnite.mock.calls).toEqual([["b", { ordre: 1 }], ["a", { ordre: 2 }]]);
@@ -92,6 +207,7 @@ describe("plan Réserve", () => {
 
   it("changer de groupe", async () => {
     const { zone, api } = monter({ a: unite({ nom: "A", groupe: "Groupe A", ordre: 1 }), b: unite({ nom: "B", groupe: "Groupe B", ordre: 2 }) });
+    deplier(zone, "a");
     choisir(parLabel<HTMLSelectElement>(zone, "Groupe de A"), "Groupe B");
     await attendre();
     expect(api.modifierUnite).toHaveBeenCalledWith("a", { ordre: 2, groupe: "Groupe B" });
@@ -100,6 +216,8 @@ describe("plan Réserve", () => {
   it("deployer_lieu_revele_seulement", async () => {
     const k = carte({ lieux: { l1: lieu({ nom: "Lieu visible", pj: true }), l2: lieu({ nom: "Lieu caché", pj: false }) } });
     const { zone, api } = monter({ a: unite({ nom: "A" }), g: unite({ nom: "G", statut: "absent" }) }, undefined, k);
+    deplier(zone, "a");
+    deplier(zone, "g");
     const s = parLabel<HTMLSelectElement>(zone, "Déployer A à…");
     const noms = [...s.options].map((o) => o.textContent);
     expect(noms).toContain("Lieu visible");
@@ -113,6 +231,7 @@ describe("plan Réserve", () => {
   it("rappeler une unité déployée", async () => {
     const k = carte({ lieux: { l1: lieu({ nom: "Lieu visible", pj: true }) } });
     const { zone, api } = monter({ a: unite({ nom: "A", statut: "engage", repere: "l1", residence: "l1" }) }, undefined, k);
+    deplier(zone, "a");
     expect(texte(zone)).toContain("Sur la carte : Lieu visible");
     expect(texte(zone)).toContain("Résidence : Lieu visible");
     bouton(zone, "Rappeler").click();
@@ -126,7 +245,7 @@ describe("plan Réserve", () => {
     bouton(zone, "Ajouter l'unité").click();
     await attendre();
     expect(api.modifierUnite).toHaveBeenCalledWith("nouvelle-unite", expect.objectContaining({ nom: "Nouvelle unité", ordre: 5, statut: "disponible" }));
-    expect(api.ecrireEtat).toHaveBeenCalledWith({ dernier: { front: "", texte: "Nouvelle unité dans la Réserve : Nouvelle unité", date: "2019-04-20" } });
+    expect(api.ecrireEtat).toHaveBeenCalledWith({ dernier: { front: "", texte: "Nouvelle unité : Nouvelle unité", date: "2019-04-20" } });
   });
 
   it("ajout_nom_vide", async () => {
@@ -139,17 +258,19 @@ describe("plan Réserve", () => {
 
   it("supprimer_confirme", async () => {
     const { zone, api } = monter({ a: unite({ nom: "A" }) });
+    deplier(zone, "a");
     bouton(zone, "Supprimer").click();
     await attendre();
     expect(api.supprimerUnite).not.toHaveBeenCalled();
     bouton(zone, "Confirmer la suppression").click();
     await attendre();
     expect(api.supprimerUnite).toHaveBeenCalledWith("a");
-    expect(api.ecrireEtat).toHaveBeenCalledWith({ dernier: { front: "", texte: "A : unité retirée de la Réserve", date: "2019-04-20" } });
+    expect(api.ecrireEtat).toHaveBeenCalledWith({ dernier: { front: "", texte: "A : unité supprimée", date: "2019-04-20" } });
   });
 
   it("note_en_cours_preservee", async () => {
     const { m, zone, api } = monter({ a: unite({ nom: "A", statut: "engage", retour: "2019-06-01" }) });
+    deplier(zone, "a");
     const t = zone.querySelector<HTMLTextAreaElement>("textarea[data-mission]")!;
     t.focus();
     t.value = "en route";
@@ -171,6 +292,7 @@ describe("plan Réserve", () => {
   it("clic_preserve_apres_champ_modifie", async () => {
     const u = { a: unite({ nom: "A", force: 1, statut: "engage", retour: "2019-05-01" }) };
     const { m, zone, api } = monter(u);
+    deplier(zone, "a");
     const t = zone.querySelector<HTMLTextAreaElement>("textarea[data-mission]")!;
     t.focus();
     t.value = "en route";
@@ -189,6 +311,7 @@ describe("plan Réserve", () => {
   it("saisie_refusee_gardee", async () => {
     const u = { a: unite({ nom: "A", statut: "engage", retour: "2019-06-01" }) };
     const { m, zone, api } = monter(u);
+    deplier(zone, "a");
     api.modifierUnite.mockRejectedValueOnce(new ErreurServeur(400, "mission : trop longue"));
     const t = zone.querySelector<HTMLTextAreaElement>("textarea[data-mission]")!;
     t.focus();
@@ -204,6 +327,7 @@ describe("plan Réserve", () => {
 
   it("modification perdue note le dernier événement", async () => {
     const { zone, api } = monter({ a: unite({ nom: "A" }) });
+    deplier(zone, "a");
     bouton(zone, "Modifier").click();
     zone.querySelector<HTMLSelectElement>("[data-champ=statut]")!.value = "perdu";
     bouton(zone, "Enregistrer l'unité").click();
@@ -213,6 +337,7 @@ describe("plan Réserve", () => {
 
   it("saisie_abandonnee_oubliee", () => {
     const { m, zone } = monter({ a: unite({ nom: "A", statut: "engage", retour: "2019-06-01", mission: "origine" }) });
+    deplier(zone, "a");
     const t = zone.querySelector<HTMLTextAreaElement>("textarea[data-mission]")!;
     t.focus();
     t.value = "x";
@@ -226,6 +351,7 @@ describe("plan Réserve", () => {
 
   it("echec_affiche", async () => {
     const { zone, api } = monter({ a: unite({ nom: "A" }) });
+    deplier(zone, "a");
     api.modifierUnite.mockRejectedValueOnce(new ErreurServeur(400, "statut : valeur refusée"));
     choisir(parLabel<HTMLSelectElement>(zone, "Statut de A"), "engage");
     await attendre();
@@ -243,7 +369,7 @@ describe("glisser-déposer", () => {
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === "pointerup" ? 0 : 1 });
     cible.dispatchEvent(e);
   };
-  const carteDe = (zone: HTMLElement, id: string) => zone.querySelector<HTMLElement>(`.ucarte[data-uid=${id}]`)!;
+  const carteDe = (zone: HTMLElement, id: string) => zone.querySelector<HTMLElement>(`.uligne[data-uid=${id}]`)!;
   const monterGlisse = (unites = DEUX_GROUPES()) => {
     const r = monter(unites);
     let sous: Element | null = null;
@@ -277,9 +403,9 @@ describe("glisser-déposer", () => {
     c.getBoundingClientRect = () => ({ left: 100, width: 100, top: 0, height: 50, right: 200, bottom: 50, x: 100, y: 0, toJSON: () => ({}) });
     demarrer(zone, "a");
     viser(c);
-    evt("pointermove", 120, 20);
+    evt("pointermove", 120, 10);
     expect(c.classList.contains("depot-avant")).toBe(true);
-    evt("pointerup", 120, 20);
+    evt("pointerup", 120, 10);
     await attendre();
     expect(api.modifierUnite.mock.calls).toEqual(deplacer(unites, "a", groupeDe(unites.c), "c"));
     expect(api.modifierUnite).toHaveBeenCalled();
@@ -291,9 +417,9 @@ describe("glisser-déposer", () => {
     c.getBoundingClientRect = () => ({ left: 100, width: 100, top: 0, height: 50, right: 200, bottom: 50, x: 100, y: 0, toJSON: () => ({}) });
     demarrer(zone, "a");
     viser(c);
-    evt("pointermove", 190, 20);
+    evt("pointermove", 120, 40);
     expect(c.classList.contains("depot-apres")).toBe(true);
-    evt("pointerup", 190, 20);
+    evt("pointerup", 120, 40);
     await attendre();
     expect(api.modifierUnite.mock.calls).toEqual(deplacer(unites, "a", "Groupe B", "d"));
   });
@@ -336,6 +462,7 @@ describe("glisser-déposer", () => {
 
   it("pas_de_glisser_depuis_un_bouton", async () => {
     const { zone, api, viser } = monterGlisse();
+    carteDe(zone, "a").querySelector<HTMLButtonElement>(".tete-ligne")!.click();
     evt("pointerdown", 10, 10, zone.querySelector("[data-bouger='1'][data-uid=a]")!);
     viser(zone.querySelector("[data-groupe='Groupe B']"));
     evt("pointermove", 40, 40);
@@ -343,6 +470,38 @@ describe("glisser-déposer", () => {
     evt("pointerup", 40, 40);
     await attendre();
     expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("clic_apres_glisser_ne_deplie_pas", () => {
+    const { zone } = monterGlisse();
+    demarrer(zone, "a");
+    evt("pointermove", 40, 40);
+    evt("pointerup", 40, 40);
+    const t = carteDe(zone, "a").querySelector<HTMLButtonElement>(".tete-ligne")!;
+    t.click(); // le navigateur envoie un clic au relâcher d'un glisser fini sur la même ligne
+    expect(t.getAttribute("aria-expanded")).toBe("false");
+    t.click(); // le clic suivant, lui, déplie
+    expect(carteDe(zone, "a").querySelector(".tete-ligne")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("fantome_sans_le_detail", () => {
+    const { zone } = monterGlisse();
+    carteDe(zone, "a").querySelector<HTMLButtonElement>(".tete-ligne")!.click();
+    demarrer(zone, "a");
+    evt("pointermove", 40, 40);
+    const f = document.querySelector<HTMLElement>(".fantome")!;
+    expect(f.querySelector(".detail-unite")).toBeNull();
+    expect(f.textContent).toContain("A");
+    evt("pointercancel", 40, 40);
+  });
+
+  it("pas_de_glisser_depuis_le_detail", () => {
+    const { zone } = monterGlisse();
+    carteDe(zone, "a").querySelector<HTMLButtonElement>(".tete-ligne")!.click();
+    evt("pointerdown", 10, 10, carteDe(zone, "a").querySelector(".detail-unite")!);
+    evt("pointermove", 40, 40);
+    expect(document.querySelector(".fantome")).toBeNull();
+    evt("pointerup", 40, 40);
   });
 
   it("tactile_seulement_par_la_poignee", () => {
@@ -447,14 +606,14 @@ describe("Échap et Orbite", () => {
     const racine = document.createElement("div");
     document.body.replaceChildren(racine);
     const resume = () => ({ lignes: ["Essai"], chiffres: "" });
-    const o = new Orbite(racine, [{ id: "reserve", titre: "Réserve", resume, ouvrir: (z, mag) => ouvrirReserve(z, mag, api as unknown as Api, () => null) }], m);
+    const o = new Orbite(racine, [{ id: "reserve", titre: "Unités", resume, ouvrir: (z, mag) => ouvrirReserve(z, mag, api as unknown as Api, () => null) }], m);
     o.ouvrir("reserve");
     return { o, api };
   };
 
   it("echap_pendant_glisser_garde_la_reserve", async () => {
     const { o, api } = monterOrbite();
-    const c = document.querySelector<HTMLElement>(".ucarte[data-uid=a]")!;
+    const c = document.querySelector<HTMLElement>(".uligne[data-uid=a]")!;
     evt("pointerdown", 10, 10, c.querySelector(".nom-unite")!);
     evt("pointermove", 30, 10);
     expect(document.querySelector(".fantome")).not.toBeNull();
