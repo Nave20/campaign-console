@@ -1,4 +1,5 @@
 // Navigation en orbite : les plans en anneau autour du centre ; un plan ouvert glisse au centre, les autres se rangent sur les bords.
+import type { CibleForces } from "../domaine/membres";
 import { acteDe } from "../domaine/fronts";
 import { dateLongue, joursEntre } from "../domaine/dates";
 import { rejouer } from "../mouvement";
@@ -146,9 +147,10 @@ export class Orbite {
     requestAnimationFrame(() => this.scene.classList.add("anime"));
   }
 
-  ouvrir(id: string): void {
+  /** Ouvre un plan, éventuellement sur une cible. Redemander le plan déjà ouvert sans cible ne fait rien ; avec une cible, il est rouvert dessus. */
+  ouvrir(id: string, cible?: CibleForces): void {
     const plan = this.plans.find((p) => p.id === id);
-    if (!plan || this.actif === id) return;
+    if (!plan || (this.actif === id && !cible)) return;
     this.fermerZone();
     this.actif = id;
     this.racine.classList.add("plan-ouvert");
@@ -161,7 +163,7 @@ export class Orbite {
     this.marquerOuverture(id);
     const zone = this.cartes.get(id)!.querySelector<HTMLElement>(".ouvert")!;
     if (plan.ouvrir) {
-      this.nettoyer = plan.ouvrir(zone, this.magasin);
+      this.nettoyer = plan.ouvrir(zone, this.magasin, { aller: (i, c) => this.ouvrir(i, c), cible });
       if (plan.focus) zone.querySelector<HTMLElement>(plan.focus)?.focus();
     } else {
       const r = plan.resume(this.donnees());

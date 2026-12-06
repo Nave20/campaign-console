@@ -942,3 +942,60 @@ describe("plan Forces : ajouter un membre à une cabale", () => {
     expect(api.placerOccupant).toHaveBeenCalledWith(expect.objectContaining({ force: "cercle", cabale: "Saturne", nature: "redempteur" }), "promotion");
   });
 });
+
+describe("plan Forces : ouverture sur une cible", () => {
+  function monterCible(cible: Parameters<typeof ouvrirForces>[5], occupants = OCCUPANTS_CABALES) {
+    const m = new Magasin();
+    m.appliquer(campagne({ forces: FORCES, occupants }));
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    const fin = ouvrirForces(zone, m, {} as unknown as Api, appelFactice() as unknown as Appel, vi.fn(async () => {}), cible);
+    return { m, zone, fin };
+  }
+
+  it("{cabale} : onglet Rédempteurs avec la cabale choisie quand elle en fait partie", async () => {
+    const { zone } = monterCible({ cabale: "mercure" });
+    await attendre();
+    expect(onglet(zone, "redempteurs").getAttribute("aria-selected")).toBe("true");
+    expect(choixCabale(zone, "mercure").getAttribute("aria-pressed")).toBe("true");
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("Mercure · 2 membres");
+  });
+
+  it("{cabale} : onglet Cabales pour une cabale sans Rédempteur", async () => {
+    const { zone } = monterCible({ cabale: "Porcelaine" });
+    await attendre();
+    expect(onglet(zone, "cabales").getAttribute("aria-selected")).toBe("true");
+    expect(choixCabale(zone, "porcelaine").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("{force, sousGroupe} : groupe de la force, force choisie, sous-groupe", async () => {
+    const { zone } = monterCible({ force: "clan", sousGroupe: "Sud" });
+    await attendre();
+    expect(bouton(zone, "Groupe B").getAttribute("aria-selected")).toBe("true");
+    expect(zone.querySelector<HTMLElement>('[data-force="clan"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(zone.querySelector<HTMLElement>('[data-sg="Sud"]')!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("{force, sousGroupe: null} : la force entière", async () => {
+    const { zone } = monterCible({ force: "cercle", sousGroupe: null });
+    await attendre();
+    expect(zone.querySelector<HTMLElement>('[data-force="cercle"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("Cercle d'Essai");
+  });
+
+  it("cible inconnue : ouverture normale, sans erreur", async () => {
+    for (const cible of [{ cabale: "Nulle part" }, { force: "absente", sousGroupe: null }] as const) {
+      const { zone } = monterCible(cible);
+      await attendre();
+      expect(bouton(zone, "Traditions").getAttribute("aria-selected")).toBe("true");
+      expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("Choisis une force à gauche.");
+    }
+  });
+
+  it("sous-groupe inconnu : la force est choisie, toute la force", async () => {
+    const { zone } = monterCible({ force: "ordre", sousGroupe: "Nulle" });
+    await attendre();
+    expect(zone.querySelector<HTMLElement>('[data-force="ordre"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(zone.querySelector<HTMLElement>("[data-tout]")!.getAttribute("aria-pressed")).toBe("true");
+  });
+});

@@ -8,11 +8,12 @@ import {
 } from "../domaine/forces";
 import { enCours } from "../domaine/missions";
 import { STATUTS_UNITE, statutEffectif } from "../domaine/reserve";
+import type { CibleForces } from "../domaine/membres";
 import { cabales, pourOnglet, resumeForces, type Cabale } from "../domaine/cabales";
 import type { Magasin } from "../magasin";
 import { cleFocus, esc, estChamp, rendreFocus } from "../outils";
 import { creerReport } from "../outils/report";
-import type { NatureOccupant, NoteComplete, Occupant, Personnage } from "../types";
+import type { Campagne, NatureOccupant, NoteComplete, Occupant, Personnage } from "../types";
 import { htmlNote } from "./note-vault";
 import { appelTauri, type Appel } from "./vault";
 import "./vault.css";
@@ -53,6 +54,7 @@ const nomDe = (o: Occupant) => o.nom.trim() || "Sans nom";
 export function ouvrirForces(
   zone: HTMLElement, m: Magasin, api: Api = defautApi, appel: Appel = appelTauri,
   presse: (t: string) => Promise<void> = (t) => navigator.clipboard.writeText(t),
+  cible?: CibleForces,
 ): () => void {
   let groupe: string | null = null;
   let forceId: string | null = null;
@@ -70,6 +72,23 @@ export function ouvrirForces(
   let modifie = false;
   let fini = false;
   let vu: (number | string | null)[] = [];
+  let cibleEnAttente: CibleForces | undefined = cible; // appliquée dès que la campagne est là ; introuvable, elle est abandonnée
+
+  /** Place la sélection sur la cible demandée par un autre plan. */
+  const viser = (c: Campagne, cb: CibleForces) => {
+    if ("cabale" in cb) {
+      const cle = normaliser(cb.cabale);
+      const k = cabales(c, m.unites?.unites ?? null).find((x) => x.cle === cle);
+      if (!k) return;
+      vue = k.redempteurs ? "redempteurs" : "cabales";
+      cabaleCle = k.cle;
+    } else if (c.forces[cb.force]) {
+      vue = null;
+      groupe = c.forces[cb.force].groupe;
+      forceId = cb.force;
+      sg = cb.sousGroupe;
+    }
+  };
 
   zone.innerHTML = `<div class="frc">
     <div class="frc-tete"><div class="frc-onglets" role="tablist" aria-label="Groupes de forces"></div>
@@ -360,6 +379,7 @@ export function ouvrirForces(
       detail.innerHTML = "";
       return;
     }
+    if (cibleEnAttente) { viser(c, cibleEnAttente); cibleEnAttente = undefined; }
     const focus = cleFocus(zone);
     const defile = zone.scrollTop;
     const groupes = [...new Set(Object.values(c.forces).sort((a, b) => a.ordre - b.ordre).map((f) => f.groupe))];
