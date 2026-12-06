@@ -85,3 +85,44 @@
 .groupe-unites.depot-fin .lignes { outline: 2px dashed var(--accent); outline-offset: 4px; }
 .fantome { position: fixed; z-index: 50; pointer-events: none; margin: 0; opacity: 0.92; cursor: grabbing; box-sizing: border-box; background: var(--panneau); border: 1px solid var(--accent); box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 35%, transparent); }
 body.glisse-en-cours, body.glisse-en-cours * { cursor: grabbing !important; user-select: none !important; }
+
+/* Bloc mission : en-tête, règle (difficulté, objectif, jauge), jets, ligne de saisie. */
+.bloc-mission { border: 1px solid var(--liseré); border-radius: var(--rayon); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+.bloc-mission > button { align-self: flex-start; }
+.entete-mission { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
+.titre-mission { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.titre-mission input { font-weight: normal; min-width: 240px; }
+.fin-mission { display: inline-flex; gap: 6px; font-weight: normal; }
+.regle-mission { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: var(--t-xs); color: var(--texte-doux); }
+.regle-mission label, .suivre-mission label { display: inline-flex; align-items: center; gap: 6px; }
+.regle-mission input[type="number"], .suivre-mission input[type="number"] { width: 4.5em; }
+.jauge-mission { flex: 1 1 160px; height: 10px; border-radius: var(--rayon); overflow: hidden; background: var(--surface-3); }
+.jauge-mission > i { display: block; height: 100%; background: var(--accent); }
+.objectif-atteint .jauge-mission > i { background: var(--ok); }
+.score-mission { font-family: var(--police-mono); color: var(--texte); white-space: nowrap; }
+.suivre-mission { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: var(--t-xs); color: var(--texte-doux); }
+.suivre-mission .titre-suivi { flex: 1 1 260px; }
+.suivre-mission .titre-suivi input { flex: 1; }
+
+.jets-mission { width: 100%; border-collapse: collapse; font-size: var(--t-xs); }
+.jets-mission th, .jets-mission td { padding: 3px 6px; border-bottom: 1px solid var(--trait); text-align: left; vertical-align: middle; }
+.jets-mission th { font-weight: normal; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
+.jets-mission .faces { font-family: var(--police-mono); color: var(--texte-doux); }
+.jets-mission .plus { color: var(--ok); }
+.jets-mission .moins { color: var(--declenche); }
+.jets-mission tr.edite td { background: var(--surface-3); }
+.jets-mission .actions-jet { white-space: nowrap; text-align: right; }
+.jets-mission .actions-jet button + button { margin-left: 4px; }
+.aucun-jet { margin: 0; font-size: var(--t-xs); }
+
+.saisie-jet { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.saisie-jet .par-jet { width: 9em; }
+.saisie-jet .des-jet { width: 9em; font-family: var(--police-mono); }
+.saisie-jet .reussites-jet { width: 6.5em; border-color: var(--accent); }
+.saisie-jet .note-jet { flex: 1 1 140px; }
+
+/* Historique des missions finies : replié, en lecture seule. */
+.historique-missions { font-size: var(--t-xs); }
+.historique-missions > summary, .mission-finie > summary { cursor: pointer; color: var(--texte-doux); }
+.mission-finie { margin: 4px 0 0 14px; }
+.mission-finie > .jets-mission { margin: 4px 0 6px; }

@@ -25,10 +25,13 @@ function monter(unites: Record<string, Unite>, c: Campagne = campagne({ date_jeu
   m.appliquer(c);
   m.appliquerUnites(lot(unites));
   m.appliquerCarte(k);
+  const missions = async () => m.missions ?? lotMissions({});
   const api = {
     modifierUnite: vi.fn(async () => lot(unites)),
     supprimerUnite: vi.fn(async () => lot(unites)),
     ecrireEtat: vi.fn(async () => c),
+    suivreMission: vi.fn(missions), reglerMission: vi.fn(missions), noterJet: vi.fn(missions),
+    modifierJet: vi.fn(missions), supprimerJet: vi.fn(missions), terminerMission: vi.fn(missions),
   };
   const zone = document.createElement("div");
   document.body.replaceChildren(zone);
@@ -361,6 +364,255 @@ describe("onglet Unités", () => {
   it("visibilite_annoncee", () => {
     const { zone } = monter({ a: unite({ nom: "A" }) });
     expect(texte(zone)).toContain("Les joueurs voient ces fiches dans Foundry, notes et mission comprises.");
+  });
+});
+
+describe("bloc mission", () => {
+  const R = "r-mercure";
+  const mercure = (u: Partial<Unite> = {}) => ({ [R]: unite({ nom: "Rédempteurs de Mercure", statut: "engage", retour: "2019-06-01", mission: "Montclar surveillance", ...u }) });
+  const jetsDeux = () => [
+    { id: "j1", date: "2019-04-21", par: "Will", des: [8, 9], reussites: 2, note: "" },
+    { id: "j2", date: "2019-04-24", par: "Will", des: [1], reussites: -1, note: "un mage blessé" },
+  ];
+  /** Unité Mercure, suivi éventuel, ligne dépliée. */
+  const ouvrir = (s: MissionSuivie | null = suivi({ titre: "Montclar surveillance" }), u: Partial<Unite> = {}) => {
+    const r = monter(mercure(u));
+    if (s) r.m.appliquerMissions(lotMissions({ [R]: s }));
+    deplier(r.zone, R);
+    return r;
+  };
+  const champ = (zone: HTMLElement, l: string) => parLabel<HTMLInputElement>(zone, l);
+  const taper = (el: HTMLInputElement, v: string) => {
+    el.focus();
+    el.value = v;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const alerte = (zone: HTMLElement) => zone.querySelector("[role=alert]")!.textContent;
+
+  it("suivre une mission", async () => {
+    const { zone, api } = ouvrir(null);
+    expect(zone.querySelector(".bloc-mission")).not.toBeNull();
+    bouton(zone, "Suivre cette mission").click();
+    expect(champ(zone, "Titre de la mission").value).toBe("Montclar surveillance");
+    expect(champ(zone, "Difficulté").value).toBe("6");
+    taper(champ(zone, "Objectif"), "12");
+    bouton(zone, "Commencer le suivi").click();
+    await attendre();
+    expect(api.suivreMission).toHaveBeenCalledWith(R, { titre: "Montclar surveillance", difficulte: 6, objectif: 12 });
+  });
+
+  it("pas de bloc pour une unité disponible sans suivi", () => {
+    const { zone } = ouvrir(null, { statut: "disponible" });
+    expect(zone.querySelector(".bloc-mission")).toBeNull();
+  });
+
+  it("en-tête, règle et jauge", () => {
+    const { zone } = ouvrir(suivi({ titre: "Montclar surveillance", jets: [jet(7)] }));
+    const t = texte(zone.querySelector(".bloc-mission")!);
+    expect(t).toContain("Mission : Montclar surveillance");
+    expect(t).toContain("7 / 12");
+    expect(bouton(zone, "Terminer la mission")).toBeDefined();
+    expect(champ(zone, "Difficulté").value).toBe("6");
+    expect(champ(zone, "Objectif").value).toBe("12");
+  });
+
+  it("taper 6 en difficulté 8 donne 0", () => {
+    const { zone } = ouvrir(suivi({ difficulte: 8 }));
+    taper(champ(zone, "Dés"), "6");
+    expect(champ(zone, "Réussites").value).toBe("0");
+    taper(champ(zone, "Dés"), "9 10");
+    expect(champ(zone, "Réussites").value).toBe("3");
+  });
+
+  it("noter un jet", async () => {
+    const { zone, api } = ouvrir(suivi({ difficulte: 8 }));
+    const d = champ(zone, "Date du jet");
+    expect(d.value).toBe("2019-04-20");
+    taper(d, "2019-04-24");
+    taper(champ(zone, "Lancé par"), "Will");
+    taper(champ(zone, "Dés"), "9 10");
+    bouton(zone, "Noter le jet").click();
+    await attendre();
+    expect(api.noterJet).toHaveBeenCalledWith(R, { date: "2019-04-24", par: "Will", des: [9, 10], reussites: 3, note: "" });
+    expect(champ(zone, "Dés").value).toBe("");
+    expect(champ(zone, "Réussites").value).toBe("");
+    expect(champ(zone, "Lancé par").value).toBe("Will");
+    expect(champ(zone, "Date du jet").value).toBe("2019-04-24");
+  });
+
+  it("le résultat corrigé à la main est envoyé", async () => {
+    const { zone, api } = ouvrir();
+    taper(champ(zone, "Dés"), "6");
+    taper(champ(zone, "Réussites"), "2");
+    bouton(zone, "Noter le jet").click();
+    await attendre();
+    expect(api.noterJet).toHaveBeenCalledWith(R, expect.objectContaining({ des: [6], reussites: 2 }));
+  });
+
+  it("faces illisibles : rien n'est envoyé", async () => {
+    const { zone, api } = ouvrir();
+    taper(champ(zone, "Dés"), "6 11");
+    bouton(zone, "Noter le jet").click();
+    await attendre();
+    expect(api.noterJet).not.toHaveBeenCalled();
+    expect(alerte(zone)).toBe("Dés : des entiers de 1 à 10, 30 au plus");
+  });
+
+  it("ni dés ni réussites : refus", async () => {
+    const { zone, api } = ouvrir();
+    bouton(zone, "Noter le jet").click();
+    await attendre();
+    expect(api.noterJet).not.toHaveBeenCalled();
+    expect(alerte(zone)).toBe("Indique les dés ou le nombre de réussites");
+  });
+
+  it("réussites 0 seules : envoyé", async () => {
+    const { zone, api } = ouvrir();
+    taper(champ(zone, "Réussites"), "0");
+    bouton(zone, "Noter le jet").click();
+    await attendre();
+    expect(api.noterJet).toHaveBeenCalledWith(R, expect.objectContaining({ des: [], reussites: 0 }));
+  });
+
+  it("la saisie d'un jet survit à un rafraîchissement", () => {
+    const { m, zone } = ouvrir();
+    taper(champ(zone, "Date du jet"), "2019-04-22");
+    taper(champ(zone, "Dés"), "7 9");
+    taper(champ(zone, "Réussites"), "4"); // corrigé à la main après le calcul (2)
+    const par = champ(zone, "Lancé par");
+    taper(par, "Clara");
+    m.appliquerMissions(lotMissions({ [R]: suivi({ titre: "Montclar surveillance", jets: [jet(1)] }) }, 2));
+    expect(champ(zone, "Lancé par")).toBe(par);
+    expect(document.activeElement).toBe(par);
+    expect(par.value).toBe("Clara");
+    expect(champ(zone, "Dés").value).toBe("7 9");
+    // Le rendu reporté se fait à la sortie : les valeurs, date et nombre compris, sont rendues.
+    par.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(zone.querySelectorAll(".jets-mission tbody tr").length).toBe(1);
+    expect(champ(zone, "Dés").value).toBe("7 9");
+    expect(champ(zone, "Lancé par").value).toBe("Clara");
+    expect(champ(zone, "Date du jet").value).toBe("2019-04-22");
+    expect(champ(zone, "Réussites").value).toBe("4");
+  });
+
+  it("une saisie dans un champ nombre reporte le rendu", () => {
+    const { m, zone } = ouvrir();
+    const r = champ(zone, "Réussites");
+    taper(r, "4");
+    m.appliquerMissions(lotMissions({ [R]: suivi({ jets: [jet(1)] }) }, 2));
+    expect(champ(zone, "Réussites")).toBe(r);
+    expect(document.activeElement).toBe(r);
+  });
+
+  it("terminer la mission demande confirmation", async () => {
+    const { zone, api } = ouvrir();
+    bouton(zone, "Terminer la mission").click();
+    await attendre();
+    expect(api.terminerMission).not.toHaveBeenCalled();
+    bouton(zone, "Confirmer la fin de la mission").click();
+    await attendre();
+    expect(api.terminerMission).toHaveBeenCalledWith(R);
+  });
+
+  it("mission gardée après remise à disponible", () => {
+    const { zone } = ouvrir(suivi({ titre: "Montclar surveillance", jets: jetsDeux() }), { statut: "disponible" });
+    expect(zone.querySelector(".bloc-mission")).not.toBeNull();
+    const lignes = [...zone.querySelectorAll(".jets-mission tbody tr")].map(texte);
+    expect(lignes.length).toBe(2);
+    expect(lignes[0]).toContain("21 avril");
+    expect(lignes[0]).toContain("8 9");
+    expect(lignes[1]).toContain("un mage blessé");
+    expect(zone.querySelector(".jets-mission tbody tr .plus")!.textContent).toBe("+2");
+    expect(zone.querySelector(".jets-mission tbody tr .moins")!.textContent).toBe("−1");
+  });
+
+  it("historique replié", () => {
+    const r = monter(mercure({ statut: "disponible" }));
+    const finie = { ...suivi({ titre: "Montclar surveillance", jets: [jet(12)] }), fin: "2019-05-02", total: 12 };
+    r.m.appliquerMissions({ version: 1, missions: { [R]: { en_cours: null, historique: [finie] } } });
+    deplier(r.zone, R);
+    expect(r.zone.querySelector(".bloc-mission")).toBeNull();
+    const h = r.zone.querySelector<HTMLDetailsElement>("details.historique-missions")!;
+    expect(h.open).toBe(false);
+    expect(texte(h)).toContain("Montclar surveillance — 12/12 — terminée le 2 mai");
+    expect(h.querySelector(".jets-mission")).not.toBeNull();
+    expect(h.querySelector("button")).toBeNull();
+    // L'état déplié survit à un rendu.
+    h.open = true;
+    h.dispatchEvent(new Event("toggle"));
+    r.m.appliquerUnites(lot(mercure({ statut: "disponible", notes: "x" }), 2));
+    expect(r.zone.querySelector<HTMLDetailsElement>("details.historique-missions")!.open).toBe(true);
+  });
+
+  it("supprimer un jet demande confirmation", async () => {
+    const { zone, api } = ouvrir(suivi({ jets: jetsDeux() }));
+    parLabel<HTMLButtonElement>(zone, "Supprimer le jet du 24 avril").click();
+    await attendre();
+    expect(api.supprimerJet).not.toHaveBeenCalled();
+    bouton(zone, "Confirmer la suppression du jet").click();
+    await attendre();
+    expect(api.supprimerJet).toHaveBeenCalledWith(R, "j2");
+  });
+
+  it("modifier un jet", async () => {
+    const { zone, api } = ouvrir(suivi({ jets: jetsDeux() }));
+    parLabel<HTMLButtonElement>(zone, "Modifier le jet du 21 avril").click();
+    expect(champ(zone, "Dés").value).toBe("8 9");
+    expect(champ(zone, "Réussites").value).toBe("2");
+    expect(champ(zone, "Lancé par").value).toBe("Will");
+    expect(champ(zone, "Date du jet").value).toBe("2019-04-21");
+    expect(bouton(zone, "Noter le jet")).toBeUndefined();
+    taper(champ(zone, "Note"), "repèrent les guetteurs");
+    bouton(zone, "Enregistrer le jet").click();
+    await attendre();
+    expect(api.modifierJet).toHaveBeenCalledWith(R, "j1", { date: "2019-04-21", par: "Will", des: [8, 9], reussites: 2, note: "repèrent les guetteurs" });
+    expect(api.noterJet).not.toHaveBeenCalled();
+    expect(bouton(zone, "Noter le jet")).toBeDefined();
+    expect(champ(zone, "Dés").value).toBe("");
+  });
+
+  it("annuler la modification d'un jet", () => {
+    const { zone } = ouvrir(suivi({ jets: jetsDeux() }));
+    parLabel<HTMLButtonElement>(zone, "Modifier le jet du 21 avril").click();
+    parLabel<HTMLButtonElement>(zone, "Annuler la modification du jet").click();
+    expect(bouton(zone, "Noter le jet")).toBeDefined();
+    expect(champ(zone, "Dés").value).toBe("");
+    expect(champ(zone, "Date du jet").value).toBe("2019-04-20");
+  });
+
+  it("changer le titre", async () => {
+    const { zone, api } = ouvrir();
+    parLabel<HTMLButtonElement>(zone, "Changer le titre de la mission").click();
+    const t = champ(zone, "Titre de la mission");
+    expect(document.activeElement).toBe(t);
+    taper(t, "Montclar, nuit");
+    t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    t.dispatchEvent(new Event("change", { bubbles: true }));
+    await attendre();
+    expect(api.reglerMission).toHaveBeenCalledTimes(1);
+    expect(api.reglerMission).toHaveBeenCalledWith(R, { titre: "Montclar, nuit" });
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("changer la difficulté ne touche pas aux jets", async () => {
+    const { zone, api } = ouvrir(suivi({ jets: jetsDeux() }));
+    const d = champ(zone, "Difficulté");
+    d.value = "9";
+    d.dispatchEvent(new Event("change", { bubbles: true }));
+    await attendre();
+    expect(api.reglerMission).toHaveBeenCalledWith(R, { difficulte: 9 });
+    expect(api.modifierJet).not.toHaveBeenCalled();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("erreur du serveur affichée, saisie gardée", async () => {
+    const { zone, api } = ouvrir();
+    api.noterJet.mockRejectedValueOnce(new ErreurServeur(400, "jets : 300 au plus"));
+    taper(champ(zone, "Dés"), "6");
+    bouton(zone, "Noter le jet").click();
+    await attendre();
+    expect(alerte(zone)).toBe("jets : 300 au plus");
+    expect(champ(zone, "Dés").value).toBe("6");
   });
 });
 
