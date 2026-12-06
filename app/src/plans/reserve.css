@@ -35,7 +35,8 @@
 }
 .tete-ligne:hover { background: var(--surface-3); }
 .tete-ligne > span { min-width: 0; }
-.insigne { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); }
+.insigne { display: inline-flex; align-items: center; justify-content: center; color: var(--accent); line-height: 0; }
+.insigne svg { display: block; }
 .col-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nom-unite { font-weight: 600; }
 .mission-unite { font-size: var(--t-xs); color: var(--texte-doux); }
@@ -87,6 +88,19 @@
   .tete-ligne .col-mages { display: block; grid-column: 3 / 4; }
   .tete-ligne .ronds { grid-row: 1; grid-column: 4; }
 }
+
+/* Résidence et insigne, dans la ligne dépliée. */
+.infos-unite .reglages-unite { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
+.reglages-unite label, .choix-insigne { display: inline-flex; align-items: center; gap: 6px; }
+.reglages-unite select { max-width: 260px; }
+.bouton-insigne { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; min-height: 34px; padding: 2px 4px; color: var(--accent); line-height: 0; }
+.bouton-insigne svg { display: block; }
+.grille-insignes { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; padding: 8px;
+  border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--surface-2); }
+.case-insigne { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0; color: var(--accent); line-height: 0; }
+.case-insigne.debut-ecussons { grid-column-start: 1; }
+.case-insigne[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.case-insigne:disabled { opacity: 0.28; cursor: not-allowed; filter: grayscale(1); }
 
 /* Glisser-déposer, par la tête de la ligne. */
 .tete-ligne .poignee { color: var(--texte-doux); touch-action: none; user-select: none; cursor: grab; }
@@ -158,8 +172,8 @@ body.glisse-en-cours, body.glisse-en-cours * { cursor: grabbing !important; user
 }
 /* Ligne dépliée, liste des membres, bloc mission qui arrive. */
 @keyframes u-deplie { from { opacity: 0; transform: translateY(-6px); } }
-:root[data-animation="legere"] :is(.detail-unite, .liste-membres, .bloc-mission).u-apparait { animation: apparait var(--duree) ease-out; }
-:root[data-animation="complete"] :is(.detail-unite, .liste-membres, .bloc-mission).u-apparait { animation: u-deplie var(--duree) ease-out; }
+:root[data-animation="legere"] :is(.detail-unite, .liste-membres, .bloc-mission, .grille-insignes).u-apparait { animation: apparait var(--duree) ease-out; }
+:root[data-animation="complete"] :is(.detail-unite, .liste-membres, .bloc-mission, .grille-insignes).u-apparait { animation: u-deplie var(--duree) ease-out; }
 :root[data-animation="complete"] .detail-unite.u-apparait > * { animation: monte 0.28s ease-out both; }
 :root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(2) { animation-delay: 0.04s; }
 :root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(3) { animation-delay: 0.08s; }

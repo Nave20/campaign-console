@@ -82,6 +82,15 @@ describe("onglet Unités", () => {
     expect(zone.querySelector(".detail-unite")).toBeNull();
   });
 
+  it("la ligne montre le dessin de l'insigne, pas son identifiant", () => {
+    const { zone } = monter({ a: unite({ nom: "A", insigne: "p3" }), b: unite({ nom: "B", insigne: "zz" }) });
+    const ins = tete(zone, "a").querySelector<HTMLElement>(".insigne")!;
+    expect(ins.querySelector("svg")).not.toBeNull();
+    expect(ins.textContent).not.toContain("p3");
+    expect(ins.title).toBe("Terre");
+    expect(tete(zone, "b").querySelector(".insigne")!.innerHTML).toBe("");
+  });
+
   it("arete libre tronquée avec infobulle", () => {
     const { zone } = monter({ a: unite({ nom: "A", arete: "6 (Joseph Aliker), 4 (Ajani)" }) });
     const el = tete(zone, "a").querySelector<HTMLElement>(".arete")!;
@@ -96,7 +105,7 @@ describe("onglet Unités", () => {
     deplier(zone, "a");
     expect(tete(zone, "a").getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(tete(zone, "a"));
-    expect(texte(ligne(zone, "a"))).toContain("Résidence : Siège du Conseil");
+    expect(parLabel<HTMLSelectElement>(zone, "Résidence de A").value).toBe("l1");
     expect(parLabel(zone, "Statut de A")).not.toBeNull();
     expect(bouton(zone, "Modifier")).toBeDefined();
     deplier(zone, "a");
@@ -158,7 +167,6 @@ describe("onglet Unités", () => {
     expect(texte(ligne(zone, "a"))).toContain("Lieu : Montclar");
     expect(texte(ligne(zone, "a"))).toContain("Intacte");
     expect(texte(ligne(zone, "b"))).not.toContain("Lieu");
-    expect(texte(ligne(zone, "b"))).not.toContain("Résidence");
   });
 
   it("vide : aucune unité", () => {
@@ -240,7 +248,7 @@ describe("onglet Unités", () => {
     const { zone, api } = monter({ a: unite({ nom: "A", statut: "engage", repere: "l1", residence: "l1" }) }, undefined, k);
     deplier(zone, "a");
     expect(texte(zone)).toContain("Sur la carte : Lieu visible");
-    expect(texte(zone)).toContain("Résidence : Lieu visible");
+    expect(parLabel<HTMLSelectElement>(zone, "Résidence de A").value).toBe("l1");
     bouton(zone, "Rappeler").click();
     await attendre();
     expect(api.modifierUnite).toHaveBeenCalledWith("a", { repere: "", statut: "disponible" });
@@ -1122,5 +1130,117 @@ describe("animations de l'onglet Unités", () => {
     expect(marques(zone)).toBe(0);
     expect(ligne(zone, "a").querySelector<HTMLElement>(".jauge-mission i")!.style.width).toBe("100%");
     delete document.documentElement.dataset.animation;
+  });
+});
+
+describe("résidence et insigne", () => {
+  const lieux = () => carte({ lieux: {
+    l2: lieu({ nom: "Zénith", pj: true }), l1: lieu({ nom: "Atelier", pj: false }), l3: lieu({ nom: "Beffroi", pj: true }),
+  } });
+  const trois = () => ({ a: unite({ nom: "A", insigne: "e01", residence: "l3" }), b: unite({ nom: "B", insigne: "e02" }), c: unite({ nom: "C", insigne: "p1" }) });
+  const grille = (zone: HTMLElement) => zone.querySelector<HTMLElement>(".grille-insignes");
+  const case_ = (zone: HTMLElement, id: string) => grille(zone)!.querySelector<HTMLButtonElement>(`[data-insigne="${id}"]`)!;
+
+  it("liste des résidences : Aucune d'abord, triée par nom, lieux cachés marqués", () => {
+    const { zone } = monter(trois(), undefined, lieux());
+    deplier(zone, "b");
+    const sel = parLabel<HTMLSelectElement>(zone, "Résidence de B");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Aucune", "Atelier (caché)", "Beffroi", "Zénith"]);
+    expect(sel.value).toBe("");
+  });
+
+  it("changer la résidence l'écrit", async () => {
+    const { zone, api } = monter(trois(), undefined, lieux());
+    deplier(zone, "a");
+    choisir(parLabel<HTMLSelectElement>(zone, "Résidence de A"), "l2");
+    await attendre();
+    expect(api.modifierUnite).toHaveBeenCalledWith("a", { residence: "l2" });
+    choisir(parLabel<HTMLSelectElement>(zone, "Résidence de A"), "");
+    await attendre();
+    expect(api.modifierUnite).toHaveBeenLastCalledWith("a", { residence: "" });
+  });
+
+  it("une résidence disparue de la carte reste affichée", () => {
+    const { zone } = monter({ a: unite({ nom: "A", residence: "lx" }) }, undefined, lieux());
+    deplier(zone, "a");
+    const sel = parLabel<HTMLSelectElement>(zone, "Résidence de A");
+    expect(sel.value).toBe("lx");
+    expect(sel.selectedOptions[0].textContent).toBe("lieu introuvable");
+  });
+
+  it("la grille s'ouvre sur l'insigne : planètes libres, écussons d'autrui grisés", () => {
+    const { zone } = monter(trois(), undefined, lieux());
+    deplier(zone, "a");
+    expect(grille(zone)).toBeNull();
+    parLabel<HTMLButtonElement>(zone, "Changer l'insigne de A").click();
+    expect(grille(zone)!.querySelectorAll("button[data-insigne]")).toHaveLength(39);
+    expect(case_(zone, "e01").getAttribute("aria-pressed")).toBe("true");
+    expect(case_(zone, "e01").disabled).toBe(false);
+    expect(case_(zone, "e02").disabled).toBe(true);
+    expect(case_(zone, "e03").disabled).toBe(false);
+    expect(case_(zone, "p1").disabled).toBe(false); // planète portée par C : toujours choisissable
+    expect(case_(zone, "p3").getAttribute("aria-label")).toBe("Terre");
+  });
+
+  it("la grille apparaît à l'ouverture seulement", () => {
+    document.documentElement.dataset.animation = "complete";
+    const { m, zone } = monter(trois(), undefined, lieux());
+    deplier(zone, "a");
+    parLabel<HTMLButtonElement>(zone, "Changer l'insigne de A").click();
+    expect(grille(zone)!.classList.contains("u-apparait")).toBe(true);
+    m.appliquerUnites(lot(trois(), 2));
+    expect(grille(zone)!.classList.contains("u-apparait")).toBe(false);
+  });
+
+  it("choisir un insigne l'écrit et referme la grille", async () => {
+    const { zone, api } = monter(trois(), undefined, lieux());
+    deplier(zone, "a");
+    parLabel<HTMLButtonElement>(zone, "Changer l'insigne de A").click();
+    case_(zone, "e07").click();
+    await attendre();
+    expect(api.modifierUnite).toHaveBeenCalledWith("a", { insigne: "e07" });
+    expect(grille(zone)).toBeNull();
+  });
+
+  it("un écusson pris n'écrit rien", async () => {
+    const { zone, api } = monter(trois(), undefined, lieux());
+    deplier(zone, "a");
+    parLabel<HTMLButtonElement>(zone, "Changer l'insigne de A").click();
+    case_(zone, "e02").click();
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+  });
+
+  it("refus du serveur affiché", async () => {
+    const { zone, api } = monter(trois(), undefined, lieux());
+    api.modifierUnite.mockRejectedValueOnce(new ErreurServeur(400, "insigne : l'écusson e07 est déjà porté par une autre unité"));
+    deplier(zone, "a");
+    parLabel<HTMLButtonElement>(zone, "Changer l'insigne de A").click();
+    case_(zone, "e07").click();
+    await attendre();
+    expect(zone.querySelector("[role=alert]")!.textContent).toContain("déjà porté");
+  });
+
+  it("Échap referme la grille sans quitter le plan, et sans rien écrire", async () => {
+    const m = new Magasin();
+    m.appliquer(campagne({ date_jeu: "2019-04-20" }));
+    m.appliquerUnites(lot(trois()));
+    m.appliquerCarte(lieux());
+    const api = { modifierUnite: vi.fn(async () => lot(trois())), supprimerUnite: vi.fn(), ecrireEtat: vi.fn() };
+    const racine = document.createElement("div");
+    document.body.replaceChildren(racine);
+    const o = new Orbite(racine, [{ id: "reserve", titre: "Unités", resume: () => ({ lignes: [""], chiffres: "" }),
+      ouvrir: (z, mag) => ouvrirReserve(z, mag, api as unknown as Api, () => null) }], m);
+    o.ouvrir("reserve");
+    const z = document.querySelector<HTMLElement>(".reserve")!.parentElement!;
+    deplier(z, "a");
+    parLabel<HTMLButtonElement>(z, "Changer l'insigne de A").click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(grille(z)).toBeNull();
+    expect(o.actif).toBe("reserve");
+    expect(document.activeElement).toBe(parLabel(z, "Changer l'insigne de A"));
+    await attendre();
+    expect(api.modifierUnite).not.toHaveBeenCalled();
+    o.detruire();
   });
 });
