@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
 import { campagne, carte, crise, lieu, unite } from "../domaine/essai";
 import { deplacer, groupeDe } from "../domaine/reserve";
@@ -51,6 +51,10 @@ const ligne = (zone: HTMLElement, id: string) => zone.querySelector<HTMLElement>
 const tete = (zone: HTMLElement, id: string) => ligne(zone, id).querySelector<HTMLButtonElement>(".tete-ligne")!;
 /** Déplie la ligne d'une unité (clic sur sa tête). */
 const deplier = (zone: HTMLElement, id: string) => tete(zone, id).click();
+
+afterEach(() => {
+  delete document.documentElement.dataset.animation;
+});
 
 describe("onglet Unités", () => {
   it("barre des compteurs", () => {
@@ -955,6 +959,14 @@ describe("membres d'une unité", () => {
     fin();
   });
 
+  it("ouvrir la liste des membres la fait apparaître", () => {
+    document.documentElement.dataset.animation = "complete";
+    const { zone, fin } = monterMembres(cinq(), mercure());
+    zone.querySelector<HTMLButtonElement>("[data-membres]")!.click();
+    expect(zone.querySelector(".liste-membres")!.classList.contains("u-apparait")).toBe(true);
+    fin();
+  });
+
   it("pas de bouton sans correspondance", () => {
     const { zone, fin } = monterMembres(cinq(), { [R]: unite({ nom: "Les rats de Madame DeFarge" }) });
     expect(zone.querySelector(".bloc-membres")).toBeNull();
@@ -1032,5 +1044,83 @@ describe("Échap et Orbite", () => {
     echap();
     expect(o.actif).toBeNull();
     o.detruire();
+  });
+});
+
+describe("animations de l'onglet Unités", () => {
+  const ENGAGEE = () => ({ a: unite({ nom: "A", statut: "engage" as const, mission: "Montclar" }), b: unite({ nom: "B" }) });
+  const avecSuivi = (s: MissionSuivie, version = 2) => {
+    const r = monter(ENGAGEE());
+    r.m.appliquerMissions(lotMissions({ a: s }, version));
+    return r;
+  };
+  const majMissions = (m: Magasin, s: MissionSuivie, version: number) => m.appliquerMissions(lotMissions({ a: s }, version));
+  const marques = (zone: HTMLElement) => zone.querySelectorAll(".u-apparait, .u-nouveau, .u-bat, .eclat").length;
+
+  it("déplier fait apparaître le détail, pas au rendu suivant", () => {
+    document.documentElement.dataset.animation = "complete";
+    const { m, zone } = monter(ENGAGEE());
+    deplier(zone, "a");
+    expect(ligne(zone, "a").querySelector(".detail-unite")!.classList.contains("u-apparait")).toBe(true);
+    m.appliquerUnites(lot(ENGAGEE(), 2));
+    expect(ligne(zone, "a").querySelector(".detail-unite")!.classList.contains("u-apparait")).toBe(false);
+  });
+
+  it("un jet noté arrive surligné, sa jauge part de l'ancienne valeur", () => {
+    document.documentElement.dataset.animation = "complete";
+    const { m, zone } = avecSuivi(suivi({ jets: [jet(2)] }));
+    deplier(zone, "a");
+    majMissions(m, suivi({ jets: [jet(2), jet(4)] }), 3);
+    const lignes = ligne(zone, "a").querySelectorAll("tbody tr");
+    expect(lignes[0].classList.contains("u-nouveau")).toBe(false);
+    expect(lignes[1].classList.contains("u-nouveau")).toBe(true);
+    expect(ligne(zone, "a").querySelector<HTMLElement>(".jauge-mission i")!.style.width).toBe("50%");
+    expect(ligne(zone, "a").querySelector(".score-mission")!.classList.contains("eclat")).toBe(true);
+    expect(ligne(zone, "a").querySelector(".avancement")!.classList.contains("eclat")).toBe(true);
+  });
+
+  it("l'objectif tout juste atteint fait battre le bloc mission", () => {
+    document.documentElement.dataset.animation = "complete";
+    const { m, zone } = avecSuivi(suivi({ objectif: 3, jets: [jet(2)] }));
+    deplier(zone, "a");
+    expect(zone.querySelector(".u-bat")).toBeNull();
+    majMissions(m, suivi({ objectif: 3, jets: [jet(2), jet(1)] }), 3);
+    expect(ligne(zone, "a").querySelector(".bloc-mission")!.classList.contains("u-bat")).toBe(true);
+    majMissions(m, suivi({ objectif: 3, jets: [jet(2), jet(1)], titre: "Autre" }), 4);
+    expect(ligne(zone, "a").querySelector(".bloc-mission")!.classList.contains("u-bat")).toBe(false);
+  });
+
+  it("un statut qui change fait battre sa pastille", () => {
+    document.documentElement.dataset.animation = "complete";
+    const { m, zone } = monter(ENGAGEE());
+    m.appliquerUnites(lot({ ...ENGAGEE(), b: unite({ nom: "B", statut: "blesse" }) }, 2));
+    expect(ligne(zone, "b").querySelector(".statut")!.classList.contains("u-bat")).toBe(true);
+    expect(ligne(zone, "a").querySelector(".statut")!.classList.contains("u-bat")).toBe(false);
+  });
+
+  it("les premières lignes portent leur rang pour la cascade d'ouverture", () => {
+    const { zone } = monter(ENGAGEE());
+    expect(ligne(zone, "a").style.getPropertyValue("--i")).toBe("0");
+    expect(ligne(zone, "b").style.getPropertyValue("--i")).toBe("1");
+  });
+
+  it("en niveau légère, pas de surlignage ni de battement, mais le détail apparaît", () => {
+    document.documentElement.dataset.animation = "legere";
+    const { m, zone } = avecSuivi(suivi({ objectif: 3, jets: [jet(2)] }));
+    deplier(zone, "a");
+    expect(ligne(zone, "a").querySelector(".detail-unite")!.classList.contains("u-apparait")).toBe(true);
+    majMissions(m, suivi({ objectif: 3, jets: [jet(2), jet(1)] }), 3);
+    expect(zone.querySelectorAll(".u-nouveau, .u-bat, .eclat").length).toBe(0);
+  });
+
+  it("en niveau aucune, aucune classe d'animation n'est posée", () => {
+    document.documentElement.dataset.animation = "aucune";
+    const { m, zone } = avecSuivi(suivi({ objectif: 3, jets: [jet(2)] }));
+    deplier(zone, "a");
+    majMissions(m, suivi({ objectif: 3, jets: [jet(2), jet(1)] }), 3);
+    m.appliquerUnites(lot({ ...ENGAGEE(), b: unite({ nom: "B", statut: "blesse" }) }, 2));
+    expect(marques(zone)).toBe(0);
+    expect(ligne(zone, "a").querySelector<HTMLElement>(".jauge-mission i")!.style.width).toBe("100%");
+    delete document.documentElement.dataset.animation;
   });
 });

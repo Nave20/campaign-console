@@ -149,3 +149,30 @@ body.glisse-en-cours, body.glisse-en-cours * { cursor: grabbing !important; user
 .liste-membres .role-membre { padding: 0 6px; border-radius: var(--rayon); background: var(--surface-3); color: var(--texte-doux); }
 .liste-membres .lien-fiche, .barre-membres .lien-forces { margin-left: auto; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; }
 .barre-membres .lien-forces { margin-left: 0; }
+
+/* ---------- Animations (classes passagères posées par reserve.ts ; niveau lu sur <html data-animation>) ---------- */
+/* Ouverture du plan : les huit premières lignes montent l'une après l'autre (--i posé par reserve.ts). */
+:root[data-animation="complete"] .carte-plan.ouverture .uligne[style*="--i"] {
+  animation: monte 0.32s ease-out both;
+  animation-delay: calc(0.42s + var(--i) * 0.05s);
+}
+/* Ligne dépliée, liste des membres, bloc mission qui arrive. */
+@keyframes u-deplie { from { opacity: 0; transform: translateY(-6px); } }
+:root[data-animation="legere"] :is(.detail-unite, .liste-membres, .bloc-mission).u-apparait { animation: apparait var(--duree) ease-out; }
+:root[data-animation="complete"] :is(.detail-unite, .liste-membres, .bloc-mission).u-apparait { animation: u-deplie var(--duree) ease-out; }
+:root[data-animation="complete"] .detail-unite.u-apparait > * { animation: monte 0.28s ease-out both; }
+:root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(2) { animation-delay: 0.04s; }
+:root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(3) { animation-delay: 0.08s; }
+:root[data-animation="complete"] .detail-unite.u-apparait > :nth-child(n+4) { animation-delay: 0.12s; }
+/* Survol, ligne ouverte, jauge qui avance. */
+:root:not([data-animation="aucune"]) .tete-ligne { transition: background 0.2s; }
+:root:not([data-animation="aucune"]) .uligne { transition: border-color 0.2s, box-shadow 0.2s; }
+:root:not([data-animation="aucune"]) .jauge-mission > i { transition: width var(--duree) ease-out, background 0.3s; }
+:root:not([data-animation="aucune"]) .bloc-mission { transition: border-color 0.3s, background 0.3s, box-shadow 0.3s; }
+/* Jet tout juste noté : il monte, puis un surlignage s'éteint. */
+@keyframes u-surligne { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+:root[data-animation="complete"] .jets-mission tr.u-nouveau { animation: monte 0.32s ease-out, u-surligne 1.4s ease-out; }
+/* Objectif tout juste atteint : deux ondes autour du bloc mission. Statut qui change : trois battements. Puis fixe. */
+@keyframes u-onde { from { box-shadow: inset 3px 0 0 var(--ok), 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } to { box-shadow: inset 3px 0 0 var(--ok), 0 0 0 10px transparent; } }
+:root[data-animation="complete"] .bloc-mission.u-bat { animation: u-onde 1.1s ease-out 2; }
+:root[data-animation="complete"] .statut.u-bat { animation: bat 1.6s ease-in-out 3; }

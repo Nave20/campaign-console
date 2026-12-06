@@ -13,6 +13,7 @@ import {
 } from "../domaine/reserve";
 import type { Magasin } from "../magasin";
 import type { Navigation } from "../plans";
+import { niveau } from "../mouvement";
 import { cleFocus, esc, rendreFocus, ronds } from "../outils";
 import { creerReport } from "../outils/report";
 import type { Carte, JetMission, MissionSuivie, Missions, StatutUnite, Unite } from "../types";
@@ -74,6 +75,29 @@ interface Glisse {
   cible: { groupe: string; avant: string | null } | null;
 }
 
+/** Ce que montrait le rendu précédent, par unité : les animations comparent le nouveau rendu à celui-ci. */
+interface VuUnite {
+  statut: StatutUnite;
+  total: number | null; // null sans suivi
+  objectif: number;
+  atteint: boolean;
+  jets: Set<string>;
+  suivreOuvert: boolean;
+}
+interface Vu {
+  ouvertes: Set<string>;
+  membres: Set<string>;
+  unites: Map<string, VuUnite>;
+}
+
+/** Pose l'état d'avant, force un recalcul, puis l'état final : la transition CSS joue sur un élément tout juste dessiné. */
+function depuis(el: HTMLElement | null, avant: (e: HTMLElement) => void, apres: (e: HTMLElement) => void): void {
+  if (!el) return;
+  avant(el);
+  void el.offsetWidth;
+  apres(el);
+}
+
 export function ouvrirReserve(
   zone: HTMLElement, m: Magasin, api: Api = defautApi,
   sous: (x: number, y: number) => Element | null = (x, y) => document.elementFromPoint(x, y),
@@ -97,6 +121,10 @@ export function ouvrirReserve(
   const jetsEdites = new Map<string, string>(); // unité → jet chargé dans la ligne de saisie (✎)
   const membresOuverts = new Set<string>(); // listes de membres dépliées, par unité
   const histOuverts = new Set<string>(); // <details> d'historique dépliés
+  /** Le rendu précédent, null avant le premier : rien ne s'anime à l'ouverture du plan (la cascade CSS s'en charge). */
+  let avant: Vu | null = null;
+  let courant = new Map<string, VuUnite>(); // rempli par ligne() pendant le rendu
+  let rangCascade = 0; // rang des premières lignes, pour la cascade d'ouverture
 
   zone.innerHTML = `<div class="reserve">
     <div role="alert" class="erreur"></div>
@@ -211,7 +239,7 @@ export function ouvrirReserve(
           <button type="button" class="petit" data-supprimer-jet="${esc(j.id)}" data-uid="${esc(uid)}" aria-label="Supprimer le jet du ${jour}">✕</button>
           ${jetAConfirmer?.uid === uid && jetAConfirmer.jid === j.id ? `<button type="button" class="petit danger" data-confirmer-jet="${esc(j.id)}" data-uid="${esc(uid)}">Confirmer la suppression du jet</button>` : ""}
         </td>` : "";
-      return `<tr${edite === j.id ? ` class="edite"` : ""}><td>${jour}</td><td>${esc(j.par)}</td><td class="faces">${j.des.length ? esc(j.des.join(" ")) : "—"}</td><td class="${classe}">${esc(signe(j.reussites))}</td><td>${esc(j.note)}</td>${actions}</tr>`;
+      return `<tr${modifiable ? ` data-jet="${esc(j.id)}"` : ""}${edite === j.id ? ` class="edite"` : ""}><td>${jour}</td><td>${esc(j.par)}</td><td class="faces">${j.des.length ? esc(j.des.join(" ")) : "—"}</td><td class="${classe}">${esc(signe(j.reussites))}</td><td>${esc(j.note)}</td>${actions}</tr>`;
     }).join("");
     return `<table class="jets-mission"><thead><tr><th>Date en jeu</th><th>Lancé par</th><th>Dés</th><th>Réussites</th><th>Note</th>${modifiable ? "<th></th>" : ""}</tr></thead><tbody>${lignes}</tbody></table>`;
   };
@@ -307,7 +335,13 @@ export function ouvrirReserve(
     // Blocs de la ligne dépliée, dans cet ordre : infos, mission, membres, commandes, historique.
     const blocs = ouvertes.has(id)
       ? [infos(id, u, eff, s, d), blocMission(id, u, eff, s, d), blocMembres(id, u), commandes(id, u, rang, taille, groupe, tous), blocHistorique(id)].filter(Boolean) : [];
-    return `<article class="${classes.filter(Boolean).join(" ")}" data-uid="${esc(id)}">${tete(id, u, eff, s, d)}${blocs.length ? `<div class="detail-unite">${blocs.join("")}</div>` : ""}</article>`;
+    courant.set(id, {
+      statut: eff, total: s ? total(s) : null, objectif: s?.objectif ?? 0, atteint: !!s && objectifAtteint(s),
+      jets: new Set(s?.jets.map((j) => j.id) ?? []), suivreOuvert: suivreOuvert.has(id),
+    });
+    const cascade = rangCascade < 8 ? ` style="--i:${rangCascade}"` : "";
+    rangCascade++;
+    return `<article class="${classes.filter(Boolean).join(" ")}" data-uid="${esc(id)}"${cascade}>${tete(id, u, eff, s, d)}${blocs.length ? `<div class="detail-unite">${blocs.join("")}</div>` : ""}</article>`;
   };
 
   const rendreUnites = (unites: Record<string, Unite>, d: string) => {
@@ -321,6 +355,44 @@ export function ouvrirReserve(
     }).join("") || `<p class="doux">Aucune unité.</p>`;
   };
 
+  /**
+   * Effets du rendu par rapport au précédent (jamais au premier) : classes passagères et transition de la jauge.
+   * La valeur finale est toujours en place. Niveau léger : seulement les apparitions et la jauge.
+   */
+  const animer = (av: Vu) => {
+    const complet = niveau() === "complete";
+    for (const el of zone.querySelectorAll<HTMLElement>(".uligne[data-uid]")) {
+      const id = el.dataset.uid!;
+      const now = courant.get(id);
+      if (!now) continue;
+      const prec = av.unites.get(id);
+      if (ouvertes.has(id) && !av.ouvertes.has(id)) el.querySelector(".detail-unite")?.classList.add("u-apparait");
+      if (membresOuverts.has(id) && !av.membres.has(id)) el.querySelector(".liste-membres")?.classList.add("u-apparait");
+      if (!prec) continue;
+      const bloc = el.querySelector<HTMLElement>(".bloc-mission");
+      const blocNouveau = (now.total !== null && prec.total === null) || (now.suivreOuvert && !prec.suivreOuvert);
+      if (av.ouvertes.has(id) && blocNouveau) bloc?.classList.add("u-apparait");
+      // Jauge : de l'ancien avancement au nouveau.
+      if (now.total !== null && prec.total !== null && (now.total !== prec.total || now.objectif !== prec.objectif)) {
+        const p = (t: number, o: number) => `${Math.max(0, Math.min(100, (t / o) * 100))}%`;
+        depuis(el.querySelector<HTMLElement>(".jauge-mission > i"), (i) => { i.style.width = p(prec.total!, prec.objectif); },
+          (i) => { i.style.width = p(now.total!, now.objectif); });
+      }
+      if (!complet) continue;
+      if (now.statut !== prec.statut) el.querySelector(".tete-ligne .statut")?.classList.add("u-bat");
+      if (now.total !== null && prec.total !== null && now.total !== prec.total) {
+        el.querySelector(".score-mission")?.classList.add("eclat");
+        el.querySelector(".avancement")?.classList.add("eclat");
+      }
+      if (now.atteint && !prec.atteint && prec.total !== null) bloc?.classList.add("u-bat");
+      if (prec.total !== null) {
+        el.querySelectorAll<HTMLElement>("tr[data-jet]").forEach((tr) => {
+          if (!prec.jets.has(tr.dataset.jet!)) tr.classList.add("u-nouveau");
+        });
+      }
+    }
+  };
+
   const rendre = () => {
     const c = m.campagne;
     const unites = m.unites?.unites;
@@ -328,6 +400,7 @@ export function ouvrirReserve(
     modifie = false;
     report.oublier();
     if (!c || !unites) {
+      avant = null;
       for (const id of ["res-compteurs", "res-unites"]) q("#" + id).innerHTML = "";
       q("#res-compteurs").innerHTML = `<span class="doux">${esc(m.erreur ?? "En attente du serveur")}</span>`;
       return;
@@ -347,7 +420,11 @@ export function ouvrirReserve(
     const focus = cleFocus(zone);
     const us = unitesTriees(unites);
     rendreCompteurs(us, c.date_jeu);
+    courant = new Map();
+    rangCascade = 0;
     rendreUnites(unites, c.date_jeu);
+    if (avant && niveau() !== "aucune") animer(avant);
+    avant = { ouvertes: new Set(ouvertes), membres: new Set(membresOuverts), unites: courant };
     const presents = new Set([
       ...[...zone.querySelectorAll<HTMLElement>("textarea[data-mission]")].map((t) => "mission:" + t.dataset.mission),
       ...[...zone.querySelectorAll<HTMLElement>("[data-saisie]")].map((t) => t.dataset.saisie!),
