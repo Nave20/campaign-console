@@ -6,6 +6,7 @@ import { defautApi, ErreurServeur, type Api } from "../api";
 import { DATE_MAX, DATE_MIN, dateLongue, pluriel } from "../domaine/dates";
 import { nomRang } from "../domaine/forces";
 import { nouvelId } from "../domaine/ids";
+import { IDS_INSIGNES, nomInsigne, svgInsigne } from "../domaine/insignes";
 import { membresUnite } from "../domaine/membres";
 import { enCours, facesDepuisTexte, objectifAtteint, reussitesDe, total } from "../domaine/missions";
 import {
@@ -20,6 +21,9 @@ import type { Carte, JetMission, MissionSuivie, Missions, StatutUnite, Unite } f
 import "./reserve.css";
 
 const ZONES_RENDU = "#res-compteurs, #res-unites";
+
+/** Valeur sûre dans un sélecteur d'attribut entre guillemets (CSS.escape manque à jsdom). */
+const CSS_ID = (v: string) => v.replace(/["\\]/g, "\\$&");
 
 function message(e: unknown): string {
   return e instanceof ErreurServeur ? e.message : String(e);
@@ -87,6 +91,7 @@ interface VuUnite {
 interface Vu {
   ouvertes: Set<string>;
   membres: Set<string>;
+  insigne: string | null;
   unites: Map<string, VuUnite>;
 }
 
@@ -121,6 +126,7 @@ export function ouvrirReserve(
   const jetsEdites = new Map<string, string>(); // unité → jet chargé dans la ligne de saisie (✎)
   const membresOuverts = new Set<string>(); // listes de membres dépliées, par unité
   const histOuverts = new Set<string>(); // <details> d'historique dépliés
+  let insigneOuvert: string | null = null; // unité dont la grille des insignes est ouverte
   /** Le rendu précédent, null avant le premier : rien ne s'anime à l'ouverture du plan (la cascade CSS s'en charge). */
   let avant: Vu | null = null;
   let courant = new Map<string, VuUnite>(); // rempli par ligne() pendant le rendu
@@ -181,7 +187,7 @@ export function ouvrirReserve(
     const arete = u.arete ? texteArete(u.arete) : "";
     return `<button type="button" class="tete-ligne" data-deplier="${esc(id)}" aria-expanded="${ouvertes.has(id)}">
       <span class="poignee" aria-hidden="true">⠿</span>
-      <span class="insigne">${esc(u.insigne ?? "")}</span>
+      <span class="insigne"${u.insigne && nomInsigne(u.insigne) ? ` title="${esc(nomInsigne(u.insigne))}"` : ""}>${svgInsigne(u.insigne, "currentColor", 24)}</span>
       <span class="col-nom"><span class="nom-unite">${esc(u.nom)}</span>${mission ? ` <span class="mission-unite">${esc(mission)}</span>` : ""}</span>
       <span class="col-statut"><span class="statut st-${eff}">${STATUTS_UNITE[eff]}${retour}</span>${avancement}</span>
       <span class="col-mages">${u.membres ? pluriel(u.membres, "mage", "mages") : ""}</span>
@@ -200,11 +206,40 @@ export function ouvrirReserve(
         <label class="info">Retour <input type="date" data-retour="${esc(id)}" value="${esc(u.retour ?? "")}" min="${DATE_MIN}" max="${DATE_MAX}"></label>` : "",
       eff !== u.statut ? `<div class="info revenue">Revenue le ${esc(dateLongue(u.retour ?? ""))}</div>` : "",
       depasse ? `<div class="info depasse">Retour prévu le ${esc(dateLongue(u.retour!))}, dépassé</div>` : "",
-      u.residence ? `<div class="info">Résidence : ${esc(nomLieu(u.residence))}</div>` : "",
+      reglages(id, u),
       u.repere ? `<div class="info">Sur la carte : ${esc(nomLieu(u.repere))} <button type="button" class="petit" data-rappeler="${esc(id)}">Rappeler</button></div>` : "",
       u.notes ? `<div class="info notes">${esc(u.notes)}</div>` : "",
     ].join("");
     return lignes ? `<div class="infos-unite">${lignes}</div>` : "";
+  };
+
+  /** Résidence (liste des lieux) et insigne (dessin ; un clic ouvre la grille des 39 insignes). */
+  const reglages = (id: string, u: Unite) => {
+    const nom = esc(u.nom);
+    const res = u.residence ?? "";
+    const tries = Object.entries(lieux()).sort((a, b) => a[1].nom.localeCompare(b[1].nom, "fr"));
+    const options = [
+      `<option value=""${res ? "" : " selected"}>Aucune</option>`,
+      res && !lieux()[res] ? `<option value="${esc(res)}" selected>lieu introuvable</option>` : "",
+      ...tries.map(([lid, l]) => `<option value="${esc(lid)}"${lid === res ? " selected" : ""}>${esc(l.nom)}${l.pj ? "" : " (caché)"}</option>`),
+    ].join("");
+    const ins = u.insigne ?? "";
+    const titre = ins && nomInsigne(ins) ? ` · ${esc(nomInsigne(ins))}` : "";
+    return `<div class="info reglages-unite">
+      <label>Résidence <select data-residence="${esc(id)}" aria-label="Résidence de ${nom}">${options}</select></label>
+      <span class="choix-insigne">Insigne <button type="button" class="bouton-insigne" data-choisir-insigne="${esc(id)}" aria-label="Changer l'insigne de ${nom}" aria-expanded="${insigneOuvert === id}" title="Changer l'insigne${titre}">${svgInsigne(ins, "currentColor", 28) || "—"}</button></span>
+      ${insigneOuvert === id ? grilleInsignes(id, ins) : ""}
+    </div>`;
+  };
+
+  /** Les 9 planètes puis les 30 écussons ; un écusson porté par une autre unité est grisé. */
+  const grilleInsignes = (id: string, actuel: string) => {
+    const pris = new Set(Object.entries(m.unites?.unites ?? {}).filter(([k, x]) => k !== id && x.insigne?.startsWith("e")).map(([, x]) => x.insigne));
+    const cases = IDS_INSIGNES.map((ins) => {
+      const occupe = pris.has(ins);
+      return `<button type="button" class="case-insigne${ins === "e01" ? " debut-ecussons" : ""}" data-insigne="${ins}" data-uid="${esc(id)}" aria-label="${esc(nomInsigne(ins))}${occupe ? " (déjà porté)" : ""}" aria-pressed="${ins === actuel}"${occupe ? " disabled" : ""}>${svgInsigne(ins, "currentColor", 30)}</button>`;
+    }).join("");
+    return `<div class="grille-insignes" role="group" aria-label="Choisir un insigne">${cases}</div>`;
   };
 
   /** Commandes de la ligne dépliée : statut, groupe, ← →, déployer à…, Modifier, Supprimer (avec confirmation). */
@@ -368,6 +403,7 @@ export function ouvrirReserve(
       const prec = av.unites.get(id);
       if (ouvertes.has(id) && !av.ouvertes.has(id)) el.querySelector(".detail-unite")?.classList.add("u-apparait");
       if (membresOuverts.has(id) && !av.membres.has(id)) el.querySelector(".liste-membres")?.classList.add("u-apparait");
+      if (insigneOuvert === id && av.insigne !== id) el.querySelector(".grille-insignes")?.classList.add("u-apparait");
       if (!prec) continue;
       const bloc = el.querySelector<HTMLElement>(".bloc-mission");
       const blocNouveau = (now.total !== null && prec.total === null) || (now.suivreOuvert && !prec.suivreOuvert);
@@ -408,6 +444,7 @@ export function ouvrirReserve(
     if (aConfirmer && !unites[aConfirmer]) aConfirmer = null;
     for (const id of ouvertes) if (!unites[id]) ouvertes.delete(id);
     for (const id of membresOuverts) if (!unites[id]) membresOuverts.delete(id);
+    if (insigneOuvert && !ouvertes.has(insigneOuvert)) insigneOuvert = null;
     // États du suivi de mission : oubliés si la ligne est fermée, le suivi fini ou le jet disparu.
     const avecSuivi = (id: string | null) => !!id && ouvertes.has(id) && suiviDe(id) !== null;
     const aLeJet = (uid: string, jid: string) => avecSuivi(uid) && suiviDe(uid)!.jets.some((j) => j.id === jid);
@@ -424,7 +461,7 @@ export function ouvrirReserve(
     rangCascade = 0;
     rendreUnites(unites, c.date_jeu);
     if (avant && niveau() !== "aucune") animer(avant);
-    avant = { ouvertes: new Set(ouvertes), membres: new Set(membresOuverts), unites: courant };
+    avant = { ouvertes: new Set(ouvertes), membres: new Set(membresOuverts), insigne: insigneOuvert, unites: courant };
     const presents = new Set([
       ...[...zone.querySelectorAll<HTMLElement>("textarea[data-mission]")].map((t) => "mission:" + t.dataset.mission),
       ...[...zone.querySelectorAll<HTMLElement>("[data-saisie]")].map((t) => t.dataset.saisie!),
@@ -807,6 +844,15 @@ export function ouvrirReserve(
   const surAnnulation = () => void (glisse && finirGlisse());
 
   const surEchap = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && !glisse && insigneOuvert) {
+      e.preventDefault(); // la grille se referme ; le plan reste ouvert
+      e.stopPropagation();
+      const id = insigneOuvert;
+      insigneOuvert = null;
+      rendre();
+      zone.querySelector<HTMLElement>(`[data-choisir-insigne="${CSS_ID(id)}"]`)?.focus();
+      return;
+    }
     if (e.key !== "Escape" || !glisse) return;
     e.preventDefault(); // l'Orbite ne doit pas fermer le plan : Échap n'annule ici que le glisser
     e.stopPropagation();
@@ -824,6 +870,17 @@ export function ouvrirReserve(
       if (ignorerClic) return void (ignorerClic = false);
       if (!ouvertes.delete(d.deplier)) ouvertes.add(d.deplier);
       return rendre();
+    }
+    if (d.choisirInsigne !== undefined) {
+      insigneOuvert = insigneOuvert === d.choisirInsigne ? null : d.choisirInsigne;
+      return rendre();
+    }
+    if (d.insigne !== undefined && d.uid) {
+      if ((b as HTMLButtonElement).disabled) return;
+      insigneOuvert = null;
+      afficherErreur("");
+      rendre();
+      return void ecrire(d.uid, { insigne: d.insigne });
     }
     if (d.membres !== undefined) {
       if (!membresOuverts.delete(d.membres)) membresOuverts.add(d.membres);
@@ -914,6 +971,10 @@ export function ouvrirReserve(
       const d = el.dataset;
       if (d.statutUnite) return void changerStatut(d.statutUnite, el.value as StatutUnite);
       if (d.groupeUnite) return void bouger(d.groupeUnite, el.value, null);
+      if (d.residence !== undefined) {
+        afficherErreur("");
+        return void ecrire(d.residence, { residence: el.value });
+      }
       if (d.deployer && el.value) {
         afficherErreur("");
         return void ecrire(d.deployer, { repere: el.value });
