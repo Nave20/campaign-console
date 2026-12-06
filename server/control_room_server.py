@@ -42,7 +42,7 @@ import missions
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
-VERSION_SERVEUR = "1.0.0"
+VERSION_SERVEUR = "1.1.0"
 PORT_DEFAUT = 30010
 COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal", "forces", "occupants")
 _INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
