@@ -1,5 +1,5 @@
 // Règles pures des factions (directions) : attitudes, tendances et équilibre des Traditions.
-import type { Direction, Tendance } from "../types";
+import type { Campagne, Direction, Tendance } from "../types";
 
 export const ATTITUDES = ["Hostile", "Méfiant", "Neutre", "Favorable", "Allié"];
 
@@ -21,4 +21,36 @@ export function equilibre(directions: Direction[]): { total: number; soutien: nu
     .map((t) => [t, trad.filter((d) => d.tendance === t).length] as [Tendance, number])
     .filter(([, n]) => n > 0);
   return { total: trad.length, soutien: trad.filter((d) => d.attitude >= 1).length, parTendance };
+}
+
+/** Direction → force quand les identifiants diffèrent ; sinon l'identifiant est le même. */
+const FORCE_DE_DIRECTION: Record<string, string> = {
+  akashites: "akashite", choeurs: "choeur", euthanatos: "euthanatoi", virtuels: "virtuel",
+};
+
+const forceDe = (idDirection: string) => FORCE_DE_DIRECTION[idDirection] ?? idDirection;
+
+/** La direction (faction) qui correspond à une force, s'il y en a une. */
+export function directionDeForce(c: Campagne, forceId: string): [string, Direction] | undefined {
+  return Object.entries(c.directions).find(([id]) => forceDe(id) === forceId);
+}
+
+/** Directions dont la force n'existe pas, triées par ordre ; filtrées sur un groupe si donné. */
+export function factionsSansForce(c: Campagne, groupe?: string): [string, Direction][] {
+  return Object.entries(c.directions)
+    .filter(([id, d]) => !c.forces[forceDe(id)] && (groupe === undefined || d.groupe === groupe))
+    .sort((a, b) => a[1].ordre - b[1].ordre);
+}
+
+/** Groupes des forces (dans l'ordre des forces), puis ceux des factions sans force qui manquent encore. */
+export function groupesForces(c: Campagne): string[] {
+  const groupes: string[] = [];
+  for (const [, f] of Object.entries(c.forces).sort((a, b) => a[1].ordre - b[1].ordre)) {
+    if (!groupes.includes(f.groupe)) groupes.push(f.groupe);
+  }
+  const orphelines = factionsSansForce(c);
+  for (const g of GROUPES_DIRECTION) {
+    if (!groupes.includes(g) && orphelines.some(([, d]) => d.groupe === g)) groupes.push(g);
+  }
+  return groupes;
 }

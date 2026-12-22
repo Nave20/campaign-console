@@ -3,8 +3,8 @@ import { ajouterJours, borner, DATE_MIN, dateLongue, joursEntre, moisOuDate } fr
 import {
   acteDe, aTraiter, chaleurDe, frontsTries, interventions, marquesFrise, palier, plusChaud, presageEnAttente,
 } from "./fronts";
-import { resumeCarte, resumeCoffre, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
-import { campagne, coffre, crise, direction, front, presage, unite } from "./essai";
+import { resumeCarte, resumeCoffre, resumeCrises, resumeDecisions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
+import { campagne, coffre, crise, front, presage, unite } from "./essai";
 import type { Campagne } from "../types";
 
 describe("dates", () => {
@@ -125,7 +125,7 @@ describe("fronts", () => {
 
 describe("formes réduites", () => {
   it("en attente du serveur", () => {
-    for (const r of [resumeFronts, resumeDecisions, resumeFactions, resumeReserve, resumeCarte, resumeForces]) {
+    for (const r of [resumeFronts, resumeDecisions, resumeReserve, resumeCarte, resumeForces]) {
       expect(r({ c: null, u: null, k: null }).lignes[0]).toBe("En attente du serveur");
     }
   });
@@ -205,17 +205,6 @@ describe("formes réduites", () => {
     const r = resumeCarte({ c: null, u: null, k });
     expect(r.lignes).toEqual(["1 lieu révélé sur 2"]);
     expect(r.jauge).toEqual({ part: 0.5, teinte: "accent" });
-  });
-
-  it("factions : soutien des Traditions et offensives", () => {
-    const d = (groupe: "Traditions" | "Autres", tendance: "avancee" | "offensive" | "neutre", attitude: number) =>
-      direction({ groupe, tendance, attitude });
-    const c = campagne({ directions: {
-      a: d("Traditions", "avancee", 2), b: d("Traditions", "offensive", 1), c: d("Traditions", "neutre", 0), e: d("Autres", "offensive", 2),
-    } });
-    const r = resumeFactions({ c, u: null, k: null });
-    expect(r.lignes).toEqual(["2 Traditions sur 3 soutiennent le Conseil", "2 factions à l'offensive"]);
-    expect(r.chiffres).toBe("4 directions");
   });
 
   it("forces : mages des Traditions, libres et trois forces les plus libres", () => {

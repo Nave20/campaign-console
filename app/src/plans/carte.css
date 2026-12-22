@@ -129,7 +129,7 @@
   position: absolute; left: 12px; top: 12px; z-index: 1; box-sizing: border-box; /* sous la barre et ses résultats */
   display: flex; flex-direction: column; width: 300px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
 }
-/* « en-formulaire » et non « edition » : le plan Factions a une règle globale .edition (flex-wrap) qui couperait la bulle en deux colonnes. */
+/* « en-formulaire » et non « edition » : la classe « edition » porte des règles globales (decisions.css) qui ne doivent pas s'appliquer à la bulle. */
 .carte-bulle.en-formulaire { width: 360px; }
 .carte-bulle-outils { display: flex; flex: none; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 8px 0; cursor: move; user-select: none; }
 .carte-bulle-outils button { cursor: pointer; }

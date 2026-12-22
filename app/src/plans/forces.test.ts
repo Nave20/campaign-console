@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ErreurServeur, type Api } from "../api";
-import { campagne } from "../domaine/essai";
+import { campagne, direction } from "../domaine/essai";
 import { Magasin } from "../magasin";
 import { PLANS } from "../plans";
-import type { Campagne, Force, NoteComplete, Occupant, Personnage } from "../types";
+import type { Campagne, Direction, Force, NoteComplete, Occupant, Personnage } from "../types";
 import { ouvrirForces } from "./forces";
 import type { Appel } from "./vault";
 
@@ -566,8 +566,8 @@ describe("plan Forces", () => {
     });
   });
 
-  it("forces en huitième position", () => {
-    expect(PLANS.findIndex((p) => p.id === "forces")).toBe(7);
+  it("forces en septième position", () => {
+    expect(PLANS.findIndex((p) => p.id === "forces")).toBe(6);
   });
 });
 
@@ -997,5 +997,206 @@ describe("plan Forces : ouverture sur une cible", () => {
     await attendre();
     expect(zone.querySelector<HTMLElement>('[data-force="ordre"]')!.getAttribute("aria-pressed")).toBe("true");
     expect(zone.querySelector<HTMLElement>("[data-tout]")!.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+// Jeu d'essai des factions : forces hermes, akashite (Traditions) et independants (sans direction) ;
+// directions hermes, akashites (Traditions), tremere (Vampires, sans force), turin (Autres, sans force).
+const FORCES_FACTIONS: Record<string, Force> = {
+  hermes: force({ nom: "Ordre d'Hermès", ordre: 1 }),
+  akashite: force({ nom: "Fraternité akashite", ordre: 2 }),
+  independants: force({ nom: "Indépendants", groupe: "Vampires", rang_nom: "Rang", rang_base: 1, ordre: 3, places: { "": { "1": 1 } } }),
+};
+const DIRECTIONS_FACTIONS: Record<string, Direction> = {
+  hermes: direction({ nom: "Ordre d'Hermès", groupe: "Traditions", representant: "Mage fictif", tendance: "avancee", attitude: 1, ordre: 1 }),
+  akashites: direction({ nom: "Fraternité akashite", groupe: "Traditions", representant: "Moine fictif", tendance: "neutre", attitude: 0, ordre: 2 }),
+  tremere: direction({ nom: "Tremere", groupe: "Vampires", ordre: 3 }),
+  turin: direction({ nom: "Turin fictif", groupe: "Autres", ordre: 4 }),
+};
+
+function monterFactions() {
+  const m = new Magasin();
+  const c: Campagne = campagne({ forces: FORCES_FACTIONS, occupants: {}, directions: DIRECTIONS_FACTIONS });
+  m.appliquer(c);
+  const api = { ecrireDocument: vi.fn(async () => c), ecrireEtat: vi.fn(async () => c) };
+  const zone = document.createElement("div");
+  document.body.replaceChildren(zone);
+  const fin = ouvrirForces(zone, m, api as unknown as Api, appelFactice() as unknown as Appel, vi.fn(async () => {}));
+  return { m, c, api, zone, fin };
+}
+
+const choixForce = (zone: HTMLElement, id: string) => zone.querySelector<HTMLButtonElement>(`[data-force="${id}"]`)!;
+const choixFaction = (zone: HTMLElement, id: string) => zone.querySelector<HTMLButtonElement>(`[data-faction="${id}"]`)!;
+const groupeOnglet = (zone: HTMLElement, g: string) => zone.querySelector<HTMLButtonElement>(`[data-groupe="${g}"]`)!;
+
+describe("plan Forces : factions", () => {
+  it("choisir une force avec faction : la case avant la pyramide, le texte dans .frc-faction", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    choixForce(zone, "hermes").click();
+    const det = zone.querySelector<HTMLElement>(".frc-detail")!;
+    const cas = det.querySelector(".fac-case")!;
+    const pyr = det.querySelector(".frc-pyramide")!;
+    expect(cas).not.toBeNull();
+    expect(cas.compareDocumentPosition(pyr) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cas.textContent).toContain("Mage fictif");
+    const fac = zone.querySelector<HTMLElement>(".frc-gauche .frc-faction")!;
+    expect(fac.hidden).toBe(false);
+    expect(fac.querySelector('textarea[data-fid="hermes"]')).not.toBeNull();
+  });
+
+  it("la Fraternité akashite affiche la direction akashites", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    choixForce(zone, "akashite").click();
+    expect(zone.querySelector(".frc-detail .fac-case")!.textContent).toContain("Moine fictif");
+    expect(zone.querySelector('.frc-faction textarea[data-fid="akashites"]')).not.toBeNull();
+  });
+
+  it("l'équilibre du Conseil en tête des Traditions, pas des Vampires", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    const ens = zone.querySelector<HTMLElement>(".frc-ensemble")!;
+    expect(ens.firstElementChild!.tagName).toBe("H2");
+    expect(ens.children[1].classList.contains("fac-equilibre")).toBe(true);
+    groupeOnglet(zone, "Vampires").click();
+    expect(zone.querySelector(".frc-ensemble .fac-equilibre")).toBeNull();
+  });
+
+  it("un groupe Autres liste la faction sans force « à créer »", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    expect(groupeOnglet(zone, "Autres")).not.toBeNull();
+    groupeOnglet(zone, "Autres").click();
+    const l = choixFaction(zone, "turin");
+    expect(l).not.toBeNull();
+    expect(l.classList.contains("frc-a-creer")).toBe(true);
+    expect(texte(l)).toContain("Turin fictif");
+    expect(texte(l)).toContain("à créer");
+    expect(texte(zone)).not.toContain("Aucune force dans ce groupe.");
+    // dans Vampires, la faction sans force suit les forces du groupe
+    groupeOnglet(zone, "Vampires").click();
+    const lignes = [...zone.querySelectorAll<HTMLElement>(".frc-ensemble .frc-barre")];
+    expect(lignes.map((b) => b.dataset.force ?? b.dataset.faction)).toEqual(["independants", "tremere"]);
+  });
+
+  it("choisir une faction sans force : pyramide « À créer », sans modifier les places", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    groupeOnglet(zone, "Autres").click();
+    choixFaction(zone, "turin").click();
+    expect(choixFaction(zone, "turin").getAttribute("aria-pressed")).toBe("true");
+    const det = zone.querySelector<HTMLElement>(".frc-detail")!;
+    expect(det.querySelector(".frc-detail-tete h2")!.textContent).toBe("Turin fictif");
+    expect(det.querySelector(".fac-case")).not.toBeNull();
+    expect(det.querySelector(".frc-a-creer-pyr")!.textContent).toContain("À créer");
+    expect(det.querySelector("[data-modif]")).toBeNull();
+    expect(det.querySelector(".frc-bilan")).toBeNull();
+    expect(texte(det)).toContain("Demande à Claude de créer cette force.");
+    expect(zone.querySelector('.frc-faction textarea[data-fid="turin"]')).not.toBeNull();
+  });
+
+  it("une force sans direction : pas de case, .frc-faction vide", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    groupeOnglet(zone, "Vampires").click();
+    choixForce(zone, "independants").click();
+    expect(zone.querySelector(".fac-case")).toBeNull();
+    const fac = zone.querySelector<HTMLElement>(".frc-faction")!;
+    expect(fac.innerHTML).toBe("");
+    expect(fac.hidden).toBe(true);
+  });
+
+  it("choisir une faction remet la force à rien, et inversement ; un onglet de groupe remet la faction", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    groupeOnglet(zone, "Vampires").click();
+    choixForce(zone, "independants").click();
+    choixFaction(zone, "tremere").click();
+    expect(choixForce(zone, "independants").getAttribute("aria-pressed")).toBe("false");
+    expect(choixFaction(zone, "tremere").getAttribute("aria-pressed")).toBe("true");
+    choixForce(zone, "independants").click();
+    expect(choixFaction(zone, "tremere").getAttribute("aria-pressed")).toBe("false");
+    choixFaction(zone, "tremere").click();
+    groupeOnglet(zone, "Vampires").click();
+    expect(choixFaction(zone, "tremere").getAttribute("aria-pressed")).toBe("false");
+    expect(zone.querySelector(".frc-faction")!.innerHTML).toBe("");
+  });
+
+  it("une faction choisie dont la force apparaît : la force est choisie", async () => {
+    const { zone, m, c } = monterFactions();
+    await attendre();
+    groupeOnglet(zone, "Vampires").click();
+    choixFaction(zone, "tremere").click();
+    m.appliquer({ ...c, version: c.version + 1, forces: { ...c.forces, tremere: force({ nom: "Clan Tremere", groupe: "Vampires", ordre: 4 }) } });
+    expect(zone.querySelector('[data-force="tremere"][aria-pressed="true"]')).not.toBeNull();
+    expect(zone.querySelector("[data-faction]")).toBeNull();
+    expect(zone.querySelector(".frc-detail h2")!.textContent).toBe("Clan Tremere");
+  });
+
+  it("une faction choisie qui disparaît : la sélection est vidée", async () => {
+    const { zone, m, c } = monterFactions();
+    await attendre();
+    groupeOnglet(zone, "Autres").click();
+    choixFaction(zone, "turin").click();
+    const { turin: _t, ...reste } = c.directions;
+    m.appliquer({ ...c, version: c.version + 1, directions: { ...reste, autre: direction({ nom: "Autre fictif", groupe: "Autres", ordre: 5 }) } });
+    expect(texte(zone.querySelector(".frc-detail") as HTMLElement)).toContain("Choisis une force à gauche.");
+    expect(zone.querySelector(".frc-faction")!.innerHTML).toBe("");
+  });
+
+  it("une note tapée survit à une nouvelle version de la campagne", async () => {
+    const { zone, m, c } = monterFactions();
+    await attendre();
+    choixForce(zone, "hermes").click();
+    const t = zone.querySelector<HTMLTextAreaElement>('.frc-faction textarea[data-fid="hermes"]')!;
+    t.focus();
+    t.value = "Note en cours";
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+    m.appliquer({ ...c, version: c.version + 1 });
+    expect(zone.querySelector('.frc-faction textarea[data-fid="hermes"]')).toBe(t); // rendu reporté : le champ n'est pas refait
+    expect(zone.querySelector<HTMLTextAreaElement>('.frc-faction textarea[data-fid="hermes"]')!.value).toBe("Note en cours");
+    // même après le rendu reporté (sortie du champ vers l'extérieur de la zone)
+    t.blur();
+    expect(zone.querySelector<HTMLTextAreaElement>('.frc-faction textarea[data-fid="hermes"]')).not.toBeNull();
+  });
+
+  it("le focus sur un choix de la faction survit à une nouvelle version", async () => {
+    const { zone, m, c } = monterFactions();
+    await attendre();
+    choixForce(zone, "hermes").click();
+    const sel = '.frc-faction select[data-fid="hermes"][data-k="tendance"]';
+    zone.querySelector<HTMLSelectElement>(sel)!.focus();
+    m.appliquer({ ...c, version: c.version + 1 });
+    expect(document.activeElement).toBe(zone.querySelector(sel));
+  });
+
+  it("changer de force anime la case et le texte, sauf sans animation", async () => {
+    try {
+      document.documentElement.dataset.animation = "complete";
+      const { zone } = monterFactions();
+      await attendre();
+      choixForce(zone, "hermes").click();
+      expect(zone.querySelector(".fac-case")!.classList.contains("frc-apparait")).toBe(true);
+      expect(zone.querySelector(".frc-faction")!.classList.contains("frc-apparait")).toBe(true);
+
+      document.documentElement.dataset.animation = "aucune";
+      const r = monterFactions();
+      await attendre();
+      choixForce(r.zone, "hermes").click();
+      choixForce(r.zone, "akashite").click();
+      expect(r.zone.querySelector(".fac-case")!.classList.contains("frc-apparait")).toBe(false);
+      expect(r.zone.querySelector(".frc-faction")!.classList.contains("frc-apparait")).toBe(false);
+    } finally {
+      delete document.documentElement.dataset.animation;
+    }
+  });
+
+  it("dans l'onglet Cabales, .frc-faction est vide", async () => {
+    const { zone } = monterFactions();
+    await attendre();
+    choixForce(zone, "hermes").click();
+    onglet(zone, "cabales").click();
+    expect(zone.querySelector(".frc-faction")!.innerHTML).toBe("");
   });
 });

@@ -1446,7 +1446,7 @@ describe("plan Carte, numéros cliquables et arrondissements à trancher", () =>
 
 describe("plan Carte, bulle sans collision de classes", () => {
   it("bulle_en_formulaire_sans_la_classe_globale_edition", () => {
-    // factions.css a une règle globale .edition { flex-wrap: wrap } : la bulle ne doit jamais la porter
+    // la classe « edition » porte des règles globales (decisions.css) : la bulle ne doit jamais la porter
     const { zone } = monter();
     clic(zone.querySelector("path[data-qu='72']"));
     clic(zone.querySelector("[data-modifier]"));

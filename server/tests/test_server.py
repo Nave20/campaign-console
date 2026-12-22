@@ -807,14 +807,14 @@ class TestMCP(unittest.TestCase):
         self.assertEqual(r["result"]["serverInfo"]["name"], "control-room")
         self.assertIsNone(traiter_mcp(self.m, {"jsonrpc": "2.0", "method": "notifications/initialized"}))
         noms = [o["name"] for o in traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(r["result"]["serverInfo"]["version"], "1.1.0")
+        self.assertEqual(r["result"]["serverInfo"]["version"], "1.2.0")
         self.assertEqual(noms, ["lister_unites", "modifier_unite", "etat_serveur_foundry", "lancer_serveur_foundry",
                                 "lire_carte", "synchroniser_carte", "lire_campagne", "lire_forces", "ecrire_force",
                                 "modifier_places", "placer_occupant", "modifier_occupant", "retirer_occupant",
                                 "deplacer_occupant", "lire_coffre", "ajouter_mouvement_coffre", "lire_missions",
                                 "suivre_mission", "noter_jet_mission", "modifier_jet_mission", "supprimer_jet_mission",
                                 "terminer_mission", "ajouter_decision",
-                                "regler_chaleur", "modifier_date_jeu"])
+                                "regler_chaleur", "modifier_front", "modifier_date_jeu"])
         self.assertNotIn("synchroniser_reserve", noms)
         r = traiter_mcp(self.m, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                  "params": {"name": "modifier_unite", "arguments": {"id": "a", "force": 4}}})
@@ -848,6 +848,26 @@ class TestMCP(unittest.TestCase):
         r = self.outil("regler_chaleur", {"front": ["f1"], "valeur": 1})
         self.assertTrue(r["isError"])
         self.assertEqual(r["content"][0]["text"], "front : identifiant de front attendu")
+
+    def test_outil_modifier_front(self):
+        self.m.modifier_etat(date_jeu="2019-06-01")
+        self.m.ecrire_document("fronts", "f1", {"titre": "Front d'essai", "groupe": "Urgent", "statut": "actif",
+                                                "resume": "Ancien", "missions": ["M"], "voies": ["V"]})
+        self.m.regler_chaleur("f1", {"valeur": 40})
+        presages = [{"t": "Présage neuf", "prevu": "2019-07-01"}, {"t": "Fin", "prevu": "2019-09", "fin": True}]
+        r = self.outil("modifier_front", {"front": "f1", "resume": "Nouveau", "voies": ["A", "B"], "presages": presages})
+        self.assertNotIn("isError", r)
+        f = r["structuredContent"]["front"]
+        self.assertEqual((f["titre"], f["resume"], f["missions"], f["voies"]), ("Front d'essai", "Nouveau", ["M"], ["A", "B"]))
+        self.assertEqual(f["presages"][1], {"t": "Fin", "prevu": "2019-09", "fait": False, "bloque": False, "fin": True, "date": ""})
+        self.assertEqual((f["chaleur"], f["vitesse"]), (40, "rapide"))
+        self.assertEqual(r["structuredContent"]["chaleur"], 40)
+        self.assertEqual(self.m.campagne()["fronts"]["f1"]["resume"], "Nouveau")
+        self.assertTrue(self.outil("modifier_front", {"front": "inconnu", "resume": "x"})["isError"])
+        self.assertTrue(self.outil("modifier_front", {"front": "f1"})["isError"])
+        self.assertTrue(self.outil("modifier_front", {"front": "f1", "chaleur": 90})["isError"])
+        self.assertTrue(self.outil("modifier_front", {"front": "f1", "presages": [{"prevu": "2019-07-01"}]})["isError"])
+        self.assertEqual(self.m.campagne()["chaleurs"]["f1"], 40)
 
     def test_synchroniser_carte_par_blocs(self):
         self.m.remplacer_carte(CARTE)

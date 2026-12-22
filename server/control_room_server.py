@@ -32,8 +32,8 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from campagne import (valider_crise, valider_date_jeu, valider_decision, valider_dernier, valider_direction,
-                      valider_front, valider_journal)
+from campagne import (GROUPES_FRONT, STATUTS_FRONT, valider_crise, valider_date_jeu, valider_decision,
+                      valider_dernier, valider_direction, valider_front, valider_journal)
 import camps
 import chaleur
 import coffre
@@ -42,8 +42,10 @@ import missions
 from validation import DATE, ID_UNITE, booleen, champs_connus, entier, texte, verifier_id  # noqa: F401
 from verrou import VerrouFichier
 
-VERSION_SERVEUR = "1.1.0"
+VERSION_SERVEUR = "1.2.0"
 PORT_DEFAUT = 30010
+# Ce que modifier_front peut changer : tout le front sauf la chaleur (regler_chaleur)
+CHAMPS_FRONT_MODIFIABLES = {"titre", "code", "groupe", "statut", "ordre", "resume", "echec", "missions", "voies", "presages"}
 COLLECTIONS = ("fronts", "decisions", "directions", "crises", "journal", "forces", "occupants")
 _INCHANGE = object()  # « ne pas toucher » (None est une valeur : effacer le dernier événement)
 # Statuts d'une unité
@@ -337,6 +339,22 @@ class Magasin:
     def regler_chaleur(self, fid: str, champs: dict) -> dict:
         """Règle la chaleur (valeur ou delta) ou la vitesse d'un front ; renvoie campagne()."""
         return self._operation(chaleur.regler_front, fid, champs)
+
+    def modifier_front(self, fid: str, champs: dict) -> dict:
+        """Change les champs donnés d'un front existant (sauf la chaleur) ; les listes sont remplacées ; renvoie campagne()."""
+        champs = champs_connus("front", champs, CHAMPS_FRONT_MODIFIABLES)
+        if not champs:
+            raise ValueError("front : au moins un champ à modifier attendu")
+        with self._verrouille():
+            d = self._lire()
+            ancien = d["fronts"].get(fid)
+            if ancien is None:
+                raise ValueError(f"front : inconnu ({fid!r})")
+            propre = chaleur.reprendre(d, ancien, valider_front({**ancien, **champs}))
+            d["fronts"][fid] = propre
+            d["version"] += 1
+            self._ecrire(d)
+        return self.campagne()
 
     def regler_chauffe(self, champs: dict) -> dict:
         """Règle la chauffe (jours_plein, baisse_decision, baisse_presage, pas) ; renvoie campagne()."""
@@ -1248,6 +1266,24 @@ OUTILS = [
          "delta": {"type": "number", "minimum": -100, "maximum": 100, "description": "Variation de chaleur"},
          "vitesse": {"type": "string", "enum": list(chaleur.VITESSES)}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Régler la chaleur d'un front"}},
+    {"name": "modifier_front", "description": "Modifie un front existant : seuls les champs donnés changent (titre, code, groupe, statut, ordre, resume, echec, missions, voies, presages). Une liste envoyée remplace toute la liste (envoyer `presages` remplace tous les présages). La chaleur et la vitesse ne se règlent qu'avec regler_chaleur ; marquer un présage fait refroidit le front comme dans l'application. Renvoie le front enregistré et sa chaleur du moment.",
+     "inputSchema": {"type": "object", "required": ["front"], "additionalProperties": False, "properties": {
+         "front": {"type": "string", "description": "Identifiant du front (par exemple f5)"},
+         "titre": {"type": "string"}, "code": {"type": "string"},
+         "groupe": {"type": "string", "enum": list(GROUPES_FRONT)},
+         "statut": {"type": "string", "enum": list(STATUTS_FRONT)},
+         "ordre": {"type": "number"},
+         "resume": {"type": "string"}, "echec": {"type": "string", "description": "Ce qui arrive si le front échoue"},
+         "missions": {"type": "array", "items": {"type": "string"}},
+         "voies": {"type": "array", "items": {"type": "string"}, "description": "Voies de résolution"},
+         "presages": {"type": "array", "description": "Présages dans l'ordre", "items": {
+             "type": "object", "required": ["t"], "additionalProperties": False, "properties": {
+                 "t": {"type": "string", "description": "Texte du présage"},
+                 "prevu": {"type": "string", "description": "Date prévue : vide, AAAA-MM ou AAAA-MM-JJ"},
+                 "fait": {"type": "boolean"}, "bloque": {"type": "boolean"},
+                 "fin": {"type": "boolean", "description": "Présage de fin du front"},
+                 "date": {"type": "string", "description": "Date où il s'est produit (AAAA-MM-JJ) ou vide"}}}}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "title": "Modifier un front"}},
     {"name": "modifier_date_jeu", "description": "Fixe la date en jeu de la campagne (AAAA-MM-JJ).",
      "inputSchema": {"type": "object", "required": ["date_jeu"], "additionalProperties": False, "properties": {
          "date_jeu": {"type": "string", "description": "Date en jeu (AAAA-MM-JJ)"}}},
@@ -1369,6 +1405,12 @@ def traiter_mcp(magasin: Magasin, message: dict):
                     raise ValueError("front : identifiant de front attendu")
                 c = magasin.regler_chaleur(fid, args)
                 donnees = {"front": fid, "chaleur": c["chaleurs"][fid], "vitesse": c["fronts"][fid]["vitesse"]}
+            elif nom == "modifier_front":
+                fid = args.pop("front", "")
+                if not isinstance(fid, str):
+                    raise ValueError("front : identifiant de front attendu")
+                c = magasin.modifier_front(fid, args)
+                donnees = {"front": c["fronts"][fid], "chaleur": c["chaleurs"].get(fid)}
             elif nom == "modifier_date_jeu":
                 if args.get("date_jeu") is None:
                     raise ValueError("date_jeu : champ requis")

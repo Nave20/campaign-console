@@ -170,10 +170,10 @@ describe("plan Coffre", () => {
     expect(texte(zone)).toContain("− 200");
   });
 
-  it("le plan Coffre est le neuvième et s'ouvre", () => {
-    expect(PLANS[8].id).toBe("coffre");
-    expect(PLANS[8].ouvrir).toBeDefined();
-    expect(PLANS[8].arrive).toBeUndefined();
+  it("le plan Coffre est le huitième et s'ouvre", () => {
+    expect(PLANS[7].id).toBe("coffre");
+    expect(PLANS[7].ouvrir).toBeDefined();
+    expect(PLANS[7].arrive).toBeUndefined();
   });
 });
 

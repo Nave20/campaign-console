@@ -24,7 +24,7 @@
 <table>
   <tr>
     <td width="33%"><img src=".github/assets/fronts.webp" alt="Fronts"><br><sub>Fronts: every threat has a heat gauge that rises with the in-game date.</sub></td>
-    <td width="33%"><img src=".github/assets/factions.webp" alt="Factions"><br><sub>Factions: who backs the Council, who is drifting away, and what would change their mind.</sub></td>
+    <td width="33%"><img src=".github/assets/factions.webp" alt="Factions"><br><sub>Factions, now in the Forces view: who backs the Council, who is drifting away, and what would change their mind.</sub></td>
     <td width="33%"><img src=".github/assets/forces.webp" alt="Forces"><br><sub>Forces: head counts by rank, with named characters on their seats.</sub></td>
   </tr>
 </table>
@@ -41,7 +41,7 @@
 - **Fronts that heat up.** Each threat carries a gauge from cold to full. It rises as the in-game date moves forward, drops when a decision or a triggered omen answers it, and never fires on its own.
 - **A map that follows the table.** Twenty districts, eighty quarters, the Seine, La Défense and 25 real landmarks, on a full-screen map with floating tools and a legend grouped by side. The server works out which side holds each district from its quarters; a tie is hatched, listed under « À trancher », and asked again whenever a new tie appears. A sheet opens next to the click, can be dragged and folded, and the « Aperçu joueurs » mode shows only what the players know.
 - **Cabals across forces.** The Forces view has « Cabales » and « Rédempteurs » tabs that group characters by cabal or gang whatever their faction, with each member's origin and rank, the linked unit's mission, and the same editing as the base view. Clicking a cabal tag anywhere opens it.
-- **Nine views, one keystroke each.** Fronts, Décisions, Factions, Unités, Carte, Vault, Crises, Forces, Coffre. Keys `1` to `9` open a view, `0` or `Esc` goes home.
+- **Eight views, one keystroke each.** Fronts, Décisions, Unités, Carte, Vault, Crises, Forces, Coffre. Keys `1` to `8` open a view, `0` or `Esc` goes home.
 - **Units and mission tracking.** The Unités view lists one compact row per unit under its group (insignia, status, return date, mages, Arété, strength) and unfolds it on its details and commands. There you set its residence from the map's places and pick its insignia from a grid of the 9 planets and 30 shields (a shield worn by another unit is greyed out). For an engaged or wounded unit you can track a mission: a difficulty, an objective, and a table of rolls. Typing the dice faces fills in the successes (1 counts −1, a 10 counts +2, a face at or above the difficulty counts +1), and you can overwrite the result before saving. Finished missions go to a collapsed history. Members are read from Forces, with a button that opens the unit's cabal there. This tracking is for the GM only and never appears in what Foundry reads.
 - **Your Obsidian vault, searchable.** The Vault view searches campaign notes and renders them next to the result list.
 - **One source of truth.** A single JSON file behind a local server, with a file lock, atomic writes and dated backups. The same data is served over HTTP and as MCP tools.
@@ -99,7 +99,7 @@ It keeps units, the map of Paris and the campaign (fronts, decisions, faction le
   - `POST /campagne/fronts/<id>/chaleur` (`{"valeur"}` or `{"delta"}`, and `{"vitesse"}`: `arret`, `lente`, `normale`, `rapide`), `PUT /chauffe` (any of `jours_plein`, `baisse_decision`, `baisse_presage`, `pas`);
   - `POST /coffre/mouvements`, `POST /coffre/teintes`, `PUT /coffre/teintes/<id>`, `POST /coffre/lignes`, `PUT` or `DELETE /coffre/lignes/<id>`, `POST /coffre/paiements`, `PUT /coffre/paiements/<id>`: all return the campaign; the coffre itself is read through `GET /campagne` (key `coffre`);
   - `PUT /etat`, `POST /diffusion` (body `{"quoi": "carte"}`, or `{"quoi": "lieu", "lieu": "<id>"}` for a place already revealed to players: « Montrer aux joueurs », kept in memory only) and `GET /diffusion` (`seq`, `quoi`, `quand`, `image`, `lieu`).
-- `python server/control_room_server.py mcp [--donnees PATH]`: local MCP server, started by the Claude app. Tools: `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `lire_coffre`, `ajouter_mouvement_coffre`, `lire_missions`, `suivre_mission`, `noter_jet_mission`, `modifier_jet_mission`, `supprimer_jet_mission`, `terminer_mission`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
+- `python server/control_room_server.py mcp [--donnees PATH]`: local MCP server, started by the Claude app. Tools: `lister_unites`, `modifier_unite`, `lire_carte`, `synchroniser_carte`, `lire_campagne`, `lire_forces`, `ecrire_force`, `modifier_places`, `placer_occupant`, `modifier_occupant`, `retirer_occupant`, `deplacer_occupant`, `ajouter_decision`, `regler_chaleur`, `modifier_front`, `lire_coffre`, `ajouter_mouvement_coffre`, `lire_missions`, `suivre_mission`, `noter_jet_mission`, `modifier_jet_mission`, `supprimer_jet_mission`, `terminer_mission`, `modifier_date_jeu`, `etat_serveur_foundry`, `lancer_serveur_foundry`.
 
 ### Who holds a district
 

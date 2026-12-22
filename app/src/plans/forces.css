@@ -12,7 +12,10 @@
 
 .frc-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .frc-corps { grid-template-columns: minmax(0, 1fr); } }
-.frc-ensemble, .frc-detail { border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--panneau); padding: 12px 14px; }
+.frc-gauche { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.frc-ensemble, .frc-faction, .frc-detail { border: 1px solid var(--liseré); border-radius: var(--rayon); background: var(--panneau); padding: 12px 14px; }
+.frc-faction[hidden] { display: none; }
+.frc-ensemble > .fac-equilibre { margin: 0 0 10px; }
 
 /* Barres empilées */
 .frc-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: var(--t-xs); color: var(--texte-doux); }
@@ -118,3 +121,17 @@
 .frc-mission { margin: 0.5rem 0 0.75rem; padding: 0.5rem 0.75rem; border-left: 3px solid var(--accent); }
 .frc-mission ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
 .frc-statut-unite { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* Factions : ligne « à créer » d'une faction sans force, pyramide à créer, case au-dessus de la pyramide */
+.frc-a-creer .frc-chiffres { font-style: italic; }
+.frc-detail .fac-case { margin: 10px 0; }
+.frc-a-creer-pyr { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; }
+.frc-a-creer-marches { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+.frc-a-creer-marches span { display: block; height: 22px; border: 1px dashed var(--liseré); border-radius: var(--rayon);
+  background: color-mix(in srgb, var(--texte-doux) 8%, transparent); }
+.frc-a-creer-marches span:nth-child(1) { width: 40%; }
+.frc-a-creer-marches span:nth-child(2) { width: 65%; }
+.frc-a-creer-marches span:nth-child(3) { width: 90%; }
+.frc-a-creer-mot { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 2px 10px;
+  background: var(--panneau); color: var(--texte-doux); font-family: var(--police-mono); font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.06em; }
+:root:not([data-animation="aucune"]) :is(.fac-case, .frc-faction).frc-apparait { animation: frc-apparait 0.2s ease-out; }

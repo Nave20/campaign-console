@@ -341,14 +341,14 @@ describe("plan Vault", () => {
     expect(zone.querySelector("[role=option][aria-selected=true]")?.textContent).toContain("Jeanne Exemple");
   });
 
-  it("touche 6 : le plan Vault s'ouvre, focus dans #recherche-vault", async () => {
+  it("touche 5 : le plan Vault s'ouvre, focus dans #recherche-vault", async () => {
     const appel = appelFactice();
     const plans = PLANS.map((p) => (p.id === "vault" ? { ...p, ouvrir: (z: HTMLElement, m: Magasin) => ouvrirVault(z, m, appel as Appel) } : p));
-    expect(plans.findIndex((p) => p.id === "vault")).toBe(5);
+    expect(plans.findIndex((p) => p.id === "vault")).toBe(4);
     const racine = document.createElement("div");
     document.body.append(racine);
     const o = new Orbite(racine, plans, new Magasin());
-    touche(document.body, "6");
+    touche(document.body, "5");
     expect(o.actif).toBe("vault");
     expect(document.activeElement?.id).toBe("recherche-vault");
     await vi.advanceTimersByTimeAsync(0);

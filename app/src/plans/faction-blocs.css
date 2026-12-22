@@ -1,0 +1,24 @@
+/* Blocs faction réutilisables (équilibre du Conseil, case au-dessus de la pyramide, texte sous la liste). */
+.fac-equilibre { border: 1px solid var(--liseré); padding: 8px 12px; }
+.fac-equilibre h2 { font: var(--t-md) var(--police-titre); color: var(--accent); margin: 0 0 6px; font-weight: var(--graisse-titre); text-transform: var(--casse-titre); letter-spacing: var(--approche-titre); }
+.fac-equilibre p { margin: 0 0 8px; }
+.fac-barre { display: flex; height: 14px; border-radius: var(--rayon); overflow: hidden; background: var(--surface-3); }
+.fac-barre .seg { display: block; height: 100%; }
+.fac-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: var(--t-xs); color: var(--texte-doux); }
+.fac-legende i { display: inline-block; width: 10px; height: 10px; border-radius: var(--rayon); margin-right: 5px; }
+.fac-case { border: 1px solid var(--liseré); padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+.fac-case .rep { color: var(--texte-doux); font-size: var(--t-xs); }
+.fac-case .rep:empty { display: none; }
+.fac-crans { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.fac-crans span { height: 8px; border-radius: var(--rayon); background: var(--surface-3); }
+.fac-att { display: flex; justify-content: space-between; gap: 6px; font-size: var(--t-xs); color: var(--texte-doux); }
+.fac-tendance { font-family: var(--police-mono); font-size: var(--t-xs); }
+.fac-texte { display: flex; flex-direction: column; gap: 8px; }
+.fac-texte p { margin: 0; }
+.fac-k { font-family: var(--police-mono); font-size: var(--t-xs); color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.05em; }
+.fac-edition { display: flex; gap: 10px; flex-wrap: wrap; }
+.fac-notes { display: grid; gap: 3px; font-size: var(--t-xs); color: var(--texte-doux); }
+.fac-tendance.t-repli { color: var(--tendance-repli); } .fac-tendance.t-division { color: var(--tendance-division); }
+.fac-tendance.t-avancee { color: var(--tendance-avancee); } .fac-tendance.t-neutre { color: var(--tendance-neutre); }
+.fac-tendance.t-offensive { color: var(--tendance-offensive); } .fac-tendance.t-observation { color: var(--tendance-observation); }
+.fac-tendance.t-infiltration { color: var(--tendance-infiltration); } .fac-tendance.t-opportunisme { color: var(--tendance-opportunisme); }

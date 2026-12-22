@@ -1,7 +1,7 @@
 // Configuration des plans de l'orbite. Ajouter un plan revient à ajouter une entrée à PLANS :
 // l'orbite, la disposition, le clavier et le centre n'en connaissent ni le nombre ni les identifiants.
 import {
-  resumeCarte, resumeCoffre, resumeCrises, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve, resumeVault,
+  resumeCarte, resumeCoffre, resumeCrises, resumeDecisions, resumeForces, resumeFronts, resumeReserve, resumeVault,
   type Donnees, type ResumePlan,
 } from "./domaine/reduits";
 import { defautApi } from "./api";
@@ -11,7 +11,6 @@ import { ouvrirCarte } from "./plans/carte";
 import { ouvrirCoffre } from "./plans/coffre";
 import { ouvrirCrises } from "./plans/crises";
 import { ouvrirDecisions } from "./plans/decisions";
-import { ouvrirFactions } from "./plans/factions";
 import { ouvrirForces } from "./plans/forces";
 import { ouvrirFronts } from "./plans/fronts";
 import { ouvrirReserve } from "./plans/reserve";
@@ -41,7 +40,6 @@ export interface Plan {
 export const PLANS: Plan[] = [
   { id: "fronts", titre: "Fronts", resume: resumeFronts, ouvrir: (zone, m) => ouvrirFronts(zone, m) },
   { id: "decisions", titre: "Décisions", resume: resumeDecisions, ouvrir: (zone, m) => ouvrirDecisions(zone, m) },
-  { id: "factions", titre: "Factions", resume: resumeFactions, ouvrir: (zone, m) => ouvrirFactions(zone, m) },
   { id: "reserve", titre: "Unités", resume: resumeReserve, ouvrir: (zone, m, nav) => ouvrirReserve(zone, m, undefined, undefined, nav) },
   { id: "carte", titre: "Carte", resume: resumeCarte, ouvrir: (zone, m) => ouvrirCarte(zone, m, defautApi), pleinEcran: true },
   { id: "vault", titre: "Vault", resume: resumeVault, ouvrir: (zone, m) => ouvrirVault(zone, m), focus: "#recherche-vault" },
