@@ -1,4 +1,6 @@
 // Plan Forces ouvert : barres des forces d'un groupe à gauche, pyramide des places de la force choisie à droite.
+// La faction (direction) d'une force s'affiche avec elle : case au-dessus de la pyramide, texte sous les barres ;
+// une faction sans force a sa ligne « à créer » et une pyramide à créer.
 // Le plan est refait à chaque nouvelle version ; un rendu est reporté pendant la frappe dans le formulaire.
 // Tout texte venu du serveur ou de la vault est échappé.
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -6,14 +8,17 @@ import { defautApi, ErreurServeur, type Api } from "../api";
 import {
   barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, nomRang, normaliser, placesDe, type Case, type Fiches,
 } from "../domaine/forces";
+import { directionDeForce, factionsSansForce, groupesForces } from "../domaine/factions";
 import { enCours } from "../domaine/missions";
 import { STATUTS_UNITE, statutEffectif } from "../domaine/reserve";
 import type { CibleForces } from "../domaine/membres";
 import { cabales, pourOnglet, resumeForces, type Cabale } from "../domaine/cabales";
 import type { Magasin } from "../magasin";
+import { niveau } from "../mouvement";
 import { cleFocus, esc, estChamp, rendreFocus } from "../outils";
 import { creerReport } from "../outils/report";
 import type { Campagne, NatureOccupant, NoteComplete, Occupant, Personnage } from "../types";
+import { creerEditeurFaction, equilibreHtml } from "./faction-blocs";
 import { htmlNote } from "./note-vault";
 import { appelTauri, type Appel } from "./vault";
 import "./vault.css";
@@ -58,6 +63,8 @@ export function ouvrirForces(
 ): () => void {
   let groupe: string | null = null;
   let forceId: string | null = null;
+  let factionId: string | null = null; // faction sans force choisie ; exclusif avec forceId
+  let selPrec: string | null | undefined; // sélection du rendu précédent (undefined avant le premier) : anime son changement
   let vue: "cabales" | "redempteurs" | null = null; // null = un groupe de forces
   let cabaleCle: string | null = null;
   let sg: string | null = null; // maison choisie ; null = toute la force
@@ -82,10 +89,12 @@ export function ouvrirForces(
       if (!k) return;
       vue = k.redempteurs ? "redempteurs" : "cabales";
       cabaleCle = k.cle;
+      factionId = null;
     } else if (c.forces[cb.force]) {
       vue = null;
       groupe = c.forces[cb.force].groupe;
       forceId = cb.force;
+      factionId = null;
       sg = cb.sousGroupe;
     }
   };
@@ -94,7 +103,7 @@ export function ouvrirForces(
     <div class="frc-tete"><div class="frc-onglets" role="tablist" aria-label="Groupes de forces"></div>
       <button type="button" class="petit" data-relire>Relire la vault</button></div>
     <div role="status" aria-live="polite" class="frc-message"></div>
-    <div class="frc-corps"><section class="frc-ensemble" aria-label="Forces du groupe"></section><section class="frc-detail"></section></div>
+    <div class="frc-corps"><div class="frc-gauche"><section class="frc-ensemble" aria-label="Forces du groupe"></section><section class="frc-faction" aria-label="Faction" hidden></section></div><section class="frc-detail"></section></div>
     <div class="frc-surcouche" tabindex="-1" role="dialog" aria-modal="true" aria-label="Fiche de la vault" hidden></div>
   </div>`;
 
@@ -102,10 +111,12 @@ export function ouvrirForces(
   const onglets = q<HTMLElement>(".frc-onglets");
   const ensemble = q<HTMLElement>(".frc-ensemble");
   const detail = q<HTMLElement>(".frc-detail");
+  const faction = q<HTMLElement>(".frc-faction");
   const statut = q<HTMLElement>("[role=status]");
   const surcouche = q<HTMLElement>(".frc-surcouche");
   const relire = q<HTMLButtonElement>("[data-relire]");
   const dire = (t: string) => { if (!fini) statut.textContent = t; };
+  const editeur = creerEditeurFaction(m, api, dire, () => { if (!fini) rendre(); });
 
   const fiches = (): Fiches => (vault === "ok" && personnages ? new Map(personnages.map((p) => [p.chemin, p])) : null);
   const vaultAbsente = () => `<span class="doux frc-vault">${vault === "attente" ? "lecture de la vault…" : "vault indisponible"}</span>`;
@@ -167,14 +178,19 @@ export function ouvrirForces(
     const max = Math.max(1, ...bs.map((b) => b.total));
     const legende = (bs[0]?.segments ?? []).map((s, i) =>
       `<span><i class="frc-seg" data-i="${i % 3}"></i>${esc(s.libelle)}</span>`).join("");
+    const aCreer = factionsSansForce(c, groupe!).map(([id, d]) =>
+      `<button type="button" class="frc-barre frc-a-creer" data-faction="${esc(id)}" aria-pressed="${id === factionId}">
+        <span class="frc-nom">${esc(d.nom)}</span><span class="frc-segments" aria-hidden="true"></span><span class="frc-chiffres">à créer</span>
+      </button>`).join("");
     ensemble.innerHTML = `<h2>${esc(groupe)}</h2>
+      ${groupe === "Traditions" ? `<div class="fac-equilibre">${equilibreHtml(Object.values(c.directions))}</div>` : ""}
       ${bs.length && c.forces[bs[0].forceId].rang_base === 3 ? `<div class="frc-legende">${legende}</div>` : ""}
-      ${bs.map((b) => `<button type="button" class="frc-barre" data-force="${esc(b.forceId)}" aria-pressed="${b.forceId === forceId}">
+      ${(bs.map((b) => `<button type="button" class="frc-barre" data-force="${esc(b.forceId)}" aria-pressed="${b.forceId === forceId}">
         <span class="frc-nom">${esc(b.nom)}</span>
         <span class="frc-segments" aria-hidden="true">${b.segments.map((s, i) => s.n
           ? `<span class="frc-seg" data-i="${i % 3}" style="width:${(s.n / max) * 100}%" title="${esc(s.libelle)}">${s.n}</span>` : "").join("")}</span>
         <span class="frc-chiffres">${b.total} ${mots(c.forces[b.forceId]).membres}<br><small>${b.fiches} fiches · ${b.libres} libres</small></span>
-      </button>`).join("") || `<p class="doux">Aucune force dans ce groupe.</p>`}`;
+      </button>`).join("") + aCreer) || `<p class="doux">Aucune force dans ce groupe.</p>`}`;
   };
 
   const optionsFiches = (b: Brouillon) => {
@@ -268,11 +284,23 @@ export function ouvrirForces(
   const rendreDetail = () => {
     const c = m.campagne!;
     const f = forceId ? c.forces[forceId] : undefined;
+    const dFaction = factionId ? c.directions[factionId] : undefined;
+    if ((!f || !forceId) && factionId && dFaction) {
+      detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(dFaction.nom)}</h2></div>
+        ${editeur.caseHtml(factionId, dFaction)}
+        <div class="frc-pyramide frc-a-creer-pyr" aria-label="Pyramide à créer">
+          <div class="frc-a-creer-marches" aria-hidden="true"><span></span><span></span><span></span></div>
+          <span class="frc-a-creer-mot">À créer</span></div>
+        <p class="doux">Demande à Claude de créer cette force.</p>`;
+      faction.innerHTML = editeur.texteHtml(factionId, dFaction);
+      return;
+    }
     if (!f || !forceId) {
       detail.innerHTML = `<p class="doux frc-vide">Choisis une force à gauche.</p>`;
       return;
     }
     const fid = forceId;
+    const dir = directionDeForce(c, fid);
     const aMaisons = f.sous_groupes.length > 0;
     const mot = mots(f);
     if (!aMaisons || (sg !== null && !f.sous_groupes.includes(sg))) sg = null;
@@ -356,6 +384,7 @@ export function ouvrirForces(
     detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(f.nom)}${sg ? ` · ${esc(sg)}` : ""}</h2>
         <span class="doux">${placesDe(cases)} ${mot.membres}</span>
         <button type="button" class="petit" data-modif aria-pressed="${modifPlaces}">Modifier les places</button></div>
+      ${dir ? editeur.caseHtml(dir[0], dir[1]) : ""}
       ${maisons}
       <div class="frc-bilan">
         <div><b>${k4.fiches}</b>avec fiche</div><div><b>${k4.aCreer}</b>fiche à créer</div>
@@ -366,6 +395,19 @@ export function ouvrirForces(
       <div class="frc-liste">${liste}</div>
       ${np}
       ${f.a_part.length ? `<div class="frc-apart"><h3>À part</h3><ul>${f.a_part.map((x) => `<li>${esc(x.nom)}</li>`).join("")}</ul></div>` : ""}`;
+    if (dir) faction.innerHTML = editeur.texteHtml(dir[0], dir[1]);
+  };
+
+  /** Quand la force ou la faction choisie change : la case et le texte de la faction apparaissent en fondu. */
+  const animerSelection = () => {
+    const sel = vue === null ? (forceId ? `f:${forceId}` : factionId ? `a:${factionId}` : null) : null;
+    faction.classList.remove("frc-apparait");
+    if (selPrec !== undefined && sel !== null && sel !== selPrec && niveau() !== "aucune") {
+      void faction.offsetWidth; // relance l'animation si la classe vient d'être retirée
+      faction.classList.add("frc-apparait");
+      detail.querySelector(".fac-case")?.classList.add("frc-apparait");
+    }
+    selPrec = sel;
   };
 
   const rendre = () => {
@@ -374,6 +416,8 @@ export function ouvrirForces(
     modifie = false;
     report.oublier();
     if (!c) {
+      faction.innerHTML = "";
+      faction.hidden = true;
       onglets.innerHTML = "";
       ensemble.innerHTML = `<p class="doux">${esc(m.erreur ?? "En attente du serveur")}</p>`;
       detail.innerHTML = "";
@@ -382,9 +426,17 @@ export function ouvrirForces(
     if (cibleEnAttente) { viser(c, cibleEnAttente); cibleEnAttente = undefined; }
     const focus = cleFocus(zone);
     const defile = zone.scrollTop;
-    const groupes = [...new Set(Object.values(c.forces).sort((a, b) => a.ordre - b.ordre).map((f) => f.groupe))];
+    faction.innerHTML = ""; // vidé après la lecture du focus et du défilement ; rempli par rendreDetail
+    const groupes = groupesForces(c);
+    if (factionId) {
+      // La faction choisie a maintenant sa force : la sélection passe à la force. Disparue : plus de sélection.
+      const fid = Object.keys(c.forces).find((id) => directionDeForce(c, id)?.[0] === factionId);
+      if (fid) { forceId = fid; groupe = c.forces[fid].groupe; factionId = null; sg = null; }
+      else if (!c.directions[factionId]) factionId = null;
+    }
     if (groupe === null || !groupes.includes(groupe)) groupe = groupes.includes("Traditions") ? "Traditions" : groupes[0] ?? null;
     if (forceId && c.forces[forceId]?.groupe !== groupe) forceId = null;
+    if (factionId && c.directions[factionId]?.groupe !== groupe) factionId = null;
     if (brouillon?.mode === "modifier" && !c.occupants[brouillon.id]) brouillon = null;
     if (retrait && !c.occupants[retrait]) retrait = null;
     rendreOnglets(groupes);
@@ -399,6 +451,8 @@ export function ouvrirForces(
       rendreEnsemble();
       rendreDetail();
     }
+    faction.hidden = !faction.innerHTML;
+    animerSelection();
     rendreFocus(zone, focus);
     zone.scrollTop = defile;
   };
@@ -525,8 +579,8 @@ export function ouvrirForces(
     const choix = () => { rangOuvert = null; brouillon = null; retrait = null; };
     if (d.relire !== undefined) return void chargerVault();
     if (d.fermer !== undefined) return fermerFiche();
-    if (d.groupe !== undefined) { vue = null; groupe = d.groupe; forceId = null; sg = null; choix(); }
-    else if (d.onglet !== undefined) { vue = d.onglet as "cabales" | "redempteurs"; cabaleCle = null; choix(); }
+    if (d.groupe !== undefined) { vue = null; groupe = d.groupe; forceId = null; factionId = null; sg = null; choix(); }
+    else if (d.onglet !== undefined) { vue = d.onglet as "cabales" | "redempteurs"; cabaleCle = null; factionId = null; choix(); }
     else if (d.cabaleChoix !== undefined) { cabaleCle = d.cabaleChoix; choix(); }
     else if (d.cabale !== undefined) {
       const k = c ? cabales(c, m.unites?.unites ?? null).find((x) => x.cle === d.cabale) : undefined;
@@ -534,7 +588,8 @@ export function ouvrirForces(
       cabaleCle = d.cabale;
       choix();
     }
-    else if (d.force !== undefined) { forceId = d.force; sg = null; choix(); }
+    else if (d.force !== undefined) { forceId = d.force; factionId = null; sg = null; choix(); }
+    else if (d.faction !== undefined) { factionId = d.faction; forceId = null; sg = null; choix(); }
     else if (d.tout !== undefined) { sg = null; choix(); }
     else if (d.sg !== undefined) { sg = d.sg; choix(); }
     else if (d.rang !== undefined) return basculerRang(Number(d.rang));
@@ -611,6 +666,7 @@ export function ouvrirForces(
   };
 
   const surSaisie = (e: Event) => {
+    if (editeur.surSaisie(e)) { modifie = true; return; } // notes de faction : le rendu attend la sortie du champ
     const el = e.target as HTMLElement;
     changerForce(el);
     if (!lireChamp(el)) return;
@@ -628,6 +684,7 @@ export function ouvrirForces(
   };
 
   const surChangement = (e: Event) => {
+    if (editeur.surChangement(e)) return;
     changerForce(e.target as HTMLElement);
     lireChamp(e.target as HTMLElement);
   };
@@ -658,6 +715,7 @@ export function ouvrirForces(
   };
 
   const surSortie = (e: FocusEvent) => {
+    editeur.surSortie(e);
     modifie = false;
     report.sortie(e);
   };
