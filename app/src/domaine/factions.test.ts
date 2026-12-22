@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directionDeForce, equilibre, factionsSansForce, groupesForces, motAttitude } from "./factions";
+import { directionDeForce, directionDeMaison, equilibre, factionsSansForce, groupesForces, maisonDeDirection, motAttitude } from "./factions";
 import { campagne, direction } from "./essai";
 import type { Force } from "../types";
 
@@ -47,5 +47,21 @@ describe("factions", () => {
   });
   it("sans faction orpheline, pas de groupe en plus", () => {
     expect(groupesForces({ ...c, directions: {} })).toEqual(["Traditions", "Vampires"]);
+  });
+  describe("factions rattachées à une maison", () => {
+    const avecMaisons = campagne({
+      forces: { ...c.forces, camarilla: { ...force("Vampires", 2), sous_groupes: ["Ventrue", "Tremere", "Nosferatu"] } },
+      directions: { ...c.directions, nosferatu: direction({ groupe: "Vampires", ordre: 6 }) },
+    });
+    it("Tremere et Nosferatu ne sont plus à créer quand leur maison existe", () => {
+      expect(factionsSansForce(avecMaisons).map(([id]) => id)).toEqual(["marche-gris", "turin"]);
+      expect(factionsSansForce(c).map(([id]) => id)).toContain("tremere");
+    });
+    it("trouve la faction d'une maison et la maison d'une faction", () => {
+      expect(directionDeMaison(avecMaisons, "camarilla", "Tremere")?.[0]).toBe("tremere");
+      expect(directionDeMaison(avecMaisons, "camarilla", "Ventrue")).toBeUndefined();
+      expect(maisonDeDirection(avecMaisons, "nosferatu")).toEqual({ force: "camarilla", maison: "Nosferatu" });
+      expect(maisonDeDirection(c, "tremere")).toBeUndefined();
+    });
   });
 });

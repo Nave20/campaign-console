@@ -1200,3 +1200,48 @@ describe("plan Forces : factions", () => {
     expect(zone.querySelector(".frc-faction")!.innerHTML).toBe("");
   });
 });
+
+describe("plan Forces : factions rattachées à une maison", () => {
+  const camarilla = force({ nom: "Camarilla", groupe: "Vampires", rang_nom: "Rang", rang_base: 1, ordre: 5, sous_groupes: ["Ventrue", "Tremere"], places: { Ventrue: { "1": 1 }, Tremere: { "1": 1 } } });
+  const directions = {
+    ...DIRECTIONS_FACTIONS,
+    camarilla: direction({ nom: "Camarilla", groupe: "Vampires", representant: "Prince fictif", ordre: 5 }),
+    tremere: direction({ nom: "Tremere", groupe: "Vampires", representant: "Régent fictif", ordre: 6 }),
+  };
+  function monter(avecCamarilla: boolean) {
+    const m = new Magasin();
+    const forces = avecCamarilla ? { ...FORCES_FACTIONS, camarilla } : FORCES_FACTIONS;
+    const c: Campagne = campagne({ forces, occupants: {}, directions });
+    m.appliquer(c);
+    const api = { ecrireDocument: vi.fn(async () => c), ecrireEtat: vi.fn(async () => c) };
+    const zone = document.createElement("div");
+    document.body.replaceChildren(zone);
+    ouvrirForces(zone, m, api as unknown as Api, appelFactice() as unknown as Appel, vi.fn(async () => {}));
+    return { m, c, zone };
+  }
+
+  it("la maison Tremere affiche la faction Tremere ; toute la Camarilla affiche la Camarilla", async () => {
+    const { zone } = monter(true);
+    await attendre();
+    groupeOnglet(zone, "Vampires").click();
+    expect(choixFaction(zone, "tremere")).toBeNull();
+    choixForce(zone, "camarilla").click();
+    expect(zone.querySelector(".frc-detail .fac-case")!.textContent).toContain("Prince fictif");
+    zone.querySelector<HTMLButtonElement>('[data-sg="Tremere"]')!.click();
+    expect(zone.querySelector(".frc-detail .fac-case")!.textContent).toContain("Régent fictif");
+    expect(zone.querySelector('.frc-faction textarea[data-fid="tremere"]')).not.toBeNull();
+    zone.querySelector<HTMLButtonElement>('[data-sg="Ventrue"]')!.click();
+    expect(zone.querySelector(".frc-detail .fac-case")!.textContent).toContain("Prince fictif");
+  });
+
+  it("une faction choisie dont la maison apparaît : la force et la maison sont choisies", async () => {
+    const { zone, m, c } = monter(false);
+    await attendre();
+    groupeOnglet(zone, "Vampires").click();
+    choixFaction(zone, "tremere").click();
+    m.appliquer({ ...c, version: c.version + 1, forces: { ...c.forces, camarilla } });
+    expect(zone.querySelector('[data-force="camarilla"][aria-pressed="true"]')).not.toBeNull();
+    expect(zone.querySelector('[data-sg="Tremere"][aria-pressed="true"]')).not.toBeNull();
+    expect(zone.querySelector(".frc-detail .fac-case")!.textContent).toContain("Régent fictif");
+  });
+});

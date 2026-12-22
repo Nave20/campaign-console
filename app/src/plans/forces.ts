@@ -8,7 +8,7 @@ import { defautApi, ErreurServeur, type Api } from "../api";
 import {
   barres, candidats, casesDe, compteurs, compteursDe, demandeFiche, ecarts, etatPion, mots, nomRang, normaliser, placesDe, type Case, type Fiches,
 } from "../domaine/forces";
-import { directionDeForce, factionsSansForce, groupesForces } from "../domaine/factions";
+import { directionDeForce, directionDeMaison, factionsSansForce, groupesForces, maisonDeDirection } from "../domaine/factions";
 import { enCours } from "../domaine/missions";
 import { STATUTS_UNITE, statutEffectif } from "../domaine/reserve";
 import type { CibleForces } from "../domaine/membres";
@@ -300,10 +300,11 @@ export function ouvrirForces(
       return;
     }
     const fid = forceId;
-    const dir = directionDeForce(c, fid);
     const aMaisons = f.sous_groupes.length > 0;
     const mot = mots(f);
     if (!aMaisons || (sg !== null && !f.sous_groupes.includes(sg))) sg = null;
+    // une maison qui a sa propre faction (Tremere, Nosferatu) l'affiche ; sinon, la faction de la force
+    const dir = (sg !== null ? directionDeMaison(c, fid, sg) : undefined) ?? directionDeForce(c, fid);
     const tout = aMaisons && sg === null;
     const fs = fiches();
     const cases = casesDe(c, fid, sg);
@@ -429,9 +430,11 @@ export function ouvrirForces(
     faction.innerHTML = ""; // vidé après la lecture du focus et du défilement ; rempli par rendreDetail
     const groupes = groupesForces(c);
     if (factionId) {
-      // La faction choisie a maintenant sa force : la sélection passe à la force. Disparue : plus de sélection.
+      // La faction choisie a maintenant sa force (ou sa maison) : la sélection y passe. Disparue : plus de sélection.
       const fid = Object.keys(c.forces).find((id) => directionDeForce(c, id)?.[0] === factionId);
+      const maison = maisonDeDirection(c, factionId);
       if (fid) { forceId = fid; groupe = c.forces[fid].groupe; factionId = null; sg = null; }
+      else if (maison) { forceId = maison.force; groupe = c.forces[maison.force].groupe; factionId = null; sg = maison.maison; }
       else if (!c.directions[factionId]) factionId = null;
     }
     if (groupe === null || !groupes.includes(groupe)) groupe = groupes.includes("Traditions") ? "Traditions" : groupes[0] ?? null;

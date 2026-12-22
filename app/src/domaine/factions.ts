@@ -35,10 +35,30 @@ export function directionDeForce(c: Campagne, forceId: string): [string, Directi
   return Object.entries(c.directions).find(([id]) => forceDe(id) === forceId);
 }
 
-/** Directions dont la force n'existe pas, triées par ordre ; filtrées sur un groupe si donné. */
+/** Directions qui sont une maison d'une force (clans de la Camarilla), et non une force entière. */
+const MAISON_DE_DIRECTION: Record<string, { force: string; maison: string }> = {
+  tremere: { force: "camarilla", maison: "Tremere" },
+  nosferatu: { force: "camarilla", maison: "Nosferatu" },
+};
+
+/** La maison d'une direction, si cette maison existe dans sa force. */
+export function maisonDeDirection(c: Campagne, idDirection: string): { force: string; maison: string } | undefined {
+  const m = MAISON_DE_DIRECTION[idDirection];
+  return m && c.forces[m.force]?.sous_groupes.includes(m.maison) ? m : undefined;
+}
+
+/** La direction rattachée à une maison d'une force, s'il y en a une. */
+export function directionDeMaison(c: Campagne, forceId: string, maison: string): [string, Direction] | undefined {
+  return Object.entries(c.directions).find(([id]) => {
+    const m = maisonDeDirection(c, id);
+    return m?.force === forceId && m.maison === maison;
+  });
+}
+
+/** Directions sans force ni maison existante, triées par ordre ; filtrées sur un groupe si donné. */
 export function factionsSansForce(c: Campagne, groupe?: string): [string, Direction][] {
   return Object.entries(c.directions)
-    .filter(([id, d]) => !c.forces[forceDe(id)] && (groupe === undefined || d.groupe === groupe))
+    .filter(([id, d]) => !c.forces[forceDe(id)] && !maisonDeDirection(c, id) && (groupe === undefined || d.groupe === groupe))
     .sort((a, b) => a[1].ordre - b[1].ordre);
 }
 
