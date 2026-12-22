@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resumeCarte, resumeDecisions, resumeFactions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
+import { resumeCarte, resumeDecisions, resumeForces, resumeFronts, resumeReserve } from "./reduits";
 import { campagne, carte, direction, front, lieu, presage, unite } from "./essai";
 
 const vide = { u: null, k: null };
@@ -31,19 +31,6 @@ describe("resumeDecisions", () => {
   });
 });
 
-describe("resumeFactions", () => {
-  it("aucune direction : rien ne bouge", () => {
-    expect(resumeFactions({ c: campagne({}), ...vide }).lignes).toEqual(["Rien ne bouge"]);
-  });
-  it("seules les Traditions comptent pour le soutien ; l'offensive compte tous les groupes", () => {
-    const c = campagne({ directions: {
-      a: direction({ groupe: "Traditions", attitude: 1 }),
-      b: direction({ groupe: "Technocratie", attitude: 2, tendance: "offensive" }),
-    } });
-    expect(resumeFactions({ c, ...vide }).lignes).toEqual(["1 Tradition sur 1 soutient le Conseil", "1 faction à l'offensive"]);
-  });
-});
-
 describe("resumeReserve", () => {
   it("disponibles en fait, engagées en appui, nombre d'unités en chiffres", () => {
     const u = { version: 1, date_jeu: "2019-04-20", unites: {
@@ -68,6 +55,19 @@ describe("resumeForces", () => {
       ({ nom, groupe: "Traditions", rang_nom: "Rang", rang_base: 3, sous_groupes: [], places: { "": { "3": libres } }, alias: [], a_part: [], ordre });
     const c = campagne({ forces: { a: f("Alpha", 1, 5), b: f("Bêta", 2, 3), c: f("Gamma", 3, 2) } });
     expect(resumeForces({ c, ...vide }).lignes).toEqual(["Alpha : 5 libres", "Bêta : 3 libres · Gamma : 2 libres"]);
+  });
+  it("avec des directions de Traditions : la phrase de soutien, puis la première ligne des places libres", () => {
+    const f = (nom: string, ordre: number, libres: number) =>
+      ({ nom, groupe: "Traditions", rang_nom: "Rang", rang_base: 3, sous_groupes: [], places: { "": { "3": libres } }, alias: [], a_part: [], ordre });
+    const c = campagne({
+      forces: { a: f("Alpha", 1, 5) },
+      directions: { d1: direction({ groupe: "Traditions", tendance: "avancee", attitude: 2 }) },
+    });
+    const r = resumeForces({ c, ...vide });
+    expect(r.lignes).toEqual(["1 Tradition sur 1 soutient le Conseil", "Alpha : 5 libres"]);
+    expect(r.chiffres).toBe("5 · 5 libres");
+    const sans = campagne({ forces: { a: f("Alpha", 1, 0) }, directions: { d1: direction({ groupe: "Traditions", tendance: "avancee", attitude: 2 }) } });
+    expect(resumeForces({ c: sans, ...vide }).lignes).toEqual(["1 Tradition sur 1 soutient le Conseil", "Aucune place libre"]);
   });
 });
 

@@ -59,17 +59,6 @@ export function resumeDecisions({ c }: Donnees): ResumePlan {
   };
 }
 
-export function resumeFactions({ c }: Donnees): ResumePlan {
-  if (!c) return ATTENTE;
-  const ds = Object.values(c.directions);
-  const chiffres = pluriel(ds.length, "direction", "directions");
-  if (!ds.length) return { lignes: ["Rien ne bouge"], chiffres };
-  const { total, soutien } = equilibre(ds);
-  const traditions = `${soutien} ${soutien <= 1 ? "Tradition" : "Traditions"} sur ${total} ${soutien <= 1 ? "soutient" : "soutiennent"} le Conseil`;
-  const offensives = ds.filter((d) => d.tendance === "offensive").length;
-  return { lignes: [traditions, pluriel(offensives, "faction à l'offensive", "factions à l'offensive")], chiffres };
-}
-
 export function resumeReserve({ c, u, ms }: Donnees): ResumePlan {
   if (!u) return ATTENTE;
   const date = c?.date_jeu || u.date_jeu;
@@ -128,7 +117,12 @@ export function resumeForces({ c }: Donnees): ResumePlan {
     .sort((a, b) => b.libres - a.libres || c.forces[a.forceId].ordre - c.forces[b.forceId].ordre)
     .slice(0, 3)
     .map((b) => `${b.nom} : ${b.libres} libres`);
-  return { lignes: lignes.length ? [lignes[0], ...(lignes.length > 1 ? [lignes.slice(1).join(" · ")] : [])] : ["Aucune place libre"], chiffres: `${total} · ${libres} libres` };
+  const places = lignes.length ? [lignes[0], ...(lignes.length > 1 ? [lignes.slice(1).join(" · ")] : [])] : ["Aucune place libre"];
+  const ds = Object.values(c.directions);
+  if (!ds.length) return { lignes: places, chiffres: `${total} · ${libres} libres` };
+  const { total: nb, soutien } = equilibre(ds);
+  const soutenu = `${soutien} ${soutien <= 1 ? "Tradition" : "Traditions"} sur ${nb} ${soutien <= 1 ? "soutient" : "soutiennent"} le Conseil`;
+  return { lignes: [soutenu, places[0]], chiffres: `${total} · ${libres} libres` };
 }
 
 /** Coffre : tass en caisse, mois d'avance (jauge), artefacts et teintes ; alerte quand le coffre est à sec ou vide. */

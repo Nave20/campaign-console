@@ -1,6 +1,6 @@
 // Blocs d'une faction réutilisables dans l'onglet Forces : équilibre du Conseil, case au-dessus de la pyramide
 // (représentant, attitude, tendance) et texte sous la liste (résumé, signes, levier, réglages, notes du MJ).
-// Comportement repris de plans/factions.ts. L'éditeur ne cherche rien dans le DOM : il travaille depuis la cible
+// Comportement repris de l'ancien onglet Factions. L'éditeur ne cherche rien dans le DOM : il travaille depuis la cible
 // de l'événement (data-fid, data-k) ; l'hôte lui transmet change / input / focusout et refait son rendu.
 import { ErreurServeur, type Api } from "../api";
 import { DATE_MIN } from "../domaine/dates";

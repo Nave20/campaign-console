@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { angleCarte, carteBasse, dispositionAccueil, dispositionOuverte, rayonAccueil, tailleCoeur, SEUIL_SERRE, type Rect } from "./disposition";
 
-const dedans = (r: Rect, L: number, H: number) => r.x >= 0 && r.y >= 0 && r.x + r.l <= L && r.y + r.h <= H;
+const dedans = (r: Rect, L: number, H: number) => r.x >= -1e-9 && r.y >= -1e-9 && r.x + r.l <= L + 1e-9 && r.y + r.h <= H + 1e-9;
 
 describe("disposition", () => {
   it("ouvert, bords", () => {
@@ -94,11 +94,11 @@ describe("anneau du centre", () => {
   });
 });
 
-describe("accueil : neuf cartes", () => {
-  it("neuf cartes sans chevauchement, dans la scène, de taille positive", () => {
+describe("accueil : huit cartes", () => {
+  it("huit cartes sans chevauchement, dans la scène, de taille positive", () => {
     for (const [L, H] of [[1242, 647], [1882, 1007]]) {
-      const rs = dispositionAccueil(9, L, H);
-      expect(rs).toHaveLength(9);
+      const rs = dispositionAccueil(8, L, H);
+      expect(rs).toHaveLength(8);
       for (const r of rs) {
         expect(dedans(r, L, H)).toBe(true);
         expect(r.h).toBeGreaterThan(0);

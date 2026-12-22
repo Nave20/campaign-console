@@ -94,8 +94,8 @@ describe("plan Crises", () => {
     expect(texte(zone)).toContain("B (puissance 0)");
   });
 
-  it("plan_crises_en_septieme_position", () => {
-    expect(PLANS.findIndex((p) => p.id === "crises")).toBe(6);
-    expect(PLANS.findIndex((p) => p.id === "vault")).toBe(5);
+  it("plan_crises_en_sixieme_position", () => {
+    expect(PLANS.findIndex((p) => p.id === "crises")).toBe(5);
+    expect(PLANS.findIndex((p) => p.id === "vault")).toBe(4);
   });
 });

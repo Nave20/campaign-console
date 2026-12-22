@@ -566,8 +566,8 @@ describe("plan Forces", () => {
     });
   });
 
-  it("forces en huitième position", () => {
-    expect(PLANS.findIndex((p) => p.id === "forces")).toBe(7);
+  it("forces en septième position", () => {
+    expect(PLANS.findIndex((p) => p.id === "forces")).toBe(6);
   });
 });
 
