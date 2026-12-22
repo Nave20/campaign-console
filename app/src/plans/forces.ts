@@ -288,7 +288,7 @@ export function ouvrirForces(
     if ((!f || !forceId) && factionId && dFaction) {
       detail.innerHTML = `<div class="frc-detail-tete"><h2>${esc(dFaction.nom)}</h2></div>
         ${editeur.caseHtml(factionId, dFaction)}
-        <div class="frc-pyramide frc-a-creer-pyr" aria-label="Pyramide à créer">
+        <div class="frc-pyramide frc-a-creer-pyr" role="img" aria-label="Pyramide à créer">
           <div class="frc-a-creer-marches" aria-hidden="true"><span></span><span></span><span></span></div>
           <span class="frc-a-creer-mot">À créer</span></div>
         <p class="doux">Demande à Claude de créer cette force.</p>`;

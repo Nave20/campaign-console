@@ -70,7 +70,7 @@ describe("accueil : cercle", () => {
   });
 
   it("carteBasse : vrai quand les cartes calculées sont plus basses que la hauteur basse", () => {
-    expect(carteBasse(dispositionAccueil(9, 1242, 647))).toBe(true);
+    expect(carteBasse(dispositionAccueil(8, 1242, 560))).toBe(true);
     expect(carteBasse(dispositionAccueil(8, 1882, 1007))).toBe(false);
     expect(carteBasse(dispositionAccueil(8, 1072, 627))).toBe(false);
     expect(carteBasse([])).toBe(false);

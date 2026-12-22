@@ -1,5 +1,5 @@
 // Plan Carte : panneau « Factions » en mode MJ. Une ligne par faction de la carte (couleur, nom, Enregistrer,
-// Supprimer en deux clics) et un formulaire « Nouvelle faction ». Ce ne sont pas les directions du plan Factions.
+// Supprimer en deux clics) et un formulaire « Nouvelle faction ».
 // Mêmes règles que carte-edition : chaque écriture part de la copie la plus récente du magasin, une saisie refusée
 // garde son texte, un brouillon reste jusqu'à l'enregistrement réussi, jamais de rendu sous un champ en cours de frappe.
 import { ErreurServeur } from "../api";
